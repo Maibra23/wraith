@@ -1,2 +1,1028 @@
-# Classification rules
-# TODO: Implement classification rules
+"""
+Game Theory Classification Rules and Solver Router.
+
+This module contains:
+- ClassificationRule: Individual check functions for game classification
+- SolverRouter: Routes games to appropriate solvers based on type
+- Check functions for identifying game characteristics
+- Priority-based classification logic
+"""
+
+from dataclasses import dataclass
+from typing import Callable, Dict, List, Optional, Set, Tuple
+
+from backend.src.game_theory.definitions import (
+    GAME_CHARACTERISTICS,
+    GameCharacteristics,
+    GameType,
+    Information,
+    SolutionConcept,
+    Timing,
+    get_all_keywords,
+    get_game_characteristics,
+)
+
+
+@dataclass
+class ClassificationResult:
+    """
+    Result of game classification.
+    
+    Attributes:
+        game_type: The identified game type
+        confidence: Confidence score (0.0-1.0)
+        matched_keywords: Keywords that matched
+        matched_features: Structural features that matched
+        reasoning: Human-readable explanation
+    """
+    game_type: GameType
+    confidence: float
+    matched_keywords: List[str]
+    matched_features: List[str]
+    reasoning: str
+
+
+@dataclass 
+class ClassificationRule:
+    """
+    A rule for classifying games.
+    
+    Attributes:
+        name: Rule name for debugging
+        priority: Higher priority rules are checked first
+        check_fn: Function that checks if rule matches
+        game_types: Game types this rule can identify
+    """
+    name: str
+    priority: int
+    check_fn: Callable[[dict], Optional[Tuple[GameType, float, str]]]
+    game_types: Set[GameType]
+
+
+class SolverRouter:
+    """
+    Routes classified games to appropriate solvers.
+    
+    The SolverRouter determines which solution algorithm to use
+    based on the game type and characteristics.
+    
+    Usage:
+        router = SolverRouter()
+        solver_info = router.get_solver(GameType.PRISONERS_DILEMMA)
+        # solver_info contains solver name and required concepts
+    """
+    
+    # Mapping of solution concepts to solver names
+    SOLVER_MAP: Dict[SolutionConcept, str] = {
+        SolutionConcept.NASH_EQUILIBRIUM: "nash_solver",
+        SolutionConcept.SUBGAME_PERFECT: "backward_induction_solver",
+        SolutionConcept.BAYESIAN_NASH: "bayesian_solver",
+        SolutionConcept.CORRELATED: "correlated_solver",
+        SolutionConcept.NASH_BARGAINING_SOLUTION: "bargaining_solver",
+        SolutionConcept.DOMINANT_STRATEGY: "dominant_strategy_solver",
+        SolutionConcept.MIXED_STRATEGY: "mixed_strategy_solver",
+        SolutionConcept.TREMBLING_HAND: "trembling_hand_solver",
+    }
+    
+    def __init__(self):
+        """Initialize the solver router."""
+        self._solver_cache: Dict[GameType, dict] = {}
+    
+    def get_solver(self, game_type: GameType) -> dict:
+        """
+        Get solver information for a game type.
+        
+        Args:
+            game_type: The classified game type
+            
+        Returns:
+            Dictionary with:
+                - solver_name: Primary solver to use
+                - solution_concepts: List of applicable concepts
+                - fallback_solver: Backup solver if primary fails
+                - requires_sequential: Whether backward induction needed
+                - requires_bayesian: Whether beliefs need updating
+        """
+        if game_type in self._solver_cache:
+            return self._solver_cache[game_type]
+        
+        chars = get_game_characteristics(game_type)
+        primary_concept = chars.solution_concepts[0]
+        
+        result = {
+            "solver_name": self.SOLVER_MAP.get(primary_concept, "nash_solver"),
+            "solution_concepts": [c.value for c in chars.solution_concepts],
+            "fallback_solver": "llm_fallback_solver",
+            "requires_sequential": chars.timing == Timing.SEQUENTIAL,
+            "requires_bayesian": chars.information == Information.INCOMPLETE,
+            "is_zero_sum": chars.is_zero_sum,
+            "has_dominant_strategy": chars.has_dominant_strategy,
+        }
+        
+        self._solver_cache[game_type] = result
+        return result
+    
+    def get_primary_solver_name(self, game_type: GameType) -> str:
+        """
+        Get just the primary solver name.
+        
+        Args:
+            game_type: The classified game type
+            
+        Returns:
+            String name of the primary solver
+        """
+        return self.get_solver(game_type)["solver_name"]
+    
+    def get_solution_concepts(self, game_type: GameType) -> List[str]:
+        """
+        Get list of applicable solution concepts.
+        
+        Args:
+            game_type: The classified game type
+            
+        Returns:
+            List of solution concept names
+        """
+        return self.get_solver(game_type)["solution_concepts"]
+    
+    def should_use_backward_induction(self, game_type: GameType) -> bool:
+        """
+        Check if game requires backward induction.
+        
+        Args:
+            game_type: The classified game type
+            
+        Returns:
+            True if backward induction is needed
+        """
+        return self.get_solver(game_type)["requires_sequential"]
+    
+    def should_use_bayesian_updating(self, game_type: GameType) -> bool:
+        """
+        Check if game requires Bayesian belief updating.
+        
+        Args:
+            game_type: The classified game type
+            
+        Returns:
+            True if Bayesian updating is needed
+        """
+        return self.get_solver(game_type)["requires_bayesian"]
+
+
+# ============================================================================
+# CHECK FUNCTIONS
+# ============================================================================
+
+def check_has_outside_options(context: dict) -> bool:
+    """
+    Check if scenario has outside options/BATNA.
+    
+    Args:
+        context: Game context dictionary with keys like 'outside_options'
+        
+    Returns:
+        True if outside options are present
+    """
+    outside_options = context.get("outside_options")
+    if outside_options is None:
+        return False
+    if isinstance(outside_options, dict):
+        return len(outside_options) > 0
+    return False
+
+
+def check_is_sequential(context: dict) -> bool:
+    """
+    Check if game has sequential timing.
+    
+    Args:
+        context: Game context dictionary with 'timing' key
+        
+    Returns:
+        True if timing is sequential
+    """
+    return context.get("timing", "").lower() == "sequential"
+
+
+def check_is_simultaneous(context: dict) -> bool:
+    """
+    Check if game has simultaneous timing.
+    
+    Args:
+        context: Game context dictionary with 'timing' key
+        
+    Returns:
+        True if timing is simultaneous
+    """
+    return context.get("timing", "").lower() == "simultaneous"
+
+
+def check_is_repeated(context: dict) -> bool:
+    """
+    Check if game is repeated.
+    
+    Args:
+        context: Game context dictionary with 'timing' key
+        
+    Returns:
+        True if timing is repeated
+    """
+    return context.get("timing", "").lower() == "repeated"
+
+
+def check_has_incomplete_info(context: dict) -> bool:
+    """
+    Check if game has incomplete information.
+    
+    Args:
+        context: Game context dictionary with 'information' key
+        
+    Returns:
+        True if information is incomplete or asymmetric
+    """
+    info = context.get("information", "").lower()
+    return info in ["incomplete", "asymmetric"]
+
+
+def check_is_two_player(context: dict) -> bool:
+    """
+    Check if game has exactly two players.
+    
+    Args:
+        context: Game context dictionary with 'players' key
+        
+    Returns:
+        True if exactly 2 players
+    """
+    players = context.get("players", [])
+    return len(players) == 2
+
+
+def check_is_multiplayer(context: dict) -> bool:
+    """
+    Check if game has more than two players.
+    
+    Args:
+        context: Game context dictionary with 'players' key
+        
+    Returns:
+        True if more than 2 players
+    """
+    players = context.get("players", [])
+    return len(players) > 2
+
+
+def check_has_binary_actions(context: dict) -> bool:
+    """
+    Check if players have exactly 2 actions each.
+    
+    Args:
+        context: Game context dictionary with 'actions' key
+        
+    Returns:
+        True if all players have exactly 2 actions
+    """
+    actions = context.get("actions", {})
+    if not actions:
+        return False
+    return all(len(acts) == 2 for acts in actions.values())
+
+
+def extract_keywords_from_scenario(scenario: str) -> Set[str]:
+    """
+    Extract keywords from natural language scenario.
+    
+    Args:
+        scenario: Natural language scenario text
+        
+    Returns:
+        Set of lowercase keywords found
+    """
+    if not scenario:
+        return set()
+    
+    scenario_lower = scenario.lower()
+    all_keywords = get_all_keywords()
+    found = set()
+    
+    for keyword in all_keywords.keys():
+        if keyword in scenario_lower:
+            found.add(keyword)
+    
+    return found
+
+
+def calculate_keyword_score(
+    scenario: str, 
+    game_type: GameType
+) -> Tuple[float, List[str]]:
+    """
+    Calculate keyword match score for a game type.
+    
+    Args:
+        scenario: Natural language scenario text
+        game_type: Game type to check against
+        
+    Returns:
+        Tuple of (score, list of matched keywords)
+    """
+    chars = get_game_characteristics(game_type)
+    scenario_keywords = extract_keywords_from_scenario(scenario)
+    
+    if not chars.keywords:
+        return 0.0, []
+    
+    matched = list(scenario_keywords.intersection(chars.keywords))
+    score = len(matched) / len(chars.keywords)
+    
+    return score, matched
+
+
+def match_structural_features(
+    context: dict, 
+    game_type: GameType
+) -> Tuple[float, List[str]]:
+    """
+    Match structural features of context to game type characteristics.
+    
+    Args:
+        context: Game context dictionary
+        game_type: Game type to check against
+        
+    Returns:
+        Tuple of (score, list of matched features)
+    """
+    chars = get_game_characteristics(game_type)
+    matched_features = []
+    total_checks = 0
+    matches = 0
+    
+    # Check timing
+    total_checks += 1
+    context_timing = context.get("timing", "").lower()
+    if context_timing == chars.timing.value:
+        matches += 1
+        matched_features.append(f"timing:{context_timing}")
+    
+    # Check information structure
+    total_checks += 1
+    context_info = context.get("information", "").lower()
+    if context_info == chars.information.value:
+        matches += 1
+        matched_features.append(f"information:{context_info}")
+    
+    # Check player count
+    total_checks += 1
+    players = context.get("players", [])
+    num_players = len(players)
+    if chars.num_players[0] <= num_players <= chars.num_players[1]:
+        matches += 1
+        matched_features.append(f"players:{num_players}")
+    
+    # Check for outside options (bargaining indicator)
+    if check_has_outside_options(context):
+        if "bargain" in chars.name.lower() or game_type in [
+            GameType.NASH_BARGAINING, 
+            GameType.ULTIMATUM_GAME,
+            GameType.ALTERNATING_OFFERS,
+            GameType.KALAI_SMORODINSKY,
+        ]:
+            matches += 1
+            matched_features.append("has_outside_options")
+        total_checks += 1
+    
+    # Check for binary actions (2x2 game indicator)
+    if check_has_binary_actions(context) and check_is_two_player(context):
+        classic_2x2 = [
+            GameType.PRISONERS_DILEMMA, GameType.CHICKEN, 
+            GameType.STAG_HUNT, GameType.BATTLE_OF_SEXES,
+            GameType.MATCHING_PENNIES, GameType.DEADLOCK,
+            GameType.HARMONY, GameType.COORDINATION,
+        ]
+        if game_type in classic_2x2:
+            matches += 1
+            matched_features.append("is_2x2_game")
+        total_checks += 1
+    
+    score = matches / total_checks if total_checks > 0 else 0.0
+    return score, matched_features
+
+
+# ============================================================================
+# CLASSIFICATION RULES
+# ============================================================================
+
+def rule_bargaining_with_batna(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Two-player negotiation with outside options -> Nash Bargaining.
+    
+    Args:
+        context: Game context dictionary
+        
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_is_two_player(context):
+        return None
+    if not check_has_outside_options(context):
+        return None
+    
+    scenario = context.get("raw_scenario", "")
+    keywords = extract_keywords_from_scenario(scenario)
+    
+    bargaining_keywords = {"negotiate", "bargain", "split", "offer", "deal", "salary", "batna"}
+    matched = keywords.intersection(bargaining_keywords)
+    
+    if len(matched) >= 2 or check_has_outside_options(context):
+        return (
+            GameType.NASH_BARGAINING,
+            0.85,
+            f"Two-player negotiation with outside options. Matched: {list(matched)}"
+        )
+    
+    return None
+
+
+def rule_ultimatum_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Take-it-or-leave-it offer structure -> Ultimatum Game.
+    
+    Args:
+        context: Game context dictionary
+        
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_is_sequential(context):
+        return None
+    if not check_is_two_player(context):
+        return None
+    
+    scenario = context.get("raw_scenario", "").lower()
+    
+    ultimatum_patterns = [
+        "take it or leave it",
+        "final offer",
+        "accept or reject",
+        "one chance",
+        "ultimatum",
+    ]
+    
+    for pattern in ultimatum_patterns:
+        if pattern in scenario:
+            return (
+                GameType.ULTIMATUM_GAME,
+                0.90,
+                f"Take-it-or-leave-it offer pattern detected: '{pattern}'"
+            )
+    
+    return None
+
+
+def rule_prisoners_dilemma_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Cooperate/defect with temptation to defect -> Prisoner's Dilemma.
+    
+    Args:
+        context: Game context dictionary
+        
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_is_simultaneous(context):
+        return None
+    if not check_is_two_player(context):
+        return None
+    
+    scenario = context.get("raw_scenario", "").lower()
+    
+    pd_keywords = {"cooperate", "defect", "betray", "confess", "silent", "free rider"}
+    matched = extract_keywords_from_scenario(scenario).intersection(pd_keywords)
+    
+    if len(matched) >= 2:
+        return (
+            GameType.PRISONERS_DILEMMA,
+            0.80,
+            f"Cooperation/defection pattern with: {list(matched)}"
+        )
+    
+    # Check for structural pattern: both better if cooperate, but tempted to defect
+    if "both" in scenario and ("better" in scenario or "worse" in scenario):
+        if "tempt" in scenario or "cheat" in scenario or "defect" in scenario:
+            return (
+                GameType.PRISONERS_DILEMMA,
+                0.70,
+                "Structural pattern: mutual benefit from cooperation with defection temptation"
+            )
+    
+    return None
+
+
+def rule_coordination_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Need to coordinate on same action -> Coordination or Stag Hunt.
+    
+    Args:
+        context: Game context dictionary
+        
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_is_simultaneous(context):
+        return None
+    if not check_is_two_player(context):
+        return None
+    
+    scenario = context.get("raw_scenario", "").lower()
+    
+    # Check for stag hunt (risky coordination)
+    stag_keywords = {"stag", "hare", "hunt", "risky", "safe choice"}
+    if any(kw in scenario for kw in stag_keywords):
+        return (
+            GameType.STAG_HUNT,
+            0.85,
+            "Risky coordination (stag hunt) pattern detected"
+        )
+    
+    # Check for battle of sexes (asymmetric preferences)
+    bos_patterns = ["prefer different", "my preference", "your preference", "compromise"]
+    if any(p in scenario for p in bos_patterns):
+        return (
+            GameType.BATTLE_OF_SEXES,
+            0.75,
+            "Coordination with asymmetric preferences detected"
+        )
+    
+    # Generic coordination
+    coord_keywords = {"coordinate", "same", "align", "synchronize", "match", "standard"}
+    matched = extract_keywords_from_scenario(scenario).intersection(coord_keywords)
+    if len(matched) >= 2:
+        return (
+            GameType.COORDINATION,
+            0.70,
+            f"Pure coordination pattern with: {list(matched)}"
+        )
+    
+    return None
+
+
+def rule_repeated_game_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Multiple rounds/interactions -> Repeated game variant.
+    
+    Args:
+        context: Game context dictionary
+        
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_is_repeated(context):
+        return None
+    
+    scenario = context.get("raw_scenario", "").lower()
+    
+    # Check for specific repeated game strategies
+    if "grim" in scenario or "trigger" in scenario or "punish forever" in scenario:
+        return (
+            GameType.GRIM_TRIGGER,
+            0.85,
+            "Grim trigger strategy pattern detected"
+        )
+    
+    if "tit for tat" in scenario or "tit-for-tat" in scenario:
+        if "forgiv" in scenario:
+            return (
+                GameType.FORGIVING_TIT_FOR_TAT,
+                0.90,
+                "Forgiving tit-for-tat strategy detected"
+            )
+        return (
+            GameType.TIT_FOR_TAT,
+            0.90,
+            "Tit-for-tat strategy detected"
+        )
+    
+    # Default to repeated PD
+    return (
+        GameType.REPEATED_PRISONERS_DILEMMA,
+        0.60,
+        "Repeated interaction pattern - defaulting to repeated PD"
+    )
+
+
+def rule_auction_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Bidding/auction structure -> Appropriate auction type.
+    
+    Args:
+        context: Game context dictionary
+        
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    scenario = context.get("raw_scenario", "").lower()
+    
+    if "auction" not in scenario and "bid" not in scenario:
+        return None
+    
+    # Check for specific auction types
+    if "second price" in scenario or "vickrey" in scenario:
+        return (
+            GameType.SECOND_PRICE_AUCTION,
+            0.90,
+            "Second-price (Vickrey) auction detected"
+        )
+    
+    if "all pay" in scenario or "everyone pays" in scenario:
+        return (
+            GameType.ALL_PAY_AUCTION,
+            0.85,
+            "All-pay auction detected"
+        )
+    
+    if "common value" in scenario or "winner's curse" in scenario:
+        return (
+            GameType.COMMON_VALUE_AUCTION,
+            0.85,
+            "Common value auction detected"
+        )
+    
+    # Default to first-price auction
+    if "first price" in scenario or "sealed" in scenario or "highest bid" in scenario:
+        return (
+            GameType.FIRST_PRICE_AUCTION,
+            0.80,
+            "First-price sealed-bid auction detected"
+        )
+    
+    # Generic auction
+    return (
+        GameType.FIRST_PRICE_AUCTION,
+        0.60,
+        "Auction pattern detected - defaulting to first-price"
+    )
+
+
+def rule_signaling_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Signaling/screening structure -> Signaling game.
+    
+    Args:
+        context: Game context dictionary
+        
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_has_incomplete_info(context):
+        return None
+    if not check_is_sequential(context):
+        return None
+    
+    scenario = context.get("raw_scenario", "").lower()
+    
+    # Job market signaling
+    job_keywords = {"education", "degree", "credential", "hire", "wage", "productivity"}
+    if any(kw in scenario for kw in job_keywords):
+        return (
+            GameType.JOB_MARKET_SIGNALING,
+            0.85,
+            "Job market signaling pattern detected"
+        )
+    
+    # Cheap talk
+    if "cheap talk" in scenario or ("message" in scenario and "costless" in scenario):
+        return (
+            GameType.CHEAP_TALK,
+            0.80,
+            "Cheap talk signaling detected"
+        )
+    
+    # Generic signaling (beer-quiche style)
+    signal_keywords = {"signal", "type", "reveal", "hide", "bluff"}
+    matched = extract_keywords_from_scenario(scenario).intersection(signal_keywords)
+    if len(matched) >= 2:
+        return (
+            GameType.BEER_QUICHE,
+            0.70,
+            f"Signaling game pattern with: {list(matched)}"
+        )
+    
+    return None
+
+
+def rule_public_goods_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Shared resource/contribution structure -> Public goods or commons.
+    
+    Args:
+        context: Game context dictionary
+        
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    scenario = context.get("raw_scenario", "").lower()
+    
+    # Tragedy of commons
+    commons_keywords = {"commons", "shared resource", "overuse", "deplete", "fishing", "grazing"}
+    if any(kw in scenario for kw in commons_keywords):
+        return (
+            GameType.TRAGEDY_OF_COMMONS,
+            0.85,
+            "Tragedy of the commons pattern detected"
+        )
+    
+    # Public goods
+    public_keywords = {"contribute", "public", "shared pool", "free ride", "collective"}
+    matched = extract_keywords_from_scenario(scenario).intersection(public_keywords)
+    if len(matched) >= 2:
+        return (
+            GameType.PUBLIC_GOODS,
+            0.80,
+            f"Public goods pattern with: {list(matched)}"
+        )
+    
+    # Volunteer's dilemma
+    if "volunteer" in scenario or "step up" in scenario or "bystander" in scenario:
+        return (
+            GameType.VOLUNTEER_DILEMMA,
+            0.80,
+            "Volunteer's dilemma pattern detected"
+        )
+    
+    return None
+
+
+def rule_sequential_leader_follower(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Leader-follower structure -> Stackelberg or entry deterrence.
+    
+    Args:
+        context: Game context dictionary
+        
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_is_sequential(context):
+        return None
+    if not check_is_two_player(context):
+        return None
+    
+    scenario = context.get("raw_scenario", "").lower()
+    
+    # Entry deterrence
+    entry_keywords = {"entry", "entrant", "incumbent", "market", "deter"}
+    if any(kw in scenario for kw in entry_keywords):
+        return (
+            GameType.ENTRY_DETERRENCE,
+            0.85,
+            "Entry deterrence pattern detected"
+        )
+    
+    # Stackelberg
+    stack_keywords = {"leader", "follower", "first mover", "commit"}
+    if any(kw in scenario for kw in stack_keywords):
+        return (
+            GameType.STACKELBERG,
+            0.80,
+            "Stackelberg leader-follower pattern detected"
+        )
+    
+    # Trust game
+    trust_keywords = {"trust", "invest", "return", "send", "multiply"}
+    matched = extract_keywords_from_scenario(scenario).intersection(trust_keywords)
+    if len(matched) >= 2:
+        return (
+            GameType.TRUST_GAME,
+            0.75,
+            f"Trust game pattern with: {list(matched)}"
+        )
+    
+    return None
+
+
+# ============================================================================
+# CLASSIFIER CLASS
+# ============================================================================
+
+class GameClassifier:
+    """
+    Classifies game contexts into specific game types.
+    
+    Uses a priority-ordered set of rules to identify the most likely
+    game type for a given context.
+    
+    Usage:
+        classifier = GameClassifier()
+        result = classifier.classify(game_context_dict)
+    """
+    
+    # Rules in priority order (higher priority = checked first)
+    RULES = [
+        ClassificationRule(
+            name="ultimatum_pattern",
+            priority=100,
+            check_fn=rule_ultimatum_pattern,
+            game_types={GameType.ULTIMATUM_GAME}
+        ),
+        ClassificationRule(
+            name="bargaining_with_batna",
+            priority=95,
+            check_fn=rule_bargaining_with_batna,
+            game_types={GameType.NASH_BARGAINING}
+        ),
+        ClassificationRule(
+            name="auction_pattern",
+            priority=90,
+            check_fn=rule_auction_pattern,
+            game_types={
+                GameType.FIRST_PRICE_AUCTION, GameType.SECOND_PRICE_AUCTION,
+                GameType.ALL_PAY_AUCTION, GameType.COMMON_VALUE_AUCTION
+            }
+        ),
+        ClassificationRule(
+            name="signaling_pattern",
+            priority=85,
+            check_fn=rule_signaling_pattern,
+            game_types={
+                GameType.BEER_QUICHE, GameType.JOB_MARKET_SIGNALING,
+                GameType.CHEAP_TALK
+            }
+        ),
+        ClassificationRule(
+            name="repeated_game_pattern",
+            priority=80,
+            check_fn=rule_repeated_game_pattern,
+            game_types={
+                GameType.REPEATED_PRISONERS_DILEMMA, GameType.GRIM_TRIGGER,
+                GameType.TIT_FOR_TAT, GameType.FORGIVING_TIT_FOR_TAT
+            }
+        ),
+        ClassificationRule(
+            name="public_goods_pattern",
+            priority=75,
+            check_fn=rule_public_goods_pattern,
+            game_types={
+                GameType.PUBLIC_GOODS, GameType.TRAGEDY_OF_COMMONS,
+                GameType.VOLUNTEER_DILEMMA
+            }
+        ),
+        ClassificationRule(
+            name="sequential_leader_follower",
+            priority=70,
+            check_fn=rule_sequential_leader_follower,
+            game_types={
+                GameType.STACKELBERG, GameType.ENTRY_DETERRENCE,
+                GameType.TRUST_GAME
+            }
+        ),
+        ClassificationRule(
+            name="prisoners_dilemma_pattern",
+            priority=65,
+            check_fn=rule_prisoners_dilemma_pattern,
+            game_types={GameType.PRISONERS_DILEMMA}
+        ),
+        ClassificationRule(
+            name="coordination_pattern",
+            priority=60,
+            check_fn=rule_coordination_pattern,
+            game_types={
+                GameType.STAG_HUNT, GameType.BATTLE_OF_SEXES,
+                GameType.COORDINATION
+            }
+        ),
+    ]
+    
+    def __init__(self):
+        """Initialize the classifier with sorted rules."""
+        self._rules = sorted(self.RULES, key=lambda r: -r.priority)
+        self._keyword_map = get_all_keywords()
+    
+    def classify(self, context: dict) -> ClassificationResult:
+        """
+        Classify a game context into a specific game type.
+        
+        Args:
+            context: Dictionary with game context (timing, players, actions, etc.)
+            
+        Returns:
+            ClassificationResult with identified game type and confidence
+        """
+        # Try each rule in priority order
+        for rule in self._rules:
+            result = rule.check_fn(context)
+            if result is not None:
+                game_type, confidence, reasoning = result
+                
+                # Get matched keywords and features for the result
+                scenario = context.get("raw_scenario", "")
+                keyword_score, matched_keywords = calculate_keyword_score(
+                    scenario, game_type
+                )
+                feature_score, matched_features = match_structural_features(
+                    context, game_type
+                )
+                
+                # Adjust confidence based on keyword/feature match
+                adjusted_confidence = (
+                    confidence * 0.6 + 
+                    keyword_score * 0.2 + 
+                    feature_score * 0.2
+                )
+                adjusted_confidence = min(1.0, max(0.0, adjusted_confidence))
+                
+                return ClassificationResult(
+                    game_type=game_type,
+                    confidence=adjusted_confidence,
+                    matched_keywords=matched_keywords,
+                    matched_features=matched_features,
+                    reasoning=reasoning
+                )
+        
+        # No rule matched - use keyword-based fallback
+        return self._keyword_fallback(context)
+    
+    def _keyword_fallback(self, context: dict) -> ClassificationResult:
+        """
+        Fallback classification using keyword matching.
+        
+        Args:
+            context: Game context dictionary
+            
+        Returns:
+            ClassificationResult based on keyword matching
+        """
+        scenario = context.get("raw_scenario", "")
+        
+        best_match = None
+        best_score = 0.0
+        best_keywords = []
+        
+        for game_type in GameType:
+            score, matched = calculate_keyword_score(scenario, game_type)
+            if score > best_score:
+                best_score = score
+                best_match = game_type
+                best_keywords = matched
+        
+        if best_match is None or best_score < 0.1:
+            # Default to prisoners dilemma as most common game
+            return ClassificationResult(
+                game_type=GameType.PRISONERS_DILEMMA,
+                confidence=0.30,
+                matched_keywords=[],
+                matched_features=[],
+                reasoning="No clear pattern matched - defaulting to Prisoner's Dilemma"
+            )
+        
+        _, matched_features = match_structural_features(context, best_match)
+        
+        return ClassificationResult(
+            game_type=best_match,
+            confidence=min(0.60, best_score + 0.2),
+            matched_keywords=best_keywords,
+            matched_features=matched_features,
+            reasoning=f"Keyword-based classification with {len(best_keywords)} keyword matches"
+        )
+    
+    def get_alternative_classifications(
+        self, 
+        context: dict, 
+        top_n: int = 3
+    ) -> List[ClassificationResult]:
+        """
+        Get multiple possible classifications ranked by likelihood.
+        
+        Args:
+            context: Game context dictionary
+            top_n: Number of alternatives to return
+            
+        Returns:
+            List of ClassificationResult ordered by confidence
+        """
+        results = []
+        scenario = context.get("raw_scenario", "")
+        
+        for game_type in GameType:
+            keyword_score, matched_keywords = calculate_keyword_score(
+                scenario, game_type
+            )
+            feature_score, matched_features = match_structural_features(
+                context, game_type
+            )
+            
+            combined_score = keyword_score * 0.5 + feature_score * 0.5
+            
+            if combined_score > 0.1:
+                results.append(ClassificationResult(
+                    game_type=game_type,
+                    confidence=combined_score,
+                    matched_keywords=matched_keywords,
+                    matched_features=matched_features,
+                    reasoning=f"Combined keyword ({keyword_score:.2f}) and feature ({feature_score:.2f}) match"
+                ))
+        
+        # Sort by confidence and return top N
+        results.sort(key=lambda r: -r.confidence)
+        return results[:top_n]
