@@ -1,2 +1,423 @@
-# Game data models
-# TODO: Implement game models
+"""
+Game theory models for internal processing.
+
+These models represent the structured game elements extracted
+from natural language scenarios and the solutions computed.
+"""
+
+from typing import Dict, List, Optional
+
+from pydantic import BaseModel, Field, field_validator
+
+
+class Player(BaseModel):
+    """
+    A player in the game.
+    
+    Represents a decision-maker with a distinct identity and role.
+    
+    Example:
+        {
+            "id": "player_1",
+            "label": "Employee",
+            "role": "Job candidate negotiating salary"
+        }
+    
+    Attributes:
+        id: Unique identifier for the player (e.g., "player_1", "player_2").
+            Used as key in payoff and strategy dictionaries.
+        label: Human-readable name for display (e.g., "Employee", "Employer").
+        role: Optional additional context about the player's situation.
+    """
+    
+    id: str = Field(
+        ...,
+        description="Unique player identifier (e.g., player_1)"
+    )
+    label: str = Field(
+        ...,
+        description="Human-readable player name"
+    )
+    role: Optional[str] = Field(
+        default=None,
+        description="Additional context about player's role"
+    )
+
+
+class Payoff(BaseModel):
+    """
+    A payoff for a specific outcome.
+    
+    Represents the value a player receives from a particular
+    combination of actions (action profile).
+    
+    Example:
+        {
+            "player": "player_1",
+            "outcome": "Accept offer",
+            "value": 55000.0,
+            "unit": "USD"
+        }
+    
+    Attributes:
+        player: ID of the player receiving this payoff.
+        outcome: Description of the action profile or outcome.
+        value: Numeric payoff value.
+        unit: Optional unit for the value (e.g., "USD", "points").
+    """
+    
+    player: str = Field(
+        ...,
+        description="Player ID receiving this payoff"
+    )
+    outcome: str = Field(
+        ...,
+        description="Action profile or outcome description"
+    )
+    value: float = Field(
+        ...,
+        description="Numeric payoff value"
+    )
+    unit: Optional[str] = Field(
+        default=None,
+        description="Unit for the value (e.g., USD, points)"
+    )
+
+
+class GameContext(BaseModel):
+    """
+    Structured game elements extracted from scenario.
+    
+    This is what the LLM outputs when parsing the natural language
+    scenario into formal game theory elements.
+    
+    Example:
+        {
+            "raw_scenario": "I'm negotiating my salary with a new employer...",
+            "players": [
+                {"id": "player_1", "label": "Employee"},
+                {"id": "player_2", "label": "Employer"}
+            ],
+            "actions": {
+                "player_1": ["Accept", "Counter", "Walk away"],
+                "player_2": ["Increase offer", "Hold firm", "Withdraw"]
+            },
+            "payoffs": [...],
+            "timing": "sequential",
+            "information": "complete",
+            "outside_options": {"player_1": 50000.0, "player_2": 0.0},
+            "power_dynamics": "Employer has more leverage due to other candidates",
+            "constraints": ["Must decide within 48 hours"],
+            "confidence": 0.85,
+            "ambiguities": ["Exact BATNA value unclear"]
+        }
+    
+    Attributes:
+        raw_scenario: Original natural language scenario text. Used for
+                      keyword-based classification and context preservation.
+        players: List of players in the game (2-5 players).
+        actions: Mapping of player ID to their available actions.
+        payoffs: List of payoff values for different outcomes.
+        timing: Game timing - "simultaneous", "sequential", or "repeated".
+        information: Information structure - "complete", "incomplete", 
+                     or "asymmetric".
+        outside_options: BATNA (best alternative to negotiated agreement)
+                         values per player. Used for bargaining game detection.
+        power_dynamics: Description of power asymmetries between players.
+        constraints: List of constraints mentioned in the scenario.
+        confidence: Confidence in the extraction (0.0-1.0).
+        ambiguities: List of unclear elements that may affect analysis.
+    """
+    
+    raw_scenario: str = Field(
+        default="",
+        description="Original natural language scenario text for classification"
+    )
+    players: List[Player] = Field(
+        ...,
+        description="Players in the game (2-5 required)"
+    )
+    actions: Dict[str, List[str]] = Field(
+        ...,
+        description="Player ID to list of available actions"
+    )
+    payoffs: List[Payoff] = Field(
+        default_factory=list,
+        description="Payoff values for outcomes"
+    )
+    timing: str = Field(
+        ...,
+        description="Game timing: simultaneous, sequential, or repeated"
+    )
+    information: str = Field(
+        ...,
+        description="Information structure: complete, incomplete, or asymmetric"
+    )
+    outside_options: Optional[Dict[str, float]] = Field(
+        default=None,
+        description="BATNA (best alternative) values per player ID"
+    )
+    power_dynamics: Optional[str] = Field(
+        default=None,
+        description="Description of power asymmetries between players"
+    )
+    constraints: List[str] = Field(
+        default_factory=list,
+        description="Any constraints mentioned in the scenario"
+    )
+    confidence: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description="Extraction confidence (0.0-1.0)"
+    )
+    ambiguities: List[str] = Field(
+        default_factory=list,
+        description="Unclear elements that may affect analysis"
+    )
+    
+    @field_validator('players')
+    @classmethod
+    def must_have_valid_player_count(cls, v: List[Player]) -> List[Player]:
+        """
+        Validate player count is within bounds.
+        
+        Games must have 2-5 players. Single-player scenarios are
+        decision problems, not games. More than 5 players becomes
+        computationally intractable.
+        
+        Args:
+            v: List of players
+            
+        Returns:
+            Validated player list
+            
+        Raises:
+            ValueError: If player count is outside 2-5 range
+        """
+        if len(v) < 2:
+            raise ValueError('Game must have at least 2 players')
+        if len(v) > 5:
+            raise ValueError('Maximum 5 players supported')
+        return v
+    
+    @field_validator('timing')
+    @classmethod
+    def validate_timing(cls, v: str) -> str:
+        """
+        Validate timing is a recognized value.
+        
+        Args:
+            v: Timing string
+            
+        Returns:
+            Validated timing string
+            
+        Raises:
+            ValueError: If timing is not recognized
+        """
+        valid_timings = ['simultaneous', 'sequential', 'repeated']
+        if v not in valid_timings:
+            raise ValueError(f'Timing must be one of: {valid_timings}')
+        return v
+    
+    @field_validator('information')
+    @classmethod
+    def validate_information(cls, v: str) -> str:
+        """
+        Validate information structure is a recognized value.
+        
+        Args:
+            v: Information structure string
+            
+        Returns:
+            Validated information string
+            
+        Raises:
+            ValueError: If information structure is not recognized
+        """
+        valid_info = ['complete', 'incomplete', 'asymmetric']
+        if v not in valid_info:
+            raise ValueError(f'Information must be one of: {valid_info}')
+        return v
+
+
+class GameClassification(BaseModel):
+    """
+    Game type classification result.
+    
+    Output of the classification step, identifying which game theory
+    model best fits the scenario.
+    
+    Example:
+        {
+            "primary_classification": "nash_bargaining",
+            "confidence": 0.85,
+            "reasoning": "Two-party negotiation with clear reservation values",
+            "alternative_classifications": [
+                {"type": "ultimatum_game", "confidence": 0.6}
+            ],
+            "key_features": ["bilateral", "divisible_surplus", "known_batna"]
+        }
+    
+    Attributes:
+        primary_classification: Name of the primary game type.
+        confidence: Confidence in primary classification (0.0-1.0).
+        reasoning: Explanation of why this classification fits.
+        alternative_classifications: Other possible classifications
+                                     with their confidence scores.
+        key_features: Features of the scenario that drove classification.
+    """
+    
+    primary_classification: str = Field(
+        ...,
+        description="Primary game type name"
+    )
+    confidence: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description="Classification confidence (0.0-1.0)"
+    )
+    reasoning: str = Field(
+        ...,
+        description="Why this classification was chosen"
+    )
+    alternative_classifications: List[Dict] = Field(
+        default_factory=list,
+        description="Alternative classifications with confidence"
+    )
+    key_features: List[str] = Field(
+        default_factory=list,
+        description="Key features that drove classification"
+    )
+
+
+class EquilibriumResult(BaseModel):
+    """
+    Game theory equilibrium solution.
+    
+    Output of the solver, describing the stable outcome where
+    no player has incentive to unilaterally deviate.
+    
+    Example:
+        {
+            "equilibrium_type": "nash",
+            "strategies": {"player_1": "counter_offer", "player_2": "accept"},
+            "payoffs": {"player_1": 58000.0, "player_2": -58000.0},
+            "is_pure_strategy": true,
+            "is_pareto_optimal": true,
+            "stability_explanation": "Neither party can improve by deviating"
+        }
+    
+    Attributes:
+        equilibrium_type: Type of equilibrium - "nash", "subgame_perfect", 
+                          "bayesian", etc.
+        strategies: Mapping of player ID to their equilibrium action.
+        payoffs: Mapping of player ID to their equilibrium payoff.
+        is_pure_strategy: True if equilibrium uses pure (deterministic)
+                          strategies, False if mixed (probabilistic).
+        is_pareto_optimal: True if no outcome makes everyone better off.
+                           None if not determined.
+        stability_explanation: Human-readable explanation of why this
+                               equilibrium is stable.
+    """
+    
+    equilibrium_type: str = Field(
+        ...,
+        description="Type of equilibrium (nash, subgame_perfect, bayesian)"
+    )
+    strategies: Dict[str, str] = Field(
+        ...,
+        description="Player ID to equilibrium action mapping"
+    )
+    payoffs: Dict[str, float] = Field(
+        ...,
+        description="Player ID to equilibrium payoff mapping"
+    )
+    is_pure_strategy: bool = Field(
+        ...,
+        description="True if pure strategy, False if mixed"
+    )
+    is_pareto_optimal: Optional[bool] = Field(
+        default=None,
+        description="True if Pareto optimal, None if not determined"
+    )
+    stability_explanation: str = Field(
+        ...,
+        description="Why this equilibrium is stable"
+    )
+
+
+class BargainingSolution(BaseModel):
+    """
+    Nash bargaining solution.
+    
+    Specific to bargaining games, describes the fair division
+    of surplus between parties.
+    
+    Example:
+        {
+            "equilibrium_split": {"player_1": 58000.0, "player_2": 42000.0},
+            "bargaining_power": {"player_1": 0.6, "player_2": 0.4},
+            "reservation_values": {"player_1": 50000.0, "player_2": 0.0},
+            "total_surplus": 100000.0,
+            "deal_reached": true
+        }
+    
+    Attributes:
+        equilibrium_split: Mapping of player ID to their share of value.
+        bargaining_power: Mapping of player ID to their bargaining power
+                          (weights in Nash product, should sum to 1.0).
+        reservation_values: Mapping of player ID to their BATNA
+                            (best alternative to negotiated agreement).
+        total_surplus: Total value to be divided.
+        deal_reached: True if a mutually beneficial deal exists.
+    """
+    
+    equilibrium_split: Dict[str, float] = Field(
+        ...,
+        description="Player ID to their share of value"
+    )
+    bargaining_power: Dict[str, float] = Field(
+        ...,
+        description="Player ID to bargaining power (0-1)"
+    )
+    reservation_values: Dict[str, float] = Field(
+        ...,
+        description="Player ID to BATNA value"
+    )
+    total_surplus: float = Field(
+        ...,
+        description="Total value to be divided"
+    )
+    deal_reached: bool = Field(
+        ...,
+        description="Whether a mutually beneficial deal exists"
+    )
+    
+    @field_validator('bargaining_power')
+    @classmethod
+    def validate_bargaining_power(cls, v: Dict[str, float]) -> Dict[str, float]:
+        """
+        Validate bargaining power values are valid probabilities.
+        
+        Each power must be between 0 and 1.
+        
+        Args:
+            v: Bargaining power dictionary
+            
+        Returns:
+            Validated bargaining power dictionary
+            
+        Raises:
+            ValueError: If any power is outside 0-1 range
+        """
+        for player_id, power in v.items():
+            if not 0.0 <= power <= 1.0:
+                raise ValueError(
+                    f'Bargaining power for {player_id} must be 0-1, got {power}'
+                )
+        return v
+
+        

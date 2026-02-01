@@ -1,3 +1,5 @@
+# Project structure
+
 wraith/
 ├── specs/                          # Specifications (source of truth)
 │   ├── 00-foundation/

@@ -1,2 +1,437 @@
-# Pydantic response models
-# TODO: Implement response models
+"""
+Response models for API endpoints.
+
+These models define the contract for outgoing API responses.
+All responses are serialized to JSON via Pydantic.
+"""
+
+from typing import Any, Dict, List, Optional
+
+from pydantic import BaseModel, Field
+
+
+class Classification(BaseModel):
+    """
+    Game type classification result.
+    
+    Identifies what type of game theory model best fits the scenario.
+    
+    Example:
+        {
+            "primary_classification": "nash_bargaining",
+            "confidence": 0.85,
+            "reasoning": "Two-party negotiation with clear reservation values"
+        }
+    
+    Attributes:
+        primary_classification: Name of the identified game type.
+                                e.g., "prisoners_dilemma", "nash_bargaining"
+        confidence: Confidence score from 0.0 to 1.0.
+                    Higher means more certain about classification.
+        reasoning: Human-readable explanation of why this classification
+                   was chosen over alternatives.
+    """
+    
+    primary_classification: str = Field(
+        ...,
+        description="Game type name"
+    )
+    confidence: float = Field(
+        ...,
+        ge=0.0,
+        le=1.0,
+        description="Classification confidence (0.0-1.0)"
+    )
+    reasoning: str = Field(
+        ...,
+        description="Why this classification was chosen"
+    )
+
+
+class Equilibrium(BaseModel):
+    """
+    Game theory equilibrium solution.
+    
+    Describes the stable outcome where no player wants to deviate.
+    
+    Example:
+        {
+            "strategies": {"player_1": "cooperate", "player_2": "defect"},
+            "payoffs": {"player_1": 0.0, "player_2": 5.0},
+            "type": "pure"
+        }
+    
+    Attributes:
+        strategies: Mapping of player ID to their equilibrium action.
+        payoffs: Mapping of player ID to their resulting payoff value.
+        type: Type of equilibrium - "pure", "mixed", or "subgame_perfect".
+    """
+    
+    strategies: Dict[str, str] = Field(
+        ...,
+        description="Player ID to action mapping"
+    )
+    payoffs: Dict[str, float] = Field(
+        ...,
+        description="Player ID to payoff value mapping"
+    )
+    type: str = Field(
+        ...,
+        description="Equilibrium type: pure, mixed, or subgame_perfect"
+    )
+
+
+class Solution(BaseModel):
+    """
+    Strategic solution recommendation.
+    
+    The main output providing actionable advice for the user.
+    
+    Example:
+        {
+            "recommended_strategy": "Counter-offer at $58k with flexibility",
+            "expected_outcome": "Settlement around $56-58k range",
+            "success_probability": 0.75,
+            "equilibrium": {...}
+        }
+    
+    Attributes:
+        recommended_strategy: The main action the user should take.
+                              Should be specific and actionable.
+        expected_outcome: Predicted result if strategy is followed.
+        success_probability: Estimated probability of success (0.0-1.0),
+                             or null if not quantifiable.
+        equilibrium: The game-theoretic equilibrium backing this recommendation.
+    """
+    
+    recommended_strategy: str = Field(
+        ...,
+        description="Main action to take"
+    )
+    expected_outcome: str = Field(
+        ...,
+        description="Predicted result"
+    )
+    success_probability: Optional[float] = Field(
+        default=None,
+        ge=0.0,
+        le=1.0,
+        description="Probability of success (0.0-1.0) or null"
+    )
+    equilibrium: Equilibrium = Field(
+        ...,
+        description="Game theory equilibrium"
+    )
+
+
+class Explanation(BaseModel):
+    """
+    Plain-language explanation of the analysis.
+    
+    Provides context and reasoning in accessible language.
+    All text fields support Markdown formatting.
+    
+    Example:
+        {
+            "reasoning": "## Why this works\\n\\nYour BATNA gives you leverage...",
+            "tradeoffs": "**Pros:**\\n- Higher expected value\\n\\n**Cons:**...",
+            "assumptions": ["Employer values your skills", "Market data is accurate"]
+        }
+    
+    Attributes:
+        reasoning: Markdown explanation of why the strategy works.
+                   Should explain the game theory logic accessibly.
+        tradeoffs: Markdown description of pros and cons.
+                   Helps user understand risks.
+        assumptions: List of key assumptions underlying the analysis.
+                     User should verify these match their situation.
+    """
+    
+    reasoning: str = Field(
+        ...,
+        description="Markdown explanation of why strategy works"
+    )
+    tradeoffs: str = Field(
+        ...,
+        description="Markdown description of pros and cons"
+    )
+    assumptions: List[str] = Field(
+        ...,
+        description="Key assumptions underlying the analysis"
+    )
+
+
+class InteractiveParam(BaseModel):
+    """
+    Adjustable parameter for what-if analysis.
+    
+    Allows users to modify assumptions and see how results change.
+    
+    Example:
+        {
+            "current": 0.5,
+            "min": 0.0,
+            "max": 1.0,
+            "step": 0.1,
+            "label": "Bargaining Power"
+        }
+    
+    Attributes:
+        current: Current value of the parameter.
+        min: Minimum allowed value.
+        max: Maximum allowed value.
+        step: Recommended increment for slider UI.
+        label: Human-readable display name.
+    """
+    
+    current: float = Field(
+        ...,
+        description="Current parameter value"
+    )
+    min: float = Field(
+        ...,
+        description="Minimum allowed value"
+    )
+    max: float = Field(
+        ...,
+        description="Maximum allowed value"
+    )
+    step: float = Field(
+        ...,
+        description="Recommended increment for adjustments"
+    )
+    label: str = Field(
+        ...,
+        description="Human-readable display name"
+    )
+
+
+class Visualization(BaseModel):
+    """
+    Visualization data for the frontend.
+    
+    Contains data needed to render game theory visualizations.
+    
+    Example (matrix type):
+        {
+            "type": "matrix",
+            "data": {
+                "rows": ["Cooperate", "Defect"],
+                "cols": ["Cooperate", "Defect"],
+                "cells": [[{"p1": 3, "p2": 3}, {"p1": 0, "p2": 5}], ...]
+            }
+        }
+    
+    Attributes:
+        type: Type of visualization - "matrix", "tree", "bar", or "none".
+        data: Visualization-specific data structure.
+              - matrix: payoff matrix with rows, cols, cells
+              - tree: game tree with nodes and edges
+              - bar: bar chart with labels and values
+              - none: empty dict
+    """
+    
+    type: str = Field(
+        ...,
+        description="Visualization type: matrix, tree, bar, or none"
+    )
+    data: Dict[str, Any] = Field(
+        ...,
+        description="Visualization data (structure depends on type)"
+    )
+
+
+class Metadata(BaseModel):
+    """
+    Analysis metadata for debugging and transparency.
+    
+    Example:
+        {
+            "processing_time_ms": 2345,
+            "model_used": "qwen2.5:8b",
+            "verification_passed": true
+        }
+    
+    Attributes:
+        processing_time_ms: Total processing time in milliseconds.
+        model_used: Which LLM model was used (e.g., "qwen2.5:8b").
+        verification_passed: Whether mathematical verification succeeded.
+    """
+    
+    processing_time_ms: int = Field(
+        ...,
+        ge=0,
+        description="Processing time in milliseconds"
+    )
+    model_used: str = Field(
+        ...,
+        description="LLM model used (e.g., qwen2.5:8b)"
+    )
+    verification_passed: bool = Field(
+        ...,
+        description="Whether mathematical verification passed"
+    )
+
+
+class AnalysisResponse(BaseModel):
+    """
+    Complete analysis result.
+    
+    This is the main response returned by POST /api/analyze
+    and POST /api/refine endpoints.
+    
+    Example:
+        {
+            "analysis_id": "550e8400-e29b-41d4-a716-446655440000",
+            "classification": {...},
+            "solution": {...},
+            "explanation": {...},
+            "interactive_params": {...},
+            "visualization": {...},
+            "metadata": {...}
+        }
+    
+    Attributes:
+        analysis_id: Unique identifier for this analysis (UUID v4).
+                     Used to reference this analysis in /api/refine.
+        classification: Game type classification result.
+        solution: Strategic solution and equilibrium.
+        explanation: Plain-language explanation.
+        interactive_params: Adjustable parameters for what-if analysis.
+        visualization: Data for rendering visualizations.
+        metadata: Processing metadata.
+    """
+    
+    analysis_id: str = Field(
+        ...,
+        description="UUID identifier for this analysis"
+    )
+    classification: Classification = Field(
+        ...,
+        description="Game type classification"
+    )
+    solution: Solution = Field(
+        ...,
+        description="Strategic solution"
+    )
+    explanation: Explanation = Field(
+        ...,
+        description="Plain-language explanation"
+    )
+    interactive_params: Dict[str, InteractiveParam] = Field(
+        ...,
+        description="Adjustable parameters for what-if analysis"
+    )
+    visualization: Visualization = Field(
+        ...,
+        description="Visualization data"
+    )
+    metadata: Metadata = Field(
+        ...,
+        description="Processing metadata"
+    )
+
+
+class ErrorDetail(BaseModel):
+    """
+    Additional context for error responses.
+    
+    Provides structured information about what went wrong.
+    
+    Example:
+        {
+            "field": "scenario",
+            "value": "hi",
+            "constraint": "min_length=10"
+        }
+    
+    Attributes:
+        field: Which field caused the error, if applicable.
+        value: The invalid value that was provided, if applicable.
+        constraint: Which constraint was violated, if applicable.
+    """
+    
+    field: Optional[str] = Field(
+        default=None,
+        description="Which field caused the error"
+    )
+    value: Optional[str] = Field(
+        default=None,
+        description="The invalid value provided"
+    )
+    constraint: Optional[str] = Field(
+        default=None,
+        description="Which constraint was violated"
+    )
+
+
+class ErrorResponse(BaseModel):
+    """
+    Standard error response format.
+    
+    Used for 400 Bad Request, 404 Not Found, and 500 Internal Server Error.
+    
+    Error codes:
+        - VALIDATION_ERROR: Request validation failed
+        - ANALYSIS_NOT_FOUND: Analysis ID not found or session expired
+        - ANALYSIS_FAILED: Internal error during analysis
+    
+    Example:
+        {
+            "code": "VALIDATION_ERROR",
+            "message": "Scenario must be at least 10 characters",
+            "details": {"field": "scenario", "constraint": "min_length=10"}
+        }
+    
+    Attributes:
+        code: Machine-readable error code.
+        message: Human-readable error description.
+        details: Additional error context, if available.
+    """
+    
+    code: str = Field(
+        ...,
+        description="Error code (e.g., VALIDATION_ERROR, ANALYSIS_FAILED)"
+    )
+    message: str = Field(
+        ...,
+        description="Human-readable error message"
+    )
+    details: Optional[ErrorDetail] = Field(
+        default=None,
+        description="Additional error context"
+    )
+
+
+class HealthResponse(BaseModel):
+    """
+    Health check response.
+    
+    Returned by GET /health endpoint.
+    
+    Example:
+        {
+            "status": "healthy",
+            "qwen": true,
+            "uptime_seconds": 3600
+        }
+    
+    Attributes:
+        status: Overall system status - "healthy" or "degraded".
+        qwen: Whether Ollama/Qwen is available.
+        uptime_seconds: Server uptime in seconds.
+    """
+    
+    status: str = Field(
+        ...,
+        description="System status: healthy or degraded"
+    )
+    qwen: bool = Field(
+        ...,
+        description="Whether Ollama/Qwen is available"
+    )
+    uptime_seconds: int = Field(
+        ...,
+        ge=0,
+        description="Server uptime in seconds"
+    )
