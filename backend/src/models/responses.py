@@ -248,13 +248,13 @@ class Metadata(BaseModel):
     Example:
         {
             "processing_time_ms": 2345,
-            "model_used": "qwen2.5:8b",
+            "model_used": "qwen3:8b",
             "verification_passed": true
         }
     
     Attributes:
         processing_time_ms: Total processing time in milliseconds.
-        model_used: Which LLM model was used (e.g., "qwen2.5:8b").
+        model_used: Which LLM model was used (e.g., "qwen3:8b").
         verification_passed: Whether mathematical verification succeeded.
     """
     
@@ -265,7 +265,7 @@ class Metadata(BaseModel):
     )
     model_used: str = Field(
         ...,
-        description="LLM model used (e.g., qwen2.5:8b)"
+        description="LLM model used (e.g., qwen3:8b)"
     )
     verification_passed: bool = Field(
         ...,

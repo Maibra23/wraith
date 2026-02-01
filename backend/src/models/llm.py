@@ -22,7 +22,7 @@ class LLMResponse(BaseModel):
     Example:
         {
             "text": "{\"classification\": \"nash_bargaining\", ...}",
-            "model": "qwen2.5:8b",
+            "model": "qwen3:8b",
             "tokens_used": 450,
             "latency_ms": 1234,
             "success": true,
@@ -31,7 +31,7 @@ class LLMResponse(BaseModel):
     
     Attributes:
         text: Raw response text from the LLM.
-        model: Which model was used (e.g., "qwen2.5:8b").
+        model: Which model was used (e.g., "qwen3:8b").
         tokens_used: Number of tokens consumed.
         latency_ms: Response latency in milliseconds.
         success: True if the call completed successfully.
@@ -44,7 +44,7 @@ class LLMResponse(BaseModel):
     )
     model: str = Field(
         ...,
-        description="Model used (e.g., qwen2.5:8b)"
+        description="Model used (e.g., qwen3:8b)"
     )
     tokens_used: int = Field(
         ...,

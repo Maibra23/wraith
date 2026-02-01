@@ -1,199 +1,227 @@
-# Qwen Client Specification
+LLM Client Specification
+Overview
+The LLM layer provides natural language processing capabilities for Wraith:
 
-<!-- Specification for Qwen LLM client implementation -->
-# qwen 3:8b Local Client Specification
+Parsing - Extract structured GameContext from scenarios
+Disambiguation - Choose between close classification candidates
+Explanation - Generate human-readable solution explanations
 
-## Ollama Integration
-```python
-import httpx
-from typing import Optional, Dict
-import time
+Critical Constraint: The LLM NEVER performs mathematical calculations. All equilibrium computation is handled by deterministic solvers.
 
-class QwenClient(LLMClient):
-    """
-    Client for local qwen 3:8b via Ollama
-    """
+1. Architecture
+┌─────────────────────────────────────────────────────────────┐
+│                       LLMService                            │
+│  ┌─────────────┐  ┌─────────────┐  ┌─────────────────────┐  │
+│  │ QwenClient  │  │   Prompts   │  │  Response Parser    │  │
+│  │             │  │             │  │                     │  │
+│  │ - complete()│  │ - parse     │  │ - validate_json()   │  │
+│  │ - stream()  │  │ - classify  │  │ - extract_context() │  │
+│  │             │  │ - explain   │  │ - handle_errors()   │  │
+│  └─────────────┘  └─────────────┘  └─────────────────────┘  │
+└─────────────────────────────────────────────────────────────┘
+                              │
+                              ▼
+                    ┌─────────────────┐
+                    │     Ollama      │
+                    │   (qwen3:8b)  │
+                    └─────────────────┘
+
+
+2. LLM Base Interface
+pythonfrom abc import ABC, abstractmethod
+from typing import Optional, Dict, Any, AsyncIterator
+
+
+class LLMBase(ABC):
+    """Abstract base class for LLM clients."""
     
-    def __init__(
-        self,
-        base_url: str = "http://localhost:11434",
-        model: str = "qwen2.5:8b",
-        timeout: int = 60
-    ):
-        self.base_url = base_url
-        self._model = model
-        self.timeout = timeout
-        self.client = httpx.AsyncClient(timeout=timeout)
-    
-    async def call(
+    @abstractmethod
+    async def complete(
         self,
         prompt: str,
         system_prompt: Optional[str] = None,
-        temperature: float = 0.1,
-        max_tokens: int = 2000,
-        response_format: Optional[Dict] = None
-    ) -> LLMResponse:
+        temperature: float = 0.7,
+        max_tokens: int = 2048,
+    ) -> str:
         """
-        Call Ollama API
+        Generate a completion for the given prompt.
+        
+        Args:
+            prompt: User prompt text
+            system_prompt: Optional system instructions
+            temperature: Sampling temperature (0.0-1.0)
+            max_tokens: Maximum tokens to generate
+            
+        Returns:
+            Generated text completion
         """
-        start_time = time.time()
+        pass
+    
+    @abstractmethod
+    async def complete_json(
+        self,
+        prompt: str,
+        schema: Dict[str, Any],
+        system_prompt: Optional[str] = None,
+        temperature: float = 0.3,
+    ) -> Dict[str, Any]:
+        """
+        Generate a JSON completion matching the schema.
         
-        # Construct full prompt
-        full_prompt = prompt
-        if system_prompt:
-            full_prompt = f"{system_prompt}\n\n{prompt}"
-        
-        payload = {
-            "model": self._model,
-            "prompt": full_prompt,
-            "stream": False,
-            "options": {
-                "temperature": temperature,
-                "num_predict": max_tokens,
-            }
-        }
-        
-        # Request JSON format if specified
-        if response_format or "json" in prompt.lower():
-            payload["format"] = "json"
-        
-        try:
-            response = await self.client.post(
-                f"{self.base_url}/api/generate",
-                json=payload
-            )
-            response.raise_for_status()
+        Args:
+            prompt: User prompt text
+            schema: JSON schema for output validation
+            system_prompt: Optional system instructions
+            temperature: Lower for structured output
             
-            data = response.json()
-            text = data["response"]
+        Returns:
+            Parsed JSON dictionary
             
-            latency_ms = int((time.time() - start_time) * 1000)
-            
-            return LLMResponse(
-                text=text,
-                model=self._model,
-                tokens_used=data.get("eval_count", 0) + data.get("prompt_eval_count", 0),
-                latency_ms=latency_ms,
-                cost_usd=0.0,  # Local = free
-                success=True
-            )
+        Raises:
+            JSONDecodeError: If output is not valid JSON
+            ValidationError: If output doesn't match schema
+        """
+        pass
+    
+    @abstractmethod
+    async def stream(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        temperature: float = 0.7,
+    ) -> AsyncIterator[str]:
+        """
+        Stream completion tokens.
         
-        except httpx.TimeoutException:
-            raise LLMTimeoutError(f"Qwen timeout after {self.timeout}s")
-        
-        except httpx.HTTPError as e:
-            return LLMResponse(
-                text="",
-                model=self._model,
-                tokens_used=0,
-                latency_ms=int((time.time() - start_time) * 1000),
-                cost_usd=0,
-                success=False,
-                error=f"HTTP error: {e}"
-            )
-        
-        except Exception as e:
-            return LLMResponse(
-                text="",
-                model=self._model,
-                tokens_used=0,
-                latency_ms=int((time.time() - start_time) * 1000),
-                cost_usd=0,
-                success=False,
-                error=str(e)
-            )
-    
-    async def health_check(self) -> bool:
-        """Check if Ollama is running and model is available"""
-        try:
-            response = await self.client.get(f"{self.base_url}/api/tags")
-            response.raise_for_status()
-            
-            models = response.json().get("models", [])
-            return any(m["name"].startswith(self._model) for m in models)
-        
-        except:
-            return False
-    
-    @property
-    def model_name(self) -> str:
-        return f"qwen2.5:8b (local)"
-    
-    @property
-    def is_local(self) -> bool:
-        return True
-    
-    async def close(self):
-        """Close HTTP client"""
-        await self.client.aclose()
-```
+        Yields:
+            Individual tokens as they're generated
+        """
+        pass
 
-## Docker Setup for Ollama
-```yaml
-# docker-compose.yml
-services:
-  ollama:
-    image: ollama/ollama:latest
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama_data:/root/.ollama
-    environment:
-      - OLLAMA_KEEP_ALIVE=24h
-    command: serve
+3. Configuration
+pythonfrom dataclasses import dataclass
 
-volumes:
-  ollama_data:
-```
+@dataclass
+class LLMConfig:
+    """Configuration for LLM client."""
+    base_url: str = "http://localhost:11434"
+    model: str = "qwen3:8b"
+    timeout: float = 60.0
+    max_retries: int = 3
+    retry_delay: float = 1.0
 
-## Model Pull Script
-```bash
-#!/bin/bash
-# scripts/setup_qwen.sh
+4. Ollama API Reference
+Endpoint: POST /api/generate
+Request:
+json{
+    "model": "qwen3:8b",
+    "prompt": "...",
+    "system": "...",
+    "stream": false,
+    "options": {
+        "temperature": 0.7,
+        "num_predict": 2048
+    }
+}
+Response:
+json{
+    "model": "qwen3:8b",
+    "response": "...",
+    "done": true
+}
+Streaming Response: (when stream=true)
+Each line is a JSON object:
+json{"model": "qwen3:8b", "response": "token", "done": false}
+{"model": "qwen3:8b", "response": "", "done": true}
 
-echo "Pulling qwen 3:8b model..."
-docker exec -it wraith-ollama-1 ollama pull qwen2.5:8b
+5. Error Handling
+ErrorHandlingConnection refusedRetry with exponential backoffTimeoutRetry up to max_retriesInvalid JSON responseAttempt to extract JSON, then retryModel not foundRaise clear error with instructions
+Retry Logic
+pythonfor attempt in range(max_retries):
+    try:
+        response = await client.post(...)
+        return response
+    except (ConnectError, TimeoutException):
+        if attempt == max_retries - 1:
+            raise
+        await asyncio.sleep(retry_delay * (2 ** attempt))
 
-echo "Testing model..."
-docker exec -it wraith-ollama-1 ollama run qwen2.5:8b "Test: What is 2+2?"
+6. JSON Extraction
+When complete_json() is called, the response may contain markdown code blocks or extra text. The client must extract JSON in this order:
 
-echo "Qwen setup complete!"
-```
+Try direct json.loads(response)
+If fails, extract content between json and 
+If fails, extract first {...} block (matching braces)
+If fails, raise JSONDecodeError
 
-## Testing
-```python
-@pytest.mark.asyncio
-async def test_qwen_client():
-    client = QwenClient()
+pythondef _extract_json(self, text: str) -> Dict[str, Any]:
+    """Extract JSON from response text."""
+    # Try 1: Direct parse
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
     
-    # Check if Ollama is running
-    is_available = await client.health_check()
-    if not is_available:
-        pytest.skip("Ollama not running")
+    # Try 2: Extract from markdown code block
+    if "```json" in text:
+        start = text.find("```json") + 7
+        end = text.find("```", start)
+        if end > start:
+            try:
+                return json.loads(text[start:end].strip())
+            except json.JSONDecodeError:
+                pass
     
-    response = await client.call(
-        prompt="What is 2+2? Answer with just the number.",
-        max_tokens=10
-    )
+    # Try 3: Extract first JSON object
+    start = text.find("{")
+    if start >= 0:
+        depth = 0
+        for i, char in enumerate(text[start:], start):
+            if char == "{":
+                depth += 1
+            elif char == "}":
+                depth -= 1
+                if depth == 0:
+                    try:
+                        return json.loads(text[start:i+1])
+                    except json.JSONDecodeError:
+                        break
     
-    assert response.success
-    assert "4" in response.text
-    assert response.cost_usd == 0  # Local is free
-    assert response.latency_ms > 0
+    raise json.JSONDecodeError("Could not extract JSON", text, 0)
 
-@pytest.mark.asyncio
-async def test_qwen_json_output():
-    client = QwenClient()
-    
-    if not await client.health_check():
-        pytest.skip("Ollama not running")
-    
-    response = await client.call(
-        prompt='Return this exact JSON: {"answer": 4}',
-        response_format={"type": "json"}
-    )
-    
-    data = response.as_json()
-    assert data["answer"] == 4
-```
-```
+7. Health Check
+pythonasync def health_check(self) -> bool:
+    """Check if Ollama is running and model is available."""
+    try:
+        response = await self._client.get("/api/tags")
+        models = response.json().get("models", [])
+        model_name = self.config.model.split(":")[0]
+        return any(m["name"].startswith(model_name) for m in models)
+    except Exception:
+        return False
+
+8. Environment Variables
+bashOLLAMA_BASE_URL=http://localhost:11434
+OLLAMA_MODEL=qwen3:8b
+LLM_TIMEOUT=60
+LLM_MAX_RETRIES=3
+
+9. Dependencies
+httpx>=0.25.0
+
+10. Testing Requirements
+Unit Tests (Mocked)
+
+test_complete_returns_response
+test_complete_retries_on_failure
+test_complete_json_extracts_json
+test_extract_json_from_markdown
+test_extract_json_from_raw_text
+test_health_check_success
+test_health_check_failure
+
+Integration Tests (Real Ollama)
+
+test_real_completion (skip if Ollama not running)
+test_real_json_completion
+test_real_streaming
