@@ -9,10 +9,14 @@ from typing import Any, AsyncIterator, Dict, Optional
 
 @dataclass(frozen=True)
 class LLMConfig:
-    """Configuration for an LLM client."""
+    """Configuration for an LLM client.
+
+    Default values are for local Ollama (QwenClient). For cloud models use
+    HuggingFaceClient, which uses HF_MODEL_ID / HF_TOKEN and ignores these defaults.
+    """
 
     base_url: str = "http://localhost:11434"
-    model: str = "qwen3:8b"
+    model: str = "qwen2.5:8b"
     timeout: float = 60.0
     max_retries: int = 3
     retry_delay: float = 1.0
