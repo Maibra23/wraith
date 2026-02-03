@@ -60,7 +60,7 @@ Usage:
     print(f"Solver: {solver_info['solver_name']}")
 """
 
-from backend.src.game_theory.definitions import (
+from .definitions import (
     # Enums
     Cooperation,
     GameType,
@@ -80,7 +80,7 @@ from backend.src.game_theory.definitions import (
     get_games_supporting_players,
 )
 
-from backend.src.game_theory.rules import (
+from .rules import (
     # Classes
     ClassificationResult,
     ClassificationRule,
