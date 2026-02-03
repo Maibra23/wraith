@@ -1,0 +1,173 @@
+"""Parse prompt: extract GameContext from natural language scenarios."""
+
+from __future__ import annotations
+
+import json
+from typing import Any, Dict, List
+
+from .base import PromptTemplate
+from .schemas import GAME_CONTEXT_SCHEMA
+
+
+class ParsePrompt(PromptTemplate):
+    """Prompt template for parsing scenarios into structured GameContext."""
+
+    SYSTEM_PROMPT = """You are a game theory expert assistant. Your task is to extract structured game elements from natural language scenarios.
+
+IMPORTANT CONSTRAINTS:
+1. Extract ONLY what is explicitly stated or clearly implied
+2. Mark uncertain elements in the "ambiguities" list
+3. Do NOT invent payoff values - leave payoffs empty if not stated
+4. Do NOT calculate or solve anything - just extract structure
+5. Preserve the original scenario text in raw_scenario
+
+OUTPUT FORMAT: Valid JSON matching the schema exactly. No markdown, no explanation."""
+
+    USER_PROMPT_TEMPLATE = """Analyze this scenario and extract game theory elements:
+
+---
+{scenario}
+---
+
+Extract into JSON with these fields:
+
+1. raw_scenario: Copy the original scenario text exactly
+
+2. players: Array of players, each with:
+   - id: "player_1", "player_2", etc.
+   - label: Human-readable name (e.g., "Employee", "Employer")
+   - role: Brief description of their situation (optional)
+
+3. actions: Object mapping player IDs to their available actions
+   Example: {{"player_1": ["Accept", "Reject"], "player_2": ["Offer high", "Offer low"]}}
+
+4. payoffs: Array of known payoffs (ONLY if explicitly stated in scenario)
+   Each payoff: {{"player": "player_1", "outcome": "description", "value": 50000, "unit": "USD"}}
+   Leave as empty array [] if no payoffs are explicitly stated.
+
+5. timing: One of "simultaneous", "sequential", or "repeated"
+
+6. information: One of "complete", "incomplete", or "asymmetric"
+
+7. outside_options: Object mapping player IDs to their BATNA values (if stated)
+   Example: {{"player_1": 50000, "player_2": 0}}
+   Set to null if not stated.
+
+8. power_dynamics: Description of power imbalances (string or null)
+
+9. constraints: Array of constraints mentioned (or empty array)
+
+10. confidence: Your confidence in this extraction (0.0 to 1.0)
+
+11. ambiguities: Array of unclear elements that may affect analysis
+
+Respond with valid JSON only. No markdown code blocks. No explanation."""
+
+    FEW_SHOT_EXAMPLES: List[Dict[str, Any]] = [
+        {
+            "scenario": "I just received a job offer for $55,000. My current job pays $50,000. The new employer seems eager to hire me, but I know they have other candidates. I'm wondering if I should try to negotiate for more, accept the offer, or stay at my current job.",
+            "output": {
+                "raw_scenario": "I just received a job offer for $55,000. My current job pays $50,000. The new employer seems eager to hire me, but I know they have other candidates. I'm wondering if I should try to negotiate for more, accept the offer, or stay at my current job.",
+                "players": [
+                    {"id": "player_1", "label": "You", "role": "Job candidate with current position"},
+                    {"id": "player_2", "label": "Employer", "role": "Company extending the offer"},
+                ],
+                "actions": {
+                    "player_1": ["Accept offer", "Negotiate for more", "Reject and stay"],
+                    "player_2": ["Increase offer", "Hold firm", "Withdraw offer"],
+                },
+                "payoffs": [
+                    {"player": "player_1", "outcome": "Accept current offer", "value": 55000, "unit": "USD"},
+                    {"player": "player_1", "outcome": "Stay at current job", "value": 50000, "unit": "USD"},
+                ],
+                "timing": "sequential",
+                "information": "asymmetric",
+                "outside_options": {"player_1": 50000, "player_2": 0},
+                "power_dynamics": "Employer has some leverage due to other candidates",
+                "constraints": [],
+                "confidence": 0.85,
+                "ambiguities": ["Employer's maximum budget unknown", "Exact eagerness level unclear"],
+            },
+        },
+        {
+            "scenario": "Our company and our main competitor are both deciding on prices for the holiday season. If we both keep prices high, we each make good profits. If one of us cuts prices, that one gets more customers but lower margins. If we both cut, we both suffer losses.",
+            "output": {
+                "raw_scenario": "Our company and our main competitor are both deciding on prices for the holiday season. If we both keep prices high, we each make good profits. If one of us cuts prices, that one gets more customers but lower margins. If we both cut, we both suffer losses.",
+                "players": [
+                    {"id": "player_1", "label": "Our Company", "role": "Retailer setting holiday prices"},
+                    {"id": "player_2", "label": "Competitor", "role": "Competing retailer"},
+                ],
+                "actions": {
+                    "player_1": ["Keep prices high", "Cut prices"],
+                    "player_2": ["Keep prices high", "Cut prices"],
+                },
+                "payoffs": [],
+                "timing": "simultaneous",
+                "information": "complete",
+                "outside_options": None,
+                "power_dynamics": None,
+                "constraints": ["Holiday season timing"],
+                "confidence": 0.9,
+                "ambiguities": ["Exact profit values not specified", "Definition of 'good profits' unclear"],
+            },
+        },
+        {
+            "scenario": "Three companies (A, B, C) are considering forming a joint venture. A alone generates $100K, B alone $80K, C alone $60K. A+B together generate $250K, A+C generate $200K, B+C generate $180K. All three together generate $400K. How should they split the profits?",
+            "output": {
+                "raw_scenario": "Three companies (A, B, C) are considering forming a joint venture. A alone generates $100K, B alone $80K, C alone $60K. A+B together generate $250K, A+C generate $200K, B+C generate $180K. All three together generate $400K. How should they split the profits?",
+                "players": [
+                    {"id": "player_1", "label": "Company A", "role": "Potential coalition member"},
+                    {"id": "player_2", "label": "Company B", "role": "Potential coalition member"},
+                    {"id": "player_3", "label": "Company C", "role": "Potential coalition member"},
+                ],
+                "actions": {
+                    "player_1": ["Join full coalition", "Form partial coalition", "Stay independent"],
+                    "player_2": ["Join full coalition", "Form partial coalition", "Stay independent"],
+                    "player_3": ["Join full coalition", "Form partial coalition", "Stay independent"],
+                },
+                "payoffs": [
+                    {"player": "player_1", "outcome": "A alone", "value": 100000, "unit": "USD"},
+                    {"player": "player_2", "outcome": "B alone", "value": 80000, "unit": "USD"},
+                    {"player": "player_3", "outcome": "C alone", "value": 60000, "unit": "USD"},
+                ],
+                "timing": "simultaneous",
+                "information": "complete",
+                "outside_options": {"player_1": 100000, "player_2": 80000, "player_3": 60000},
+                "power_dynamics": "Company A has highest standalone value",
+                "constraints": [],
+                "confidence": 0.95,
+                "ambiguities": [],
+            },
+        },
+    ]
+
+    @property
+    def system_prompt(self) -> str:
+        return self.SYSTEM_PROMPT
+
+    def format(self, **kwargs: Any) -> str:
+        scenario = kwargs.get("scenario", "")
+        return self.USER_PROMPT_TEMPLATE.format(scenario=scenario)
+
+    @property
+    def output_schema(self) -> Dict[str, Any]:
+        return GAME_CONTEXT_SCHEMA
+
+    def format_with_examples(self, scenario: str) -> str:
+        """Format user prompt with few-shot examples, then the target scenario."""
+        parts = [
+            "Here are some examples of scenario → JSON extraction. Follow the same format.",
+            "",
+        ]
+        for i, ex in enumerate(self.FEW_SHOT_EXAMPLES, 1):
+            parts.append(f"--- Example {i} ---")
+            parts.append("Input Scenario:")
+            parts.append(ex["scenario"])
+            parts.append("")
+            parts.append("Expected Output (JSON):")
+            parts.append(json.dumps(ex["output"], ensure_ascii=False, indent=2))
+            parts.append("")
+        parts.append("--- Now extract from this scenario ---")
+        parts.append("")
+        parts.append(self.USER_PROMPT_TEMPLATE.format(scenario=scenario))
+        return "\n".join(parts)

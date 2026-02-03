@@ -11,7 +11,7 @@ This module contains:
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
-from backend.src.game_theory.definitions import (
+from .definitions import (
     GAME_CHARACTERISTICS,
     GameCharacteristics,
     GameType,

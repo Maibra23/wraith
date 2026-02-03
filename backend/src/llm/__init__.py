@@ -9,8 +9,16 @@ import os
 from typing import Union
 
 from .base import LLMBase, LLMConfig
-from .qwen_client import QwenClient
+from .exceptions import (
+    ClassificationError,
+    ExplanationError,
+    LLMConnectionError,
+    LLMError,
+    ParsingError,
+)
 from .hf_client import HuggingFaceClient
+from .qwen_client import QwenClient
+from .service import LLMService
 
 
 def get_llm_client() -> Union[HuggingFaceClient, QwenClient]:
@@ -26,5 +34,11 @@ __all__ = [
     "QwenClient",
     "HuggingFaceClient",
     "get_llm_client",
+    "LLMService",
+    "LLMError",
+    "ParsingError",
+    "ClassificationError",
+    "ExplanationError",
+    "LLMConnectionError",
 ]
 

@@ -36,12 +36,12 @@ Other models:
     - Session: In-memory session
 """
 
-from backend.src.models.requests import (
+from .requests import (
     AnalyzeRequest,
     RefineRequest,
 )
 
-from backend.src.models.responses import (
+from .responses import (
     AnalysisResponse,
     Classification,
     Equilibrium,
@@ -55,7 +55,7 @@ from backend.src.models.responses import (
     Visualization,
 )
 
-from backend.src.models.game import (
+from .game import (
     BargainingSolution,
     EquilibriumResult,
     GameClassification,
@@ -64,15 +64,15 @@ from backend.src.models.game import (
     Player,
 )
 
-from backend.src.models.verification import (
+from .verification import (
     VerificationResult,
 )
 
-from backend.src.models.llm import (
+from .llm import (
     LLMResponse,
 )
 
-from backend.src.models.session import (
+from .session import (
     Session,
 )
 
