@@ -1,0 +1,109 @@
+"""JSON schemas for LLM prompt outputs."""
+
+from __future__ import annotations
+
+from typing import Any, Dict
+
+PLAYER_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "required": ["id", "label"],
+    "properties": {
+        "id": {"type": "string"},
+        "label": {"type": "string"},
+        "role": {"type": ["string", "null"]},
+    },
+}
+
+PAYOFF_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "required": ["player", "outcome", "value"],
+    "properties": {
+        "player": {"type": "string"},
+        "outcome": {"type": "string"},
+        "value": {"type": "number"},
+        "unit": {"type": ["string", "null"]},
+    },
+}
+
+GAME_CONTEXT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "required": ["raw_scenario", "players", "actions", "timing", "information", "confidence"],
+    "properties": {
+        "raw_scenario": {"type": "string"},
+        "players": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 5,
+            "items": PLAYER_SCHEMA,
+        },
+        "actions": {
+            "type": "object",
+            "additionalProperties": {
+                "type": "array",
+                "items": {"type": "string"},
+            },
+        },
+        "payoffs": {
+            "type": "array",
+            "items": PAYOFF_SCHEMA,
+        },
+        "timing": {
+            "type": "string",
+            "enum": ["simultaneous", "sequential", "repeated"],
+        },
+        "information": {
+            "type": "string",
+            "enum": ["complete", "incomplete", "asymmetric"],
+        },
+        "outside_options": {
+            "type": ["object", "null"],
+            "additionalProperties": {"type": "number"},
+        },
+        "power_dynamics": {"type": ["string", "null"]},
+        "constraints": {"type": "array", "items": {"type": "string"}},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "ambiguities": {"type": "array", "items": {"type": "string"}},
+    },
+}
+
+CLASSIFICATION_OUTPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "required": ["selected_type", "confidence", "reasoning"],
+    "properties": {
+        "selected_type": {"type": "string"},
+        "confidence": {"type": "number", "minimum": 0, "maximum": 1},
+        "reasoning": {"type": "string"},
+    },
+}
+
+ASSUMPTIONS_OUTPUT_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "required": ["critical_assumptions", "adjustable_parameters"],
+    "properties": {
+        "critical_assumptions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["assumption", "impact", "if_wrong"],
+                "properties": {
+                    "assumption": {"type": "string"},
+                    "impact": {"type": "string"},
+                    "if_wrong": {"type": "string"},
+                },
+            },
+        },
+        "adjustable_parameters": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "required": ["parameter", "current_value", "reasonable_range", "sensitivity"],
+                "properties": {
+                    "parameter": {"type": "string"},
+                    "current_value": {"type": "string"},
+                    "reasonable_range": {"type": "string"},
+                    "sensitivity": {"type": "string", "enum": ["high", "medium", "low"]},
+                },
+            },
+        },
+    },
+}
