@@ -7,18 +7,49 @@ Configures the API, includes routers, and handles startup/shutdown events.
 import os
 import time
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
 
 from backend.src.api.dependencies import get_llm_client, get_session_store
+from backend.src.api.middleware import (
+    APIKeyAuthMiddleware,
+    SecurityHeadersMiddleware,
+    limiter,
+    rate_limit_exceeded_handler,
+    get_rate_limits,
+)
 from backend.src.api.routes.analyze import router as analyze_router
 from backend.src.models.responses import HealthResponse
+from backend.src.utils.logging_config import setup_logging, get_logger
+
+# Set up logging
+setup_logging()
+logger = get_logger(__name__)
+
+# Get rate limit configuration
+rate_limits = get_rate_limits()
+logger.info(f"Rate limiting configured: {rate_limits}")
 
 app = FastAPI(
     title="Wraith API",
     version="1.0.0",
     description="Game Theory Analysis API",
 )
+
+# Add rate limiter state to app
+app.state.limiter = limiter
+
+# Add rate limit exceeded handler
+app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
+
+# Add security headers middleware
+app.add_middleware(SecurityHeadersMiddleware)
+
+# Add API key authentication middleware
+# Note: Disabled if API_KEYS environment variable is not set (development mode)
+app.add_middleware(APIKeyAuthMiddleware)
 
 # Configure CORS
 origins = [
@@ -30,8 +61,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[str(origin) for origin in origins if origin],  # Allow specific origins
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PUT", "DELETE"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST"],  # Only allow methods we actually use
+    allow_headers=["Content-Type", "Authorization"],  # Restrict to necessary headers
 )
 
 # Include API routers
@@ -40,28 +71,31 @@ app.include_router(analyze_router)
 @app.on_event("startup")
 async def startup_event():
     """Application startup event: verify LLM connection."""
-    print("API startup: Verifying LLM connection...")
+    logger.info("API startup: Verifying LLM connection...")
     llm_client = get_llm_client()
     try:
         if not await llm_client.health_check():
-            print("WARNING: LLM client health check failed at startup.")
+            logger.warning("LLM client health check failed at startup")
+        else:
+            logger.info("LLM client health check passed")
     except Exception as e:
-        print(f"ERROR: LLM client health check raised an exception: {e}")
-    print("API startup complete.")
+        logger.error(f"LLM client health check raised an exception: {e}", exc_info=True)
+    logger.info("API startup complete")
     app.state.start_time = time.time()
 
 @app.on_event("shutdown")
 async def shutdown_event():
     """Application shutdown event: cleanup sessions."""
-    print("API shutdown: Cleaning up expired sessions...")
+    logger.info("API shutdown: Cleaning up expired sessions...")
     session_store = get_session_store()
     deleted_count = session_store.cleanup_expired()
-    print(f"API shutdown: Removed {deleted_count} expired sessions.")
-    print("API shutdown complete.")
+    logger.info(f"API shutdown: Removed {deleted_count} expired sessions")
+    logger.info("API shutdown complete")
 
 
 @app.get("/health", response_model=HealthResponse, summary="Health Check")
-async def health_check(request: Request) -> HealthResponse:
+@limiter.limit(rate_limits["health"])
+async def health_check(request: Request, response: Response) -> HealthResponse:
     """Check API and LLM health."""
     llm_client = get_llm_client()
     llm_healthy = await llm_client.health_check()

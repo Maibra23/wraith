@@ -4,10 +4,11 @@ API routes for game theory analysis.
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from backend.src.api.dependencies import get_analyzer, get_session_store
+from backend.src.api.middleware import limiter, get_rate_limits
 from backend.src.core.analyzer import AnalysisResult
 from backend.src.models.requests import AnalyzeRequest, RefineRequest
 from backend.src.models.responses import (
@@ -23,6 +24,9 @@ from backend.src.models.responses import (
 )
 
 router = APIRouter(prefix="/analyze", tags=["Analysis"])
+
+# Get rate limits configuration
+rate_limits = get_rate_limits()
 
 def _format_response(result: AnalysisResult) -> AnalysisResponse:
     """Convert internal AnalysisResult to external AnalysisResponse."""
@@ -110,13 +114,15 @@ def _format_response(result: AnalysisResult) -> AnalysisResponse:
     response_model=AnalysisResponse,
     responses={500: {"model": ErrorResponse, "description": "Analysis Failed"}},
 )
+@limiter.limit(rate_limits["analyze"])
 async def analyze_scenario(
-    request: AnalyzeRequest,
+    request: Request,
+    analyze_request: AnalyzeRequest,
     analyzer: Any = Depends(get_analyzer),
     session_store: Any = Depends(get_session_store),
 ) -> AnalysisResponse:
     """Analyze a game theory scenario."""
-    analysis_result = await analyzer.analyze(request.scenario)
+    analysis_result = await analyzer.analyze(analyze_request.scenario)
     session_store.save(analysis_result)
     return _format_response(analysis_result)
 
@@ -126,8 +132,10 @@ async def analyze_scenario(
     response_model=AnalysisResponse,
     responses={404: {"model": ErrorResponse, "description": "Session Not Found"}},
 )
+@limiter.limit(rate_limits["default"])
 async def get_analysis(
     session_id: str,
+    request: Request,
     session_store: Any = Depends(get_session_store),
 ) -> AnalysisResponse:
     """
@@ -145,9 +153,11 @@ async def get_analysis(
     response_model=AnalysisResponse,
     responses={404: {"model": ErrorResponse, "description": "Session Not Found"}},
 )
+@limiter.limit(rate_limits["analyze"])
 async def refine_analysis(
     session_id: str,
-    request: RefineRequest,
+    request: Request,
+    refine_request: RefineRequest,
     analyzer: Any = Depends(get_analyzer),
     session_store: Any = Depends(get_session_store),
 ) -> AnalysisResponse:
@@ -159,6 +169,6 @@ async def refine_analysis(
     if not previous_result:
         raise HTTPException(status_code=404, detail="Session not found")
 
-    refined_result = await analyzer.refine(session_id, request.param_adjustments)
+    refined_result = await analyzer.refine(session_id, refine_request.param_adjustments)
     session_store.save(refined_result)
     return _format_response(refined_result)
