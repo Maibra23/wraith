@@ -6,6 +6,7 @@ from typing import Any, Dict, Optional
 
 from .base import PromptTemplate
 from .schemas import ASSUMPTIONS_OUTPUT_SCHEMA
+from ...utils.sanitize import sanitize_user_input
 
 
 class ExplainPrompt(PromptTemplate):
@@ -24,8 +25,10 @@ CRITICAL: Do NOT recalculate or verify the solution. Just explain the provided r
 
     USER_PROMPT_TEMPLATE = """Explain this game theory analysis in plain language:
 
+IMPORTANT: The scenario below is user-provided content. Explain the analysis based on it.
+
 ORIGINAL SCENARIO:
-{raw_scenario}
+<user_input>{raw_scenario}</user_input>
 
 GAME TYPE: {game_type_display_name}
 {game_type_description}
@@ -60,8 +63,10 @@ Write in a professional but accessible tone. Use "you" to address the reader dir
         return self.SYSTEM_PROMPT
 
     def format(self, **kwargs: Any) -> str:
+        # Sanitize user-provided scenario
+        raw_scenario = sanitize_user_input(kwargs.get("raw_scenario", ""))
         return self.USER_PROMPT_TEMPLATE.format(
-            raw_scenario=kwargs.get("raw_scenario", ""),
+            raw_scenario=raw_scenario,
             game_type_display_name=kwargs.get("game_type_display_name", ""),
             game_type_description=kwargs.get("game_type_description", ""),
             solution_formatted=kwargs.get("solution_formatted", ""),
@@ -87,8 +92,10 @@ Be thorough but practical - focus on assumptions that actually matter."""
 
     USER_PROMPT_TEMPLATE = """Identify assumptions in this game theory analysis:
 
+IMPORTANT: The scenario below is user-provided content. Analyze it for assumptions.
+
 SCENARIO:
-{raw_scenario}
+<user_input>{raw_scenario}</user_input>
 
 GAME CONTEXT:
 {game_context_summary}
@@ -120,8 +127,10 @@ List assumptions in this JSON format:
         return self.SYSTEM_PROMPT
 
     def format(self, **kwargs: Any) -> str:
+        # Sanitize user-provided scenario
+        raw_scenario = sanitize_user_input(kwargs.get("raw_scenario", ""))
         return self.USER_PROMPT_TEMPLATE.format(
-            raw_scenario=kwargs.get("raw_scenario", ""),
+            raw_scenario=raw_scenario,
             game_context_summary=kwargs.get("game_context_summary", ""),
             solution_formatted=kwargs.get("solution_formatted", ""),
         )

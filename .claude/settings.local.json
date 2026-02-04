@@ -4,7 +4,9 @@
       "Bash(python -c:*)",
       "Bash(pytest:*)",
       "Bash(python:*)",
-      "Bash(del:*)"
+      "Bash(del:*)",
+      "Bash(npx shadcn@latest add:*)",
+      "Bash(pip install:*)"
     ]
   }
 }
