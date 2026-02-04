@@ -2,7 +2,7 @@
 Game Theory Definitions Module.
 
 This module contains all foundational game theory definitions:
-- GameType: Enum of all 31 supported game types
+- GameType: Enum of all 35 supported game types
 - SolutionConcept: Enum of solution concepts (Nash, SPE, etc.)
 - Supporting enums: Timing, Information, Cooperation, Symmetry
 - GameCharacteristics: Dataclass describing each game type
@@ -16,7 +16,7 @@ from typing import List, Optional, Set
 
 class GameType(Enum):
     """
-    All 31 supported game types.
+    All 35 supported game types.
     
     Organized by category:
     - Classic 2x2 Games: prisoners_dilemma, chicken, stag_hunt, battle_of_sexes,
@@ -79,6 +79,11 @@ class GameType(Enum):
     ALL_PAY_AUCTION = "all_pay_auction"
     COMMON_VALUE_AUCTION = "common_value_auction"
 
+    # Cooperative / Coalition Games
+    COALITION_GAME = "coalition_game"
+    COST_SHARING_GAME = "cost_sharing_game"
+    VOTING_GAME = "voting_game"
+
 
 class SolutionConcept(Enum):
     """
@@ -93,6 +98,7 @@ class SolutionConcept(Enum):
     - DOMINANT_STRATEGY: Dominant strategy equilibrium
     - MIXED_STRATEGY: Mixed strategy Nash equilibrium
     - TREMBLING_HAND: Trembling hand perfect equilibrium
+    - MINIMAX: Minimax / value of zero-sum game (mixed strategy)
     """
     
     NASH_EQUILIBRIUM = "nash_equilibrium"
@@ -103,6 +109,8 @@ class SolutionConcept(Enum):
     DOMINANT_STRATEGY = "dominant_strategy"
     MIXED_STRATEGY = "mixed_strategy"
     TREMBLING_HAND = "trembling_hand"
+    MINIMAX = "minimax"
+    SHAPLEY_VALUE = "shapley_value"
 
 
 class Timing(Enum):
@@ -179,7 +187,7 @@ class GameCharacteristics:
     pareto_optimal_equilibrium: bool = True
 
 
-# Complete GAME_CHARACTERISTICS registry for all 31 game types
+# Complete GAME_CHARACTERISTICS registry for all 35 game types
 GAME_CHARACTERISTICS: dict = {
     
     # =========================================================================
@@ -774,6 +782,59 @@ GAME_CHARACTERISTICS: dict = {
         keywords={"common value", "winner's curse", "oil lease", "estimate", 
                   "uncertain value", "information"},
         typical_payoff_structure="True value unknown; winner's curse risk",
+        has_dominant_strategy=False,
+        is_zero_sum=False,
+        pareto_optimal_equilibrium=True
+    ),
+
+    # =========================================================================
+    # COOPERATIVE / COALITION GAMES
+    # =========================================================================
+
+    GameType.COALITION_GAME: GameCharacteristics(
+        game_type=GameType.COALITION_GAME,
+        name="Coalition Game",
+        description="Players form coalitions; characteristic function defines coalition values",
+        timing=Timing.SIMULTANEOUS,
+        information=Information.COMPLETE,
+        cooperation=Cooperation.COOPERATIVE,
+        symmetry=Symmetry.SYMMETRIC,
+        num_players=(2, 5),
+        solution_concepts=[SolutionConcept.SHAPLEY_VALUE],
+        keywords={"coalition", "characteristic function", "shapley", "core", "fair division"},
+        typical_payoff_structure="v(S) for each coalition S; Shapley value allocates v(N)",
+        has_dominant_strategy=False,
+        is_zero_sum=False,
+        pareto_optimal_equilibrium=True
+    ),
+    GameType.COST_SHARING_GAME: GameCharacteristics(
+        game_type=GameType.COST_SHARING_GAME,
+        name="Cost Sharing Game",
+        description="Players share costs; allocation via Shapley or nucleolus",
+        timing=Timing.SIMULTANEOUS,
+        information=Information.COMPLETE,
+        cooperation=Cooperation.COOPERATIVE,
+        symmetry=Symmetry.ASYMMETRIC,
+        num_players=(2, 5),
+        solution_concepts=[SolutionConcept.SHAPLEY_VALUE],
+        keywords={"cost sharing", "fair cost", "shapley", "allocation"},
+        typical_payoff_structure="Cost c(S) per coalition; allocate total cost",
+        has_dominant_strategy=False,
+        is_zero_sum=False,
+        pareto_optimal_equilibrium=True
+    ),
+    GameType.VOTING_GAME: GameCharacteristics(
+        game_type=GameType.VOTING_GAME,
+        name="Voting Game",
+        description="Weighted voting; power indices (Shapley-Shubik) measure influence",
+        timing=Timing.SIMULTANEOUS,
+        information=Information.COMPLETE,
+        cooperation=Cooperation.COOPERATIVE,
+        symmetry=Symmetry.ASYMMETRIC,
+        num_players=(2, 5),
+        solution_concepts=[SolutionConcept.SHAPLEY_VALUE],
+        keywords={"voting", "power index", "shapley-shubik", "quota", "coalition"},
+        typical_payoff_structure="Winning coalitions have value 1; power as Shapley value",
         has_dominant_strategy=False,
         is_zero_sum=False,
         pareto_optimal_equilibrium=True
