@@ -79,12 +79,38 @@ wraith/
 
 ## Development
 
+### Using the Makefile
+
+From the repo root you can run:
+
+```bash
+make help              # List all targets
+make setup-env         # Copy .env.example to .env
+make ollama-up         # Start Ollama (Docker)
+make ollama-pull       # Pull Qwen model
+make backend-install   # Create backend venv (then activate and pip install)
+make backend-run       # Run FastAPI backend
+make frontend-install  # npm install in frontend
+make frontend-dev      # Run Next.js dev server
+make test              # Backend pytest
+make test-unit         # Backend unit tests only
+make test-cov          # Backend tests with coverage
+make api-health        # Check backend + LLM (curl /health; backend must be running)
+make llm-check         # Verify Ollama LLM (set USE_OLLAMA=1, then run)
+make hf-check          # Verify Hugging Face LLM (set HF_TOKEN in .env, then run)
+make stop              # Stop backend + frontend (kill processes on 8000, 3000)
+```
+
+You need `make` installed (e.g. Git for Windows includes it in Git Bash, or use WSL/macOS/Linux).
+
 ### Running Tests
 
 ```bash
 cd backend
 pytest
 ```
+
+Or from repo root: `make test`
 
 ### API Documentation
 
