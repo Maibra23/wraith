@@ -31,8 +31,8 @@ class TestGameTypeEnum:
     """Tests for GameType enum."""
     
     def test_game_type_count(self):
-        """Verify all 32 game types are defined."""
-        assert len(GameType) == 32
+        """Verify all game types are defined (including coalition/cost_sharing/voting)."""
+        assert len(GameType) == 35
     
     def test_classic_2x2_games_exist(self):
         """Verify all classic 2x2 game types exist."""
@@ -106,14 +106,14 @@ class TestSolutionConceptEnum:
     
     def test_solution_concept_count(self):
         """Verify all solution concepts are defined."""
-        assert len(SolutionConcept) == 8
-    
+        assert len(SolutionConcept) == 10
+
     def test_all_solution_concepts_exist(self):
         """Verify all expected solution concepts exist."""
         concepts = [
             "nash_equilibrium", "subgame_perfect", "bayesian_nash",
             "correlated", "nash_bargaining_solution", "dominant_strategy",
-            "mixed_strategy", "trembling_hand"
+            "mixed_strategy", "trembling_hand", "minimax", "shapley_value"
         ]
         for concept in concepts:
             assert SolutionConcept(concept) is not None
@@ -249,8 +249,8 @@ class TestGameCharacteristicsRegistry:
             assert game_type in GAME_CHARACTERISTICS, f"Missing: {game_type.value}"
     
     def test_registry_count(self):
-        """Verify registry has exactly 32 entries."""
-        assert len(GAME_CHARACTERISTICS) == 32
+        """Verify registry has entry for every GameType (35)."""
+        assert len(GAME_CHARACTERISTICS) == 35
     
     def test_all_entries_have_keywords(self):
         """Verify all game types have at least some keywords."""
@@ -374,7 +374,7 @@ class TestGetGamesSupportingPlayers:
     def test_two_player_games(self):
         """Test getting games supporting 2 players."""
         games = get_games_supporting_players(2)
-        assert len(games) == 32  # All games support 2 players
+        assert len(games) == 35  # All games support 2 players
     
     def test_three_player_games(self):
         """Test getting games supporting 3 players."""
@@ -413,11 +413,14 @@ class TestCharacteristicsConsistency:
             assert chars.information == Information.INCOMPLETE
     
     def test_cooperative_games_have_bargaining_solution(self):
-        """Verify cooperative games use bargaining solution."""
+        """Verify cooperative games use bargaining or Shapley solution."""
         for game_type, chars in GAME_CHARACTERISTICS.items():
             if chars.cooperation == Cooperation.COOPERATIVE:
                 has_bargaining = SolutionConcept.NASH_BARGAINING_SOLUTION in chars.solution_concepts
-                assert has_bargaining, f"{game_type.value} is cooperative but has no bargaining solution"
+                has_shapley = SolutionConcept.SHAPLEY_VALUE in chars.solution_concepts
+                assert has_bargaining or has_shapley, (
+                    f"{game_type.value} is cooperative but has no bargaining/Shapley solution"
+                )
     
     def test_zero_sum_games_are_not_pareto_optimal(self):
         """Verify zero-sum games handle Pareto optimality correctly."""
