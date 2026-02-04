@@ -50,7 +50,7 @@ class LLMService:
         Raises:
             ParsingError: On invalid JSON or schema violation.
         """
-        from models.game import GameContext
+        from backend.src.models.game import GameContext
 
         prompt = self.parse_prompt.format(scenario=scenario)
         schema = self.parse_prompt.output_schema
@@ -81,7 +81,7 @@ class LLMService:
         Returns:
             (selected_type, confidence, reasoning) where selected_type is GameType.
         """
-        from game_theory.definitions import GameType
+        from backend.src.game_theory.definitions import GameType
 
         candidates_formatted = ClassifyPrompt.format_candidates(candidates)
         player_labels = [p.label for p in context.players] if hasattr(context, "players") else []
@@ -140,7 +140,7 @@ class LLMService:
         Raises:
             ExplanationError: On LLM failure.
         """
-        from game_theory.definitions import GAME_CHARACTERISTICS
+        from backend.src.game_theory.definitions import GAME_CHARACTERISTICS
 
         chars = GAME_CHARACTERISTICS.get(game_type)
         if chars is not None:

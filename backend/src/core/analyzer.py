@@ -1,2 +1,273 @@
-# Main orchestration engine
-# TODO: Implement analyzer
+"""
+Analyzer engine: orchestrates the full game theory analysis pipeline.
+
+Pipeline: Parse -> Classify -> Solve -> Verify -> Explain.
+"""
+
+from __future__ import annotations
+
+import time
+import uuid
+from dataclasses import dataclass, field
+from enum import Enum
+from typing import Any, Dict, List, Optional
+
+from backend.src.game_theory.definitions import GameType
+from backend.src.game_theory.rules import GameClassifier
+from backend.src.models.game import (
+    BargainingSolution,
+    EquilibriumResult,
+    GameClassification,
+    GameContext,
+)
+from backend.src.solvers.base import SolverResult
+from backend.src.verifiers.equilibrium import VerificationResult
+
+
+class AnalysisStep(Enum):
+    PARSING = "parsing"
+    CLASSIFICATION = "classification"
+    SOLVING = "solving"
+    VERIFICATION = "verification"
+    EXPLANATION = "explanation"
+
+
+@dataclass
+class AnalysisResult:
+    """Complete result of game theory analysis."""
+
+    session_id: str
+    success: bool
+    game_context: Optional[GameContext] = None
+    classification: Optional[GameClassification] = None
+    solution: Optional[SolverResult] = None
+    verification: Optional[VerificationResult] = None
+    explanation: Optional[str] = None
+    current_step: AnalysisStep = AnalysisStep.PARSING
+    error_message: Optional[str] = None
+    warnings: List[str] = field(default_factory=list)
+    total_time_ms: float = 0.0
+    assumptions: List[str] = field(default_factory=list)
+    adjustable_parameters: List[Dict[str, Any]] = field(default_factory=list)
+
+
+DISAMBIGUATION_THRESHOLD = 0.6
+
+
+class Analyzer:
+    """
+    Orchestrates the full game theory analysis pipeline.
+
+    Pipeline:
+    1. Parse scenario -> GameContext
+    2. Classify game -> GameType
+    3. Solve game -> Equilibrium
+    4. Verify solution -> Confirmation
+    5. Explain result -> Human-readable text
+    """
+
+    def __init__(
+        self,
+        llm_service: Any,
+        solver_factory: Any,
+        verifier: Any,
+        session_store: Optional[Any] = None,
+    ) -> None:
+        self.llm = llm_service
+        self.solvers = solver_factory
+        self.verifier = verifier
+        self.session_store = session_store
+        self._classifier = GameClassifier()
+
+    async def analyze(self, scenario: str) -> AnalysisResult:
+        """
+        Run complete analysis pipeline.
+
+        Args:
+            scenario: Natural language description.
+
+        Returns:
+            AnalysisResult with all components.
+        """
+        start_time = time.perf_counter()
+        session_id = str(uuid.uuid4())
+        result = AnalysisResult(session_id=session_id, success=False)
+
+        try:
+            result.current_step = AnalysisStep.PARSING
+            context = await self.llm.parse_scenario(scenario)
+            result.game_context = context
+
+            result.current_step = AnalysisStep.CLASSIFICATION
+            cr = self._classify(context)
+            game_type = cr.game_type
+            confidence = cr.confidence
+            reasoning = cr.reasoning
+
+            if confidence < DISAMBIGUATION_THRESHOLD:
+                alternatives = self._classifier.get_alternative_classifications(
+                    context.model_dump() if hasattr(context, "model_dump") else {},
+                    top_n=3,
+                )
+                candidates = [(r.game_type, r.confidence) for r in alternatives]
+                if not candidates:
+                    candidates = [(cr.game_type, cr.confidence)]
+                game_type, confidence, reasoning = await self.llm.disambiguate_classification(
+                    context, candidates
+                )
+
+            result.classification = GameClassification(
+                primary_classification=game_type.value,
+                confidence=confidence,
+                reasoning=reasoning,
+                alternative_classifications=[],
+                key_features=getattr(cr, "matched_features", []),
+            )
+
+            result.current_step = AnalysisStep.SOLVING
+            solver_result = self.solvers.solve(context, game_type)
+            if not solver_result.success:
+                result.error_message = solver_result.error_message
+                result.total_time_ms = (time.perf_counter() - start_time) * 1000
+                return result
+            result.solution = solver_result
+
+            result.current_step = AnalysisStep.VERIFICATION
+            verification = self._verify(solver_result, context)
+            result.verification = verification
+            if not verification.is_valid:
+                result.warnings = list(result.warnings)
+                result.warnings.append(f"Verification warning: {verification.reason}")
+
+            result.current_step = AnalysisStep.EXPLANATION
+            solution_for_explain = (
+                solver_result.equilibrium
+                if solver_result.equilibrium
+                else solver_result.bargaining_solution
+            )
+            assumptions_list = self._extract_assumptions(context, solver_result)
+            explanation = await self.llm.explain_solution(
+                context,
+                game_type,
+                solution_for_explain,
+                assumptions_list,
+            )
+            result.explanation = explanation
+
+            assumptions_data = await self.llm.surface_assumptions(context, solver_result)
+            result.assumptions = assumptions_data.get("critical_assumptions", [])
+            result.adjustable_parameters = assumptions_data.get("adjustable_parameters", [])
+
+            result.success = True
+
+        except Exception as e:
+            result.error_message = str(e)
+
+        result.total_time_ms = (time.perf_counter() - start_time) * 1000
+        return result
+
+    async def refine(
+        self,
+        session_id: str,
+        parameter_updates: Dict[str, Any],
+    ) -> AnalysisResult:
+        """
+        Re-run analysis with updated parameters.
+        Keeps parsed context, re-runs from solving step.
+        Requires session_store to be set to retrieve the previous result.
+        """
+        start_time = time.perf_counter()
+        previous = None
+        if self.session_store is not None:
+            previous = self.session_store.get(session_id)
+
+        if previous is None or previous.game_context is None or previous.classification is None:
+            result = AnalysisResult(session_id=session_id, success=False)
+            result.error_message = "Session not found or incomplete"
+            result.total_time_ms = (time.perf_counter() - start_time) * 1000
+            return result
+
+        context = previous.game_context.model_copy(deep=True)
+        for key, value in parameter_updates.items():
+            if hasattr(context, key):
+                setattr(context, key, value)
+            if key == "outside_options" and isinstance(value, dict):
+                context.outside_options = value
+
+        result = AnalysisResult(session_id=session_id, success=False)
+        result.game_context = context
+        result.classification = previous.classification
+
+        try:
+            game_type = GameType(previous.classification.primary_classification)
+
+            result.current_step = AnalysisStep.SOLVING
+            solver_result = self.solvers.solve(context, game_type)
+            if not solver_result.success:
+                result.error_message = solver_result.error_message
+                result.total_time_ms = (time.perf_counter() - start_time) * 1000
+                return result
+            result.solution = solver_result
+
+            result.current_step = AnalysisStep.VERIFICATION
+            verification = self._verify(solver_result, context)
+            result.verification = verification
+            if not verification.is_valid:
+                result.warnings = list(result.warnings)
+                result.warnings.append(f"Verification warning: {verification.reason}")
+
+            result.current_step = AnalysisStep.EXPLANATION
+            solution_for_explain = (
+                solver_result.equilibrium
+                if solver_result.equilibrium
+                else solver_result.bargaining_solution
+            )
+            assumptions_list = self._extract_assumptions(context, solver_result)
+            explanation = await self.llm.explain_solution(
+                context,
+                game_type,
+                solution_for_explain,
+                assumptions_list,
+            )
+            result.explanation = explanation
+
+            assumptions_data = await self.llm.surface_assumptions(context, solver_result)
+            result.assumptions = assumptions_data.get("critical_assumptions", [])
+            result.adjustable_parameters = assumptions_data.get("adjustable_parameters", [])
+
+            result.success = True
+
+        except Exception as e:
+            result.error_message = str(e)
+
+        result.total_time_ms = (time.perf_counter() - start_time) * 1000
+        return result
+
+    def _classify(self, context: GameContext) -> Any:
+        """Run rule-based classification. Returns ClassificationResult from GameClassifier."""
+        ctx_dict = context.model_dump() if hasattr(context, "model_dump") else {}
+        return self._classifier.classify(ctx_dict)
+
+    def _verify(
+        self,
+        solver_result: SolverResult,
+        context: GameContext,
+    ) -> VerificationResult:
+        """Verify the solution."""
+        if solver_result.equilibrium:
+            return self.verifier.verify_equilibrium(solver_result.equilibrium, context)
+        if solver_result.bargaining_solution:
+            return self.verifier.verify_bargaining(solver_result.bargaining_solution)
+        return VerificationResult(is_valid=True)
+
+    def _extract_assumptions(self, context: GameContext, result: SolverResult) -> List[str]:
+        """Extract assumptions made during analysis."""
+        assumptions: List[str] = []
+        if getattr(context, "ambiguities", None):
+            assumptions.extend([f"Ambiguity resolved: {a}" for a in context.ambiguities])
+        if getattr(context, "payoffs", None) and not context.payoffs:
+            assumptions.append("Payoffs estimated based on game type")
+        if getattr(context, "outside_options", None) and context.outside_options:
+            for player, batna in context.outside_options.items():
+                assumptions.append(f"{player} BATNA = {batna}")
+        return assumptions

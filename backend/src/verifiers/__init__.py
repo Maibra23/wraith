@@ -14,8 +14,10 @@ from backend.src.verifiers.equilibrium import (
     verify_nash_equilibrium,
     verify_no_profitable_deviation,
 )
+from backend.src.verifiers.equilibrium_verifier import EquilibriumVerifier
 
 __all__ = [
+    "EquilibriumVerifier",
     "VerificationResult",
     "verify_nash_equilibrium",
     "verify_no_profitable_deviation",

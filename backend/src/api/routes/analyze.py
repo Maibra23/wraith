@@ -1,2 +1,164 @@
-# Analyze routes
-# TODO: Implement analyze endpoint
+"""
+API routes for game theory analysis.
+"""
+
+from typing import Any, Dict, List, Optional
+
+from fastapi import APIRouter, Depends, HTTPException
+from pydantic import BaseModel
+
+from backend.src.api.dependencies import get_analyzer, get_session_store
+from backend.src.core.analyzer import AnalysisResult
+from backend.src.models.requests import AnalyzeRequest, RefineRequest
+from backend.src.models.responses import (
+    AnalysisResponse,
+    Classification,
+    ErrorResponse,
+    Explanation,
+    InteractiveParam,
+    Metadata,
+    Solution,
+    Visualization,
+    Equilibrium,
+)
+
+router = APIRouter(prefix="/analyze", tags=["Analysis"])
+
+def _format_response(result: AnalysisResult) -> AnalysisResponse:
+    """Convert internal AnalysisResult to external AnalysisResponse."""
+
+    if not result.success and result.error_message:
+        raise HTTPException(status_code=500, detail=result.error_message)
+
+    classification_response = Classification(
+        primary_classification=result.classification.primary_classification
+        if result.classification else "unknown",
+        confidence=result.classification.confidence if result.classification else 0.0,
+        reasoning=result.classification.reasoning if result.classification else "",
+    )
+
+    equilibrium_response: Optional[Equilibrium] = None
+    solution_response_strategy: str = "No recommendation"
+    solution_response_outcome: str = "Unknown outcome"
+    solution_response_probability: Optional[float] = None
+
+    if result.solution:
+        if result.solution.equilibrium:
+            eq = result.solution.equilibrium
+            equilibrium_response = Equilibrium(
+                strategies=eq.strategies,
+                payoffs=eq.payoffs,
+                type=getattr(eq, "equilibrium_type", "nash"),
+            )
+            solution_response_strategy = eq.strategies.get(
+                result.game_context.players[0].id if result.game_context and result.game_context.players else "player_1", ""
+            )
+            solution_response_outcome = f"Expected payoffs: {eq.payoffs}"
+            solution_response_probability = getattr(eq, "success_probability", None)
+        elif result.solution.bargaining_solution:
+            bs = result.solution.bargaining_solution
+            equilibrium_response = Equilibrium(
+                strategies={},
+                payoffs=bs.equilibrium_split,
+                type="bargaining_solution",
+            )
+            solution_response_strategy = f"Split: {bs.equilibrium_split}"
+            solution_response_outcome = f"Total surplus: {bs.total_surplus}, Deal reached: {bs.deal_reached}"
+            solution_response_probability = 1.0 if bs.deal_reached else 0.0
+
+    solution_response = Solution(
+        recommended_strategy=solution_response_strategy,
+        expected_outcome=solution_response_outcome,
+        success_probability=solution_response_probability,
+        equilibrium=equilibrium_response if equilibrium_response else Equilibrium(
+            strategies={}, payoffs={}, type="none"
+        ),
+    )
+
+    explanation_response = Explanation(
+        reasoning=result.explanation if result.explanation else "",
+        tradeoffs="",  # Analyzer currently does not generate tradeoffs
+        assumptions=result.assumptions or [],
+    )
+
+    interactive_params_response: Dict[str, InteractiveParam] = {}
+    for param_dict in result.adjustable_parameters:
+        if isinstance(param_dict, dict) and all(k in param_dict for k in ["current", "min", "max", "step", "label"]):
+            interactive_params_response[param_dict["label"]] = InteractiveParam(**param_dict)
+
+    visualization_response = Visualization(type="none", data={}) # Analyzer currently does not generate visualizations
+
+    metadata_response = Metadata(
+        processing_time_ms=int(result.total_time_ms),
+        model_used="qwen2.5:8b",  # Placeholder, ideally from LLMService config
+        verification_passed=result.verification.is_valid if result.verification else False,
+    )
+
+    return AnalysisResponse(
+        analysis_id=result.session_id,
+        classification=classification_response,
+        solution=solution_response,
+        explanation=explanation_response,
+        interactive_params=interactive_params_response,
+        visualization=visualization_response,
+        metadata=metadata_response,
+    )
+
+
+@router.post(
+    "/",
+    response_model=AnalysisResponse,
+    responses={500: {"model": ErrorResponse, "description": "Analysis Failed"}},
+)
+async def analyze_scenario(
+    request: AnalyzeRequest,
+    analyzer: Any = Depends(get_analyzer),
+    session_store: Any = Depends(get_session_store),
+) -> AnalysisResponse:
+    """Analyze a game theory scenario."""
+    analysis_result = await analyzer.analyze(request.scenario)
+    session_store.save(analysis_result)
+    return _format_response(analysis_result)
+
+
+@router.get(
+    "/{session_id}",
+    response_model=AnalysisResponse,
+    responses={404: {"model": ErrorResponse, "description": "Session Not Found"}},
+)
+async def get_analysis(
+    session_id: str,
+    session_store: Any = Depends(get_session_store),
+) -> AnalysisResponse:
+    """
+    Retrieve a previous analysis by session ID.
+    Returns 404 if session not found or expired.
+    """
+    analysis_result = session_store.get(session_id)
+    if not analysis_result:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return _format_response(analysis_result)
+
+
+@router.post(
+    "/{session_id}/refine",
+    response_model=AnalysisResponse,
+    responses={404: {"model": ErrorResponse, "description": "Session Not Found"}},
+)
+async def refine_analysis(
+    session_id: str,
+    request: RefineRequest,
+    analyzer: Any = Depends(get_analyzer),
+    session_store: Any = Depends(get_session_store),
+) -> AnalysisResponse:
+    """
+    Refine an analysis with updated parameters.
+    Re-runs the analysis from the solving step with new parameters.
+    """
+    previous_result = session_store.get(session_id)
+    if not previous_result:
+        raise HTTPException(status_code=404, detail="Session not found")
+
+    refined_result = await analyzer.refine(session_id, request.param_adjustments)
+    session_store.save(refined_result)
+    return _format_response(refined_result)
