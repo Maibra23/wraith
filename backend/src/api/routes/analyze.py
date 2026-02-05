@@ -22,6 +22,7 @@ from backend.src.models.responses import (
     Visualization,
     Equilibrium,
 )
+from backend.src.api.visualization_builder import build_visualizations
 
 router = APIRouter(prefix="/analyze", tags=["Analysis"])
 
@@ -90,7 +91,12 @@ def _format_response(result: AnalysisResult) -> AnalysisResponse:
         if isinstance(param_dict, dict) and all(k in param_dict for k in ["current", "min", "max", "step", "label"]):
             interactive_params_response[param_dict["label"]] = InteractiveParam(**param_dict)
 
-    visualization_response = Visualization(type="none", data={}) # Analyzer currently does not generate visualizations
+    visualization_response = build_visualizations(
+        classification_name=result.classification.primary_classification
+        if result.classification else "unknown",
+        context=result.game_context,
+        solution=result.solution,
+    )
 
     metadata_response = Metadata(
         processing_time_ms=int(result.total_time_ms),

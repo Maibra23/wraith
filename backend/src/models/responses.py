@@ -5,9 +5,21 @@ These models define the contract for outgoing API responses.
 All responses are serialized to JSON via Pydantic.
 """
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, Field
+
+
+VisualizationType = Literal[
+    "matrix",
+    "bar",
+    "game_tree",
+    "pareto_frontier",
+    "timeline",
+    "strategy_simplex",
+    "shapley_breakdown",
+    "none",
+]
 
 
 class Classification(BaseModel):
@@ -209,31 +221,39 @@ class InteractiveParam(BaseModel):
 class Visualization(BaseModel):
     """
     Visualization data for the frontend.
-    
+
     Contains data needed to render game theory visualizations.
-    
-    Example (matrix type):
-        {
-            "type": "matrix",
-            "data": {
-                "rows": ["Cooperate", "Defect"],
-                "cols": ["Cooperate", "Defect"],
-                "cells": [[{"p1": 3, "p2": 3}, {"p1": 0, "p2": 5}], ...]
-            }
-        }
-    
+    Multiple visualizations can be returned per analysis to cover
+    different aspects of the result (e.g. a matrix AND a chart).
+
+    Supported types:
+        - matrix: Payoff matrix with rows, cols, cells
+        - bar: Bar chart with labels and values
+        - game_tree: Decision tree with nodes and edges for sequential games
+        - pareto_frontier: Scatter/line plot of feasible outcomes for bargaining
+        - timeline: Round-by-round payoff/strategy evolution for repeated games
+        - strategy_simplex: Probability distributions for mixed strategies
+        - shapley_breakdown: Shapley value / power index allocation for coalitions
+        - none: No visualization data
+
     Attributes:
-        type: Type of visualization - "matrix", "tree", "bar", or "none".
+        type: Visualization type identifier.
+        title: Human-readable title for the visualization tab.
+        description: Brief caption explaining what the visual shows.
         data: Visualization-specific data structure.
-              - matrix: payoff matrix with rows, cols, cells
-              - tree: game tree with nodes and edges
-              - bar: bar chart with labels and values
-              - none: empty dict
     """
-    
-    type: str = Field(
+
+    type: VisualizationType = Field(
         ...,
-        description="Visualization type: matrix, tree, bar, or none"
+        description="Visualization type identifier"
+    )
+    title: str = Field(
+        default="",
+        description="Human-readable title for the visualization tab"
+    )
+    description: str = Field(
+        default="",
+        description="Brief caption explaining what the visual shows"
     )
     data: Dict[str, Any] = Field(
         ...,
@@ -322,9 +342,9 @@ class AnalysisResponse(BaseModel):
         ...,
         description="Adjustable parameters for what-if analysis"
     )
-    visualization: Visualization = Field(
+    visualization: List[Visualization] = Field(
         ...,
-        description="Visualization data"
+        description="List of visualizations (multiple views per analysis)"
     )
     metadata: Metadata = Field(
         ...,
