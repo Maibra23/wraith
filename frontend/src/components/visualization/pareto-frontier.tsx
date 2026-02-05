@@ -80,7 +80,7 @@ export function ParetoFrontier({
               fontSize: 12,
             }}
             labelStyle={{ color: "#fafafa" }}
-            formatter={(value: number, name: string) => [value.toFixed(2), name]}
+            formatter={(value: number | undefined, name: string | undefined) => [value != null ? value.toFixed(2) : "", name ?? ""]}
           />
 
           {/* Feasible set points */}
