@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# -*- coding: utf-8 -*-
 """
 Security validation script for Wraith project.
 
@@ -17,11 +18,22 @@ import os
 import sys
 from pathlib import Path
 
-# Add backend to path
-backend_path = Path(__file__).parent.parent / "backend"
-sys.path.insert(0, str(backend_path))
+# Set UTF-8 encoding for Windows console
+if sys.platform == "win32":
+    import codecs
+    sys.stdout = codecs.getwriter("utf-8")(sys.stdout.detach())
+    sys.stderr = codecs.getwriter("utf-8")(sys.stderr.detach())
 
-from src.utils.secrets import get_secrets_manager, SecretValidationError
+# Add project root to path
+project_root = Path(__file__).parent.parent
+sys.path.insert(0, str(project_root))
+
+try:
+    from backend.src.utils.secrets import get_secrets_manager, SecretValidationError
+except ImportError as e:
+    print(f"Error importing secrets module: {e}")
+    print("Make sure you're running from the project root directory.")
+    sys.exit(1)
 
 
 def print_header(text: str):
