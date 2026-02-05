@@ -43,16 +43,133 @@ export interface InteractiveParam {
   label: string;
 }
 
+// ---------------------------------------------------------------------------
+// Visualization types
+// ---------------------------------------------------------------------------
+
+export type VisualizationType =
+  | "matrix"
+  | "bar"
+  | "game_tree"
+  | "pareto_frontier"
+  | "timeline"
+  | "strategy_simplex"
+  | "shapley_breakdown"
+  | "none";
+
+/** Payoff matrix data (classic 2×2 or N×M games). */
+export interface MatrixVizData {
+  rows: string[];
+  cols: string[];
+  cells: Array<Array<{ p1?: number; p2?: number; [key: string]: number | undefined }>>;
+  /** For multi-player games: extra players' fixed strategies for slicing. */
+  extra_players?: Array<{
+    id: string;
+    name: string;
+    actions: string[];
+    fixed_action: string;
+  }>;
+}
+
+/** Bar chart data. */
+export interface BarVizData {
+  labels: string[];
+  values: number[];
+}
+
+/** Game tree node for sequential / signaling games. */
+export interface GameTreeNode {
+  id: string;
+  label: string;
+  player?: string;
+  payoffs?: Record<string, number>;
+  is_terminal?: boolean;
+  is_equilibrium_path?: boolean;
+}
+
+export interface GameTreeEdge {
+  from: string;
+  to: string;
+  action: string;
+  is_equilibrium_path?: boolean;
+  probability?: number;
+}
+
+export interface GameTreeVizData {
+  nodes: GameTreeNode[];
+  edges: GameTreeEdge[];
+}
+
+/** Pareto frontier for bargaining / cooperative games. */
+export interface ParetoPoint {
+  x: number;
+  y: number;
+  label?: string;
+}
+
+export interface ParetoFrontierVizData {
+  feasible_points: ParetoPoint[];
+  frontier_points: ParetoPoint[];
+  disagreement_point: ParetoPoint;
+  solution_point: ParetoPoint;
+  x_label: string;
+  y_label: string;
+}
+
+/** Timeline for repeated games. */
+export interface TimelineRound {
+  round: number;
+  [key: string]: number | string;
+}
+
+export interface TimelineVizData {
+  rounds: TimelineRound[];
+  players: string[];
+  metric: string; // e.g. "Cumulative Payoff" or "Action"
+}
+
+/** Strategy simplex for mixed-strategy games. */
+export interface PlayerMix {
+  player: string;
+  actions: string[];
+  probabilities: number[];
+}
+
+export interface StrategySimplexVizData {
+  mixes: PlayerMix[];
+  expected_payoffs?: Record<string, number>;
+}
+
+/** Shapley value breakdown for cooperative / coalition games. */
+export interface ShapleyPlayer {
+  player: string;
+  value: number;
+  percentage: number;
+}
+
+export interface ShapleyVizData {
+  players: ShapleyPlayer[];
+  grand_coalition_value: number;
+}
+
+/** Union of all possible viz data shapes. */
+export type VizDataMap = {
+  matrix: MatrixVizData;
+  bar: BarVizData;
+  game_tree: GameTreeVizData;
+  pareto_frontier: ParetoFrontierVizData;
+  timeline: TimelineVizData;
+  strategy_simplex: StrategySimplexVizData;
+  shapley_breakdown: ShapleyVizData;
+  none: Record<string, never>;
+};
+
+/** Single visualization item (backend sends an array of these). */
 export interface VisualizationData {
-  type: string;
-  data: {
-    rows?: string[];
-    cols?: string[];
-    cells?: Array<Array<{ p1?: number; p2?: number; [key: string]: number | undefined }>>;
-    labels?: string[];
-    values?: number[];
-    [key: string]: unknown;
-  };
+  type: VisualizationType;
+  title?: string;
+  description?: string;
+  data: Record<string, unknown>;
 }
 
 export interface MetadataResult {
@@ -67,6 +184,6 @@ export interface AnalysisResult {
   solution: SolutionResult;
   explanation: ExplanationResult;
   interactive_params: Record<string, InteractiveParam>;
-  visualization: VisualizationData;
+  visualization: VisualizationData[];
   metadata: MetadataResult;
 }

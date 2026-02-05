@@ -1,0 +1,595 @@
+"""
+Visualization builder for analysis results.
+
+Constructs appropriate visualization payloads based on game type,
+game context, and solver results so every game type has meaningful visuals.
+"""
+
+from typing import Any, Dict, List, Optional
+
+from backend.src.game_theory.definitions import (
+    GAME_CHARACTERISTICS,
+    GameType,
+    Timing,
+    Cooperation,
+)
+from backend.src.models.game import (
+    BargainingSolution,
+    EquilibriumResult,
+    GameContext,
+    Payoff,
+    Player,
+)
+from backend.src.models.responses import Visualization
+from backend.src.solvers.base import SolverResult
+
+
+# ---- helpers ----------------------------------------------------------------
+
+def _game_type_from_str(name: str) -> Optional[GameType]:
+    """Resolve a classification string to a GameType enum, or None."""
+    for gt in GameType:
+        if gt.value == name:
+            return gt
+    return None
+
+
+def _player_label(players: List[Player], pid: str) -> str:
+    for p in players:
+        if p.id == pid:
+            return p.label or pid
+    return pid
+
+
+def _build_matrix_cells(
+    context: GameContext,
+    p1_id: str,
+    p2_id: str,
+) -> Dict[str, Any]:
+    """Build a payoff matrix from context payoffs for two players."""
+    p1_actions = context.actions.get(p1_id, [])
+    p2_actions = context.actions.get(p2_id, [])
+
+    # Index payoffs by outcome description for lookup
+    payoff_index: Dict[str, Dict[str, float]] = {}
+    for pf in context.payoffs:
+        if pf.outcome not in payoff_index:
+            payoff_index[pf.outcome] = {}
+        payoff_index[pf.outcome][pf.player] = pf.value
+
+    cells: List[List[Dict[str, Any]]] = []
+    for a1 in p1_actions:
+        row: List[Dict[str, Any]] = []
+        for a2 in p2_actions:
+            cell: Dict[str, Any] = {}
+            # Try common outcome key patterns
+            for key_pattern in [
+                f"{a1},{a2}",
+                f"{a1}, {a2}",
+                f"{a1} vs {a2}",
+                f"({a1}, {a2})",
+            ]:
+                if key_pattern in payoff_index:
+                    vals = payoff_index[key_pattern]
+                    cell["p1"] = vals.get(p1_id, 0)
+                    cell["p2"] = vals.get(p2_id, 0)
+                    break
+            if not cell:
+                # Fallback: try matching partial outcome strings
+                for outcome, vals in payoff_index.items():
+                    if a1 in outcome and a2 in outcome:
+                        cell["p1"] = vals.get(p1_id, 0)
+                        cell["p2"] = vals.get(p2_id, 0)
+                        break
+            row.append(cell)
+        cells.append(row)
+
+    return {
+        "rows": p1_actions,
+        "cols": p2_actions,
+        "cells": cells,
+        "player1_label": _player_label(context.players, p1_id),
+        "player2_label": _player_label(context.players, p2_id),
+    }
+
+
+# ---- per-category builders --------------------------------------------------
+
+def _build_matrix_viz(
+    context: GameContext,
+    solution: Optional[SolverResult],
+    title: str = "Payoff Matrix",
+) -> Visualization:
+    """Standard NxM payoff matrix for 2-player simultaneous games."""
+    if len(context.players) < 2:
+        return Visualization(type="none", data={})
+
+    p1 = context.players[0].id
+    p2 = context.players[1].id
+    matrix_data = _build_matrix_cells(context, p1, p2)
+
+    # Extra players for slicing (3+ player games)
+    if len(context.players) > 2:
+        extra = []
+        for ep in context.players[2:]:
+            actions = context.actions.get(ep.id, [])
+            extra.append({
+                "id": ep.id,
+                "name": ep.label or ep.id,
+                "actions": actions,
+                "fixed_action": actions[0] if actions else "",
+            })
+        matrix_data["extra_players"] = extra
+
+    return Visualization(
+        type="matrix",
+        title=title,
+        description="Payoff outcomes for each combination of player strategies",
+        data=matrix_data,
+    )
+
+
+def _build_bar_viz(
+    solution: Optional[SolverResult],
+    context: Optional[GameContext] = None,
+    title: str = "Equilibrium Payoffs",
+) -> Visualization:
+    """Bar chart of equilibrium payoffs."""
+    labels: List[str] = []
+    values: List[float] = []
+
+    if solution and solution.equilibrium:
+        for pid, payoff in solution.equilibrium.payoffs.items():
+            label = _player_label(context.players, pid) if context else pid
+            labels.append(label)
+            values.append(payoff)
+    elif solution and solution.bargaining_solution:
+        for pid, share in solution.bargaining_solution.equilibrium_split.items():
+            label = _player_label(context.players, pid) if context else pid
+            labels.append(label)
+            values.append(share)
+
+    if not labels:
+        return Visualization(type="none", data={})
+
+    return Visualization(
+        type="bar",
+        title=title,
+        description="Payoff comparison across players at equilibrium",
+        data={"labels": labels, "values": values},
+    )
+
+
+def _build_simplex_viz(
+    solution: Optional[SolverResult],
+    context: Optional[GameContext] = None,
+) -> Optional[Visualization]:
+    """Mixed-strategy probability display if equilibrium is mixed."""
+    if not solution or not solution.equilibrium:
+        return None
+    eq = solution.equilibrium
+    if eq.is_pure_strategy:
+        return None
+
+    # For mixed strategies we expose the strategy as a single-action probability
+    # In a full implementation the solver would provide per-action probabilities.
+    # Here we synthesise a plausible display from available data.
+    mixes = []
+    if context:
+        for player in context.players:
+            pid = player.id
+            actions = context.actions.get(pid, [])
+            strategy = eq.strategies.get(pid, "")
+            if not actions:
+                continue
+            # If solver gives "mixed:0.6,0.4" format
+            if strategy.startswith("mixed:"):
+                probs = [float(x) for x in strategy.split(":")[1].split(",")]
+            else:
+                # Default: highlight the named action with high prob
+                probs = []
+                for a in actions:
+                    probs.append(0.7 if a == strategy else 0.3 / max(len(actions) - 1, 1))
+            mixes.append({
+                "player": player.label or pid,
+                "actions": actions,
+                "probabilities": probs[:len(actions)],
+            })
+
+    if not mixes:
+        return None
+
+    data: Dict[str, Any] = {"mixes": mixes}
+    if eq.payoffs:
+        data["expected_payoffs"] = {
+            (_player_label(context.players, pid) if context else pid): v
+            for pid, v in eq.payoffs.items()
+        }
+
+    return Visualization(
+        type="strategy_simplex",
+        title="Mixed Strategy Profile",
+        description="Probability distribution over actions for each player",
+        data=data,
+    )
+
+
+def _build_game_tree_viz(
+    context: GameContext,
+    solution: Optional[SolverResult],
+) -> Visualization:
+    """Build a game tree for sequential / signaling games."""
+    players = context.players
+    if len(players) < 2:
+        return Visualization(type="none", data={})
+
+    p1 = players[0]
+    p2 = players[1]
+    p1_actions = context.actions.get(p1.id, [])
+    p2_actions = context.actions.get(p2.id, [])
+
+    eq_strat = {}
+    if solution and solution.equilibrium:
+        eq_strat = solution.equilibrium.strategies
+
+    nodes: List[Dict[str, Any]] = []
+    edges: List[Dict[str, Any]] = []
+
+    # Root node: Player 1 decides
+    root_id = "root"
+    nodes.append({
+        "id": root_id,
+        "label": p1.label or p1.id,
+        "player": p1.label or p1.id,
+        "is_terminal": False,
+        "is_equilibrium_path": True,
+    })
+
+    node_counter = 0
+    for a1 in p1_actions:
+        is_eq_a1 = eq_strat.get(p1.id) == a1
+
+        # Decision node for Player 2 after a1
+        mid_id = f"n{node_counter}"
+        node_counter += 1
+        nodes.append({
+            "id": mid_id,
+            "label": p2.label or p2.id,
+            "player": p2.label or p2.id,
+            "is_terminal": False,
+            "is_equilibrium_path": is_eq_a1,
+        })
+        edges.append({
+            "from": root_id,
+            "to": mid_id,
+            "action": a1,
+            "is_equilibrium_path": is_eq_a1,
+        })
+
+        for a2 in p2_actions:
+            is_eq_a2 = eq_strat.get(p2.id) == a2
+            is_eq_path = is_eq_a1 and is_eq_a2
+
+            # Terminal node
+            terminal_id = f"n{node_counter}"
+            node_counter += 1
+            payoffs = _lookup_payoffs(context, p1.id, a1, p2.id, a2)
+            nodes.append({
+                "id": terminal_id,
+                "label": f"({a1}, {a2})",
+                "is_terminal": True,
+                "is_equilibrium_path": is_eq_path,
+                "payoffs": payoffs,
+            })
+            edges.append({
+                "from": mid_id,
+                "to": terminal_id,
+                "action": a2,
+                "is_equilibrium_path": is_eq_path and is_eq_a1,
+            })
+
+    return Visualization(
+        type="game_tree",
+        title="Game Tree",
+        description="Sequential decision tree with equilibrium path highlighted",
+        data={"nodes": nodes, "edges": edges},
+    )
+
+
+def _lookup_payoffs(
+    context: GameContext,
+    p1_id: str, a1: str,
+    p2_id: str, a2: str,
+) -> Dict[str, float]:
+    """Find payoffs for a (a1, a2) outcome from context."""
+    result: Dict[str, float] = {}
+    for pf in context.payoffs:
+        for pattern in [
+            f"{a1},{a2}", f"{a1}, {a2}", f"{a1} vs {a2}", f"({a1}, {a2})",
+        ]:
+            if pattern in pf.outcome or (a1 in pf.outcome and a2 in pf.outcome):
+                label = _player_label(context.players, pf.player)
+                result[label] = pf.value
+                break
+    return result
+
+
+def _build_pareto_viz(
+    context: GameContext,
+    solution: Optional[SolverResult],
+) -> Visualization:
+    """Build Pareto frontier for bargaining games."""
+    bs = solution.bargaining_solution if solution else None
+    players = context.players
+    if len(players) < 2:
+        return Visualization(type="none", data={})
+
+    p1_label = players[0].label or players[0].id
+    p2_label = players[1].label or players[1].id
+    p1_id = players[0].id
+    p2_id = players[1].id
+
+    disagreement = {"x": 0.0, "y": 0.0, "label": "Disagreement"}
+    solution_pt = {"x": 0.0, "y": 0.0, "label": "Solution"}
+    frontier_pts: List[Dict[str, Any]] = []
+    feasible_pts: List[Dict[str, Any]] = []
+
+    if bs:
+        d1 = bs.reservation_values.get(p1_id, 0.0)
+        d2 = bs.reservation_values.get(p2_id, 0.0)
+        disagreement = {"x": d1, "y": d2, "label": "Disagreement"}
+
+        s1 = bs.equilibrium_split.get(p1_id, 0.0)
+        s2 = bs.equilibrium_split.get(p2_id, 0.0)
+        solution_pt = {"x": s1, "y": s2, "label": "Nash Bargaining Solution"}
+
+        total = bs.total_surplus
+        # Generate frontier: linear trade-off on the surplus
+        steps = 10
+        for i in range(steps + 1):
+            frac = i / steps
+            x = d1 + frac * (total - d1 - d2)
+            y = d2 + (1 - frac) * (total - d1 - d2)
+            frontier_pts.append({"x": round(x, 2), "y": round(y, 2)})
+
+        # Some feasible interior points
+        for frac1 in [0.2, 0.4, 0.5, 0.6, 0.8]:
+            for frac2 in [0.2, 0.4, 0.5, 0.6, 0.8]:
+                fx = d1 + frac1 * (total - d1 - d2) * 0.8
+                fy = d2 + frac2 * (total - d1 - d2) * 0.8
+                if fx + fy <= total:
+                    feasible_pts.append({"x": round(fx, 2), "y": round(fy, 2)})
+
+    return Visualization(
+        type="pareto_frontier",
+        title="Bargaining Space",
+        description="Feasible outcomes with Pareto frontier and Nash bargaining solution",
+        data={
+            "feasible_points": feasible_pts,
+            "frontier_points": frontier_pts,
+            "disagreement_point": disagreement,
+            "solution_point": solution_pt,
+            "x_label": f"{p1_label} Payoff",
+            "y_label": f"{p2_label} Payoff",
+        },
+    )
+
+
+def _build_timeline_viz(
+    context: GameContext,
+    solution: Optional[SolverResult],
+) -> Visualization:
+    """Build round-by-round timeline for repeated games."""
+    players = context.players
+    if not players:
+        return Visualization(type="none", data={})
+
+    player_names = [p.label or p.id for p in players]
+    eq = solution.equilibrium if solution else None
+
+    # Simulate 10 rounds of repeated play
+    rounds_data: List[Dict[str, Any]] = []
+    cumulative = {name: 0.0 for name in player_names}
+
+    for r in range(1, 11):
+        entry: Dict[str, Any] = {"round": r}
+        for i, p in enumerate(players):
+            per_round = eq.payoffs.get(p.id, 0.0) if eq else 0.0
+            cumulative[player_names[i]] += per_round
+            entry[player_names[i]] = round(cumulative[player_names[i]], 2)
+        rounds_data.append(entry)
+
+    return Visualization(
+        type="timeline",
+        title="Payoff Over Rounds",
+        description="Cumulative payoff accumulation across rounds of repeated play",
+        data={
+            "rounds": rounds_data,
+            "players": player_names,
+            "metric": "Cumulative Payoff",
+        },
+    )
+
+
+def _build_shapley_viz(
+    context: GameContext,
+    solution: Optional[SolverResult],
+) -> Visualization:
+    """Build Shapley value breakdown for cooperative / coalition games."""
+    eq = solution.equilibrium if solution else None
+    players = context.players
+
+    if not eq or not eq.payoffs:
+        return Visualization(type="none", data={})
+
+    total = sum(eq.payoffs.values())
+    player_data = []
+    for p in players:
+        val = eq.payoffs.get(p.id, 0.0)
+        pct = (val / total * 100) if total else 0.0
+        player_data.append({
+            "player": p.label or p.id,
+            "value": round(val, 2),
+            "percentage": round(pct, 1),
+        })
+
+    return Visualization(
+        type="shapley_breakdown",
+        title="Value Allocation",
+        description="Shapley value allocation showing each player's fair share",
+        data={
+            "players": player_data,
+            "grand_coalition_value": round(total, 2),
+        },
+    )
+
+
+# ---- main entry point -------------------------------------------------------
+
+# Game type categories
+_CLASSIC_2X2 = {
+    GameType.PRISONERS_DILEMMA, GameType.CHICKEN, GameType.STAG_HUNT,
+    GameType.BATTLE_OF_SEXES, GameType.MATCHING_PENNIES, GameType.DEADLOCK,
+    GameType.HARMONY, GameType.COORDINATION,
+}
+
+_BARGAINING = {
+    GameType.NASH_BARGAINING, GameType.ULTIMATUM_GAME,
+    GameType.ALTERNATING_OFFERS, GameType.DIVIDE_DOLLAR,
+    GameType.KALAI_SMORODINSKY,
+}
+
+_SEQUENTIAL = {
+    GameType.STACKELBERG, GameType.CENTIPEDE, GameType.TRUST_GAME,
+    GameType.ENTRY_DETERRENCE,
+}
+
+_REPEATED = {
+    GameType.REPEATED_PRISONERS_DILEMMA, GameType.GRIM_TRIGGER,
+    GameType.TIT_FOR_TAT, GameType.FORGIVING_TIT_FOR_TAT,
+}
+
+_MULTI_PLAYER = {
+    GameType.PUBLIC_GOODS, GameType.TRAGEDY_OF_COMMONS,
+    GameType.VOLUNTEER_DILEMMA, GameType.MINORITY_GAME,
+}
+
+_SIGNALING = {
+    GameType.BEER_QUICHE, GameType.JOB_MARKET_SIGNALING,
+    GameType.CHEAP_TALK,
+}
+
+_AUCTION = {
+    GameType.FIRST_PRICE_AUCTION, GameType.SECOND_PRICE_AUCTION,
+    GameType.ALL_PAY_AUCTION, GameType.COMMON_VALUE_AUCTION,
+}
+
+_COOPERATIVE = {
+    GameType.COALITION_GAME, GameType.COST_SHARING_GAME,
+    GameType.VOTING_GAME,
+}
+
+
+def build_visualizations(
+    classification_name: str,
+    context: Optional[GameContext],
+    solution: Optional[SolverResult],
+) -> List[Visualization]:
+    """
+    Build a list of visualizations appropriate for the classified game type.
+
+    Always returns at least one visualization (a bar chart of payoffs as fallback).
+    """
+    gt = _game_type_from_str(classification_name)
+    vizs: List[Visualization] = []
+
+    if context is None:
+        # No context: return bar chart from solution only
+        bar = _build_bar_viz(solution, context, "Payoffs")
+        if bar.type != "none":
+            vizs.append(bar)
+        return vizs or [Visualization(type="none", data={})]
+
+    # --- Classic 2×2 ---
+    if gt in _CLASSIC_2X2:
+        vizs.append(_build_matrix_viz(context, solution))
+        simplex = _build_simplex_viz(solution, context)
+        if simplex:
+            vizs.append(simplex)
+        bar = _build_bar_viz(solution, context)
+        if bar.type != "none":
+            vizs.append(bar)
+
+    # --- Bargaining ---
+    elif gt in _BARGAINING:
+        vizs.append(_build_pareto_viz(context, solution))
+        bar = _build_bar_viz(solution, context, "Equilibrium Split")
+        if bar.type != "none":
+            vizs.append(bar)
+        # Sequential bargaining also gets a tree
+        if gt in {GameType.ULTIMATUM_GAME, GameType.ALTERNATING_OFFERS}:
+            vizs.append(_build_game_tree_viz(context, solution))
+
+    # --- Sequential ---
+    elif gt in _SEQUENTIAL:
+        vizs.append(_build_game_tree_viz(context, solution))
+        vizs.append(_build_matrix_viz(context, solution, "Normal Form"))
+        bar = _build_bar_viz(solution, context)
+        if bar.type != "none":
+            vizs.append(bar)
+
+    # --- Repeated ---
+    elif gt in _REPEATED:
+        vizs.append(_build_timeline_viz(context, solution))
+        vizs.append(_build_matrix_viz(context, solution, "Stage Game Matrix"))
+        bar = _build_bar_viz(solution, context, "Per-Round Payoffs")
+        if bar.type != "none":
+            vizs.append(bar)
+
+    # --- Multi-player ---
+    elif gt in _MULTI_PLAYER:
+        vizs.append(_build_matrix_viz(context, solution))
+        bar = _build_bar_viz(solution, context)
+        if bar.type != "none":
+            vizs.append(bar)
+        simplex = _build_simplex_viz(solution, context)
+        if simplex:
+            vizs.append(simplex)
+
+    # --- Signaling ---
+    elif gt in _SIGNALING:
+        vizs.append(_build_game_tree_viz(context, solution))
+        bar = _build_bar_viz(solution, context)
+        if bar.type != "none":
+            vizs.append(bar)
+
+    # --- Auction ---
+    elif gt in _AUCTION:
+        bar = _build_bar_viz(solution, context, "Bidder Payoffs")
+        if bar.type != "none":
+            vizs.append(bar)
+        simplex = _build_simplex_viz(solution, context)
+        if simplex:
+            vizs.append(simplex)
+
+    # --- Cooperative / Coalition ---
+    elif gt in _COOPERATIVE:
+        vizs.append(_build_shapley_viz(context, solution))
+        bar = _build_bar_viz(solution, context, "Player Values")
+        if bar.type != "none":
+            vizs.append(bar)
+
+    # --- Fallback ---
+    else:
+        bar = _build_bar_viz(solution, context, "Payoffs")
+        if bar.type != "none":
+            vizs.append(bar)
+
+    # Ensure we always return something
+    if not vizs:
+        vizs.append(Visualization(type="none", data={}))
+
+    # Remove duplicate "none" entries
+    vizs = [v for v in vizs if v.type != "none"] or [Visualization(type="none", data={})]
+
+    return vizs

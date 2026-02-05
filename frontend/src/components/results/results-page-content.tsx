@@ -13,7 +13,7 @@ import { VisualizationTabs } from "@/components/visualization/visualization-tabs
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getAnalysis, refineAnalysis } from "@/lib/api";
-import type { AnalysisResult } from "@/types/analysis";
+import type { AnalysisResult, EquilibriumResult } from "@/types/analysis";
 import { LAYOUT } from "@/lib/constants";
 import { ArrowLeft, FileDown } from "lucide-react";
 
@@ -28,6 +28,10 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
   const [error, setError] = React.useState<string | null>(null);
   const [refining, setRefining] = React.useState(false);
 
+  // Track previous equilibrium for comparison overlay
+  const [previousEquilibrium, setPreviousEquilibrium] =
+    React.useState<EquilibriumResult | null>(null);
+
   const fetchAnalysis = React.useCallback(async () => {
     setLoading(true);
     setError(null);
@@ -38,6 +42,12 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
         throw new Error(err.detail ?? err.message ?? "Failed to load analysis");
       }
       const json = await res.json();
+
+      // Normalise: if backend sends single visualization object, wrap in array
+      if (json.visualization && !Array.isArray(json.visualization)) {
+        json.visualization = [json.visualization];
+      }
+
       setData(json);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
@@ -52,10 +62,20 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
 
   const handleRefine = async (values: Record<string, number>) => {
     setRefining(true);
+    // Snapshot current equilibrium before re-analysis
+    if (data?.solution.equilibrium) {
+      setPreviousEquilibrium(data.solution.equilibrium);
+    }
     try {
       const res = await refineAnalysis(sessionId, values);
       if (!res.ok) throw new Error("Refine failed");
       const json = await res.json();
+
+      // Normalise visualization array
+      if (json.visualization && !Array.isArray(json.visualization)) {
+        json.visualization = [json.visualization];
+      }
+
       setData(json);
     } catch {
       setError("Re-analysis failed. Please try again.");
@@ -123,7 +143,14 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
 
   if (!data) return null;
 
-  const { classification, solution, explanation, interactive_params, visualization, metadata } = data;
+  const {
+    classification,
+    solution,
+    explanation,
+    interactive_params,
+    visualization,
+    metadata,
+  } = data;
 
   return (
     <div className="min-h-screen bg-background">
@@ -144,6 +171,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
       </Header>
       <main className="pt-[64px]" style={{ paddingTop: LAYOUT.headerHeight + 16 }}>
         <Container className="py-8 max-w-6xl mx-auto space-y-8">
+          {/* Classification + Recommendation */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
             <div className="space-y-4">
               <GameTypeBadge
@@ -156,8 +184,11 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                 outcome={solution.expected_outcome}
                 confidence={classification.confidence}
                 isVerified={metadata.verification_passed}
+                equilibrium={solution.equilibrium}
               />
             </div>
+
+            {/* Visualizations */}
             <div>
               <h2 className="text-lg font-semibold text-foreground mb-4">
                 Visualization
@@ -169,17 +200,21 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
             </div>
           </div>
 
+          {/* Explanation */}
           <ExplanationPanel
             reasoning={explanation.reasoning}
             tradeoffs={explanation.tradeoffs}
             assumptions={explanation.assumptions}
           />
 
+          {/* What-if Analysis with comparison */}
           <AssumptionSliders
             key={data.analysis_id}
             parameters={interactive_params}
             onRefine={handleRefine}
             isRefining={refining}
+            previousEquilibrium={previousEquilibrium}
+            currentEquilibrium={solution.equilibrium}
           />
         </Container>
       </main>

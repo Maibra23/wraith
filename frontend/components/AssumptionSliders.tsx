@@ -1,5 +1,3 @@
-// Assumption Sliders Component
-// TODO: Implement assumption sliders
-export function AssumptionSliders() {
-  return <div>AssumptionSliders</div>;
-}
+// Re-export from canonical location
+// The full implementation lives at src/components/results/assumption-sliders.tsx
+export { AssumptionSliders } from "@/components/results/assumption-sliders";
