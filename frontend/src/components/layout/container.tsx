@@ -15,7 +15,6 @@ const Container = React.forwardRef<HTMLDivElement, ContainerProps>(
         "mx-auto w-full px-4 sm:px-6 lg:px-8",
         className
       )}
-      style={{ maxWidth: LAYOUT.maxWidth }}
       {...props}
     >
       {children}
