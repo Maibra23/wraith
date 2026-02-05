@@ -88,8 +88,8 @@ export function ShapleyBreakdown({
                   borderRadius: "8px",
                   fontSize: 12,
                 }}
-                formatter={(value: number, name: string) => [
-                  value.toFixed(2),
+                formatter={(value: number | undefined, name: string | undefined) => [
+                  value != null ? value.toFixed(2) : "",
                   "Shapley Value",
                 ]}
               />
@@ -116,7 +116,7 @@ export function ShapleyBreakdown({
                 innerRadius={40}
                 paddingAngle={2}
                 label={({ name, percent }) =>
-                  `${name} ${(percent * 100).toFixed(0)}%`
+                  `${name} ${((percent ?? 0) * 100).toFixed(0)}%`
                 }
                 labelLine={false}
               >
@@ -131,7 +131,7 @@ export function ShapleyBreakdown({
                   borderRadius: "8px",
                   fontSize: 12,
                 }}
-                formatter={(value: number) => [value.toFixed(2), "Value"]}
+                formatter={(value: number | undefined) => [value != null ? value.toFixed(2) : "", "Value"]}
               />
             </PieChart>
           </ResponsiveContainer>

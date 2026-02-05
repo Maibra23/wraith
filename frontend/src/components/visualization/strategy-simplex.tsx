@@ -110,7 +110,7 @@ export function StrategySimplex({
                     borderRadius: "8px",
                     fontSize: 12,
                   }}
-                  formatter={(value: number) => [`${value}%`, "Probability"]}
+                  formatter={(value: number | undefined) => [value != null ? `${value}%` : "", "Probability"]}
                 />
                 <Bar dataKey="probability" radius={[0, 4, 4, 0]}>
                   {chartData.map((_, i) => (
