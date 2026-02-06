@@ -34,12 +34,7 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
     setLoading(true);
     setError(null);
     try {
-      const res = await getAnalysis(sessionId);
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: res.statusText }));
-        throw new Error(err.detail ?? err.message ?? "Failed to load analysis");
-      }
-      const json = await res.json();
+      const json = await getAnalysis(sessionId);
       if (json.visualization && !Array.isArray(json.visualization)) {
         json.visualization = [json.visualization];
       }

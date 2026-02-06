@@ -1,126 +1,56 @@
-# Wraith - Game Theory Strategy Analyzer
+# Wraith – Strategic Decision Intelligence
 
-A game theory analysis tool powered by LLM (Qwen via Ollama) with mathematical verification.
+Wraith is a game-theory analysis tool that turns natural-language scenarios into clear strategic recommendations. Describe a competitive situation; get optimal strategies and explanations backed by deterministic solvers and optional LLM parsing.
 
-## Prerequisites
+## Features
 
-- Docker and Docker Compose
-- Python 3.11+
-- Node.js 18+
+- **Natural language input** – Describe negotiations, pricing, or strategic dilemmas in plain English (or Swedish).
+- **Game classification** – Automatic identification of game type (e.g. Nash bargaining, prisoner’s dilemma, auctions).
+- **Deterministic solvers** – Equilibria and solutions computed by code, not the LLM, for reliability.
+- **Explanations** – Plain-language reasoning, assumptions, and tradeoffs.
+- **Interactive refinement** – Adjust parameters (e.g. bargaining power) and re-run analysis.
+- **Visualizations** – Payoff matrices, charts, and game trees where applicable.
+- **Export** – Download results as PDF.
 
-## Quick Start
+## Quick start
 
-### 1. Start Ollama Service
+See **[docs/QUICKSTART.md](docs/QUICKSTART.md)** for prerequisites, backend and frontend setup, and Docker usage.
 
-```bash
-docker-compose up -d
-```
+## Screenshots / demo
 
-### 2. Pull the Qwen Model
+*Add a short GIF or screenshot of the home page and results page here.*
 
-```bash
-docker exec -it wraith-ollama-1 ollama pull qwen3:8b
-```
+## Tech stack
 
-### 3. Verify Ollama is Running
+| Layer      | Technology                          |
+|-----------|--------------------------------------|
+| Backend   | Python 3.10+, FastAPI, Pydantic      |
+| LLM       | Hugging Face Inference API (configurable) |
+| Frontend  | Next.js 14+, React, TypeScript, Tailwind |
+| Testing   | pytest, Playwright                    |
+| Deployment| Docker, docker-compose               |
 
-```bash
-docker exec wraith-ollama-1 ollama list
-```
-
-### 4. Set Up Environment
-
-Copy the example environment file:
-
-```bash
-cp .env.example .env
-```
-
-### 5. Backend Setup
-
-```bash
-cd backend
-python -m venv venv
-
-# Windows
-venv\Scripts\activate
-
-# macOS/Linux
-source venv/bin/activate
-
-pip install -r requirements.txt
-```
-
-### 6. Frontend Setup
-
-```bash
-cd frontend
-npm install
-```
-
-## Project Structure
+## Project structure
 
 ```
 wraith/
-├── specs/              # Specifications (source of truth)
-├── backend/            # FastAPI backend
-│   ├── src/            # Source code
-│   └── tests/          # Unit and integration tests
-├── frontend/           # Next.js frontend
-├── docker-compose.yml  # Ollama service
-└── README.md
+├── backend/          # FastAPI API, solvers, LLM integration
+├── frontend/         # Next.js app
+├── docs/             # QUICKSTART, API, ARCHITECTURE, etc.
+├── specs/            # Specifications (source of truth)
+└── docker-compose.yml
 ```
 
-## Services
+## Documentation
 
-| Service | Port  | Description         |
-|---------|-------|---------------------|
-| Ollama  | 11434 | LLM inference server |
+- [Quick start](docs/QUICKSTART.md) – Run locally or with Docker
+- [API reference](docs/API.md) – Endpoints, request/response shapes, errors
+- [Architecture](docs/ARCHITECTURE.md) – System diagram, components, data flow
 
-## Development
+## Contributing
 
-### Using the Makefile
+See **[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)** for contribution guidelines (or create that file and link it here).
 
-From the repo root you can run:
+## License
 
-```bash
-make help              # List all targets
-make setup-env         # Copy .env.example to .env
-make ollama-up         # Start Ollama (Docker)
-make ollama-pull       # Pull Qwen model
-make backend-install   # Create backend venv (then activate and pip install)
-make backend-run       # Run FastAPI backend
-make frontend-install  # npm install in frontend
-make frontend-dev      # Run Next.js dev server
-make test              # Backend pytest
-make test-unit         # Backend unit tests only
-make test-cov          # Backend tests with coverage
-make api-health        # Check backend + LLM (curl /health; backend must be running)
-make llm-check         # Verify Ollama LLM (set USE_OLLAMA=1, then run)
-make hf-check          # Verify Hugging Face LLM (set HF_TOKEN in .env, then run)
-make stop              # Stop backend + frontend (kill processes on 8000, 3000)
-```
-
-You need `make` installed (e.g. Git for Windows includes it in Git Bash, or use WSL/macOS/Linux).
-
-### Running Tests
-
-```bash
-cd backend
-pytest
-```
-
-Or from repo root: `make test`
-
-### API Documentation
-
-Once the backend is running, visit:
-- Swagger UI: http://localhost:8000/docs
-- ReDoc: http://localhost:8000/redoc
-
-## Environment Variables
-
-| Variable        | Default                    | Description           |
-|-----------------|----------------------------|-----------------------|
-| OLLAMA_BASE_URL | http://localhost:11434     | Ollama API endpoint   |
-| OLLAMA_MODEL    | qwen3:8b                 | Model to use          |
+See the [LICENSE](LICENSE) file in this repository (or specify your license).

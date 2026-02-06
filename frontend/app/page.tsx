@@ -23,12 +23,7 @@ export default function Home() {
 
     setIsLoading(true);
     try {
-      const res = await analyzeScenario(trimmed);
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: res.statusText }));
-        throw new Error(err.detail || "Analysis failed");
-      }
-      const data = await res.json();
+      const data = await analyzeScenario(trimmed);
       const sessionId = data.analysis_id;
       if (sessionId) {
         router.push(`/results/${sessionId}`);

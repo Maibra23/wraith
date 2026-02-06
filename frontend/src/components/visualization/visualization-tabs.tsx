@@ -3,7 +3,7 @@
 import * as React from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PayoffMatrix } from "@/components/visualization/payoff-matrix";
-import { PayoffChart } from "@/components/visualization/payoff-chart";
+import { LazyPayoffChart } from "@/components/visualization/lazy-chart";
 import { GameTree } from "@/components/visualization/game-tree";
 import { ParetoFrontier } from "@/components/visualization/pareto-frontier";
 import { StrategyTimeline } from "@/components/visualization/strategy-timeline";
@@ -102,7 +102,7 @@ function renderVisualization(
         value: values[i] ?? 0,
       }));
       return (
-        <PayoffChart
+        <LazyPayoffChart
           data={chartData}
           bars={[
             {
