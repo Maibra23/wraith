@@ -5,8 +5,9 @@
 	backend-install backend-run backend-test \
 	frontend-install frontend-dev frontend-build \
 	test test-unit test-integration test-cov dev \
-	api-health llm-check hf-check stop
+	api-health llm-check hf-check verify-hf-token stop
 
+# Run "make backend-install" and "make frontend-install" once. Set HF_TOKEN in .env for analysis.
 # Default target
 help:
 	@echo "Wraith - Common commands (run from repo root)"
@@ -20,6 +21,7 @@ help:
 	@echo "  make api-health      Check backend + LLM (curl /health; backend must be running)"
 	@echo "  make llm-check       Verify Ollama LLM (run backend _verify_llm.py; set USE_OLLAMA=1)"
 	@echo "  make hf-check       Verify Hugging Face LLM (set HF_TOKEN in .env first)"
+	@echo "  make verify-hf-token Verify HF_TOKEN only (whoami + Inference API)"
 	@echo ""
 	@echo "  make backend-install Create venv + pip install in backend/"
 	@echo "  make backend-run     Run FastAPI backend (uvicorn)"
@@ -69,6 +71,10 @@ hf-check:
 	@echo "Verifying Hugging Face LLM (set HF_TOKEN in .env)..."
 	cd backend && python -c 'import asyncio; from src.llm import get_llm_client; c = get_llm_client(); print("LLM client:", type(c).__name__); ok = asyncio.run(c.health_check()); print("Connection:", "OK" if ok else "FAIL"); exit(0 if ok else 1)'
 
+verify-hf-token:
+	@echo "Verifying HF_TOKEN (loads .env from repo root)..."
+	python scripts/verify_hf_token.py
+
 # Stop backend and frontend (by port; cross-platform via scripts/kill_dev_ports.py)
 stop:
 	@echo "Stopping processes on ports 8000 and 3000..."
@@ -112,9 +118,9 @@ test-integration:
 test-cov:
 	cd backend && pytest tests/ -v --cov=src --cov-report=term-missing
 
-# Run both: backend in background, then frontend in foreground.
+# Run both backend and frontend in one terminal (logs from both stream together).
 # Backend must run from repo root so 'backend' package resolves.
-# On Windows: "make dev" may run both in one shell; if backend blocks, use two terminals: "make backend-run" then "make frontend-dev".
+# Requires Node (for npx). If it fails, use two terminals: make backend-run, make frontend-dev.
 dev:
-	@echo "Starting backend (background), then frontend..."
-	uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000 & cd frontend && npm run dev
+	@echo "Starting backend + frontend (all logs in this terminal)..."
+	npx concurrently -k -n backend,frontend "uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000" "cd frontend && npm run dev"
