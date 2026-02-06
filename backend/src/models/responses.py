@@ -7,7 +7,7 @@ All responses are serialized to JSON via Pydantic.
 
 from typing import Any, Dict, List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 VisualizationType = Literal[
@@ -277,7 +277,9 @@ class Metadata(BaseModel):
         model_used: Which LLM model was used (e.g., "qwen3:8b").
         verification_passed: Whether mathematical verification succeeded.
     """
-    
+
+    model_config = ConfigDict(protected_namespaces=())
+
     processing_time_ms: int = Field(
         ...,
         ge=0,

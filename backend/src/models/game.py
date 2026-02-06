@@ -5,7 +5,7 @@ These models represent the structured game elements extracted
 from natural language scenarios and the solutions computed.
 """
 
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -82,6 +82,14 @@ class Payoff(BaseModel):
         default=None,
         description="Unit for the value (e.g., USD, points)"
     )
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def coerce_value_to_float(cls, v: Any) -> float:
+        """Accept LLM output where value may be null; coerce to 0.0."""
+        if v is None:
+            return 0.0
+        return float(v)
 
 
 class GameContext(BaseModel):
@@ -175,7 +183,22 @@ class GameContext(BaseModel):
         default_factory=list,
         description="Unclear elements that may affect analysis"
     )
-    
+
+    @field_validator("outside_options", mode="before")
+    @classmethod
+    def normalize_outside_options(cls, v: Any) -> Any:
+        """
+        Accept LLM output where BATNA values may be null; coerce null to 0.0.
+        """
+        if v is None:
+            return None
+        if not isinstance(v, dict):
+            return v
+        return {
+            k: (float(x) if x is not None else 0.0)
+            for k, x in v.items()
+        }
+
     @field_validator('players')
     @classmethod
     def must_have_valid_player_count(cls, v: List[Player]) -> List[Player]:
