@@ -4,6 +4,13 @@ Main FastAPI application entry point.
 Configures the API, includes routers, and handles startup/shutdown events.
 """
 
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load .env from project root (parent of backend/)
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
+
 import os
 import time
 
