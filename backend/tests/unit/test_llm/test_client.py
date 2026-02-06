@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
-from llm import HuggingFaceClient, QwenClient
+from backend.src.llm import HuggingFaceClient, QwenClient
 
 
 @pytest.fixture
@@ -20,44 +20,37 @@ def qwen_client():
     return QwenClient()
 
 
+def _mock_chat_output(content: str):
+    choice = MagicMock()
+    choice.message = MagicMock(content=content)
+    output = MagicMock()
+    output.choices = [choice]
+    return output
+
+
 def test_hf_complete_returns_response(hf_client):
-    hf_client._client = AsyncMock()
-    hf_client._client.post = AsyncMock(
-        return_value=MagicMock(
-            status_code=200,
-            json=lambda: {
-                "choices": [{"message": {"content": "Two G's."}}],
-            },
-            text="",
-        )
+    hf_client._client.chat_completion = MagicMock(
+        return_value=_mock_chat_output("Two G's.")
     )
     out = asyncio.run(hf_client.complete("How many G's in huggingface?", max_tokens=10))
     assert out == "Two G's."
-    hf_client._client.post.assert_called_once()
+    hf_client._client.chat_completion.assert_called_once()
 
 
-def test_hf_complete_falls_back_on_model_not_supported(hf_client):
-    hf_client._client = AsyncMock()
-    first = MagicMock(status_code=400, text='{"error":{"code":"model_not_supported"}}')
-    second = MagicMock(
-        status_code=200,
-        json=lambda: {"choices": [{"message": {"content": "Ok"}}]},
-        text="",
-    )
-    hf_client._client.post = AsyncMock(side_effect=[first, second])
+def test_hf_complete_falls_back_on_connection_error(hf_client):
+    first = ConnectionError("connection refused")
+    second = _mock_chat_output("Ok")
+    hf_client._client.chat_completion = MagicMock(side_effect=[first, second])
     out = asyncio.run(hf_client.complete("Hi", max_tokens=5))
     assert out == "Ok"
-    assert hf_client._client.post.call_count == 2
+    assert hf_client._client.chat_completion.call_count == 2
 
 
 def test_hf_complete_raises_on_auth_failure(hf_client):
-    import httpx
+    from huggingface_hub.errors import HfHubHTTPError
     resp = MagicMock(status_code=401, text="Unauthorized")
-    resp.raise_for_status = MagicMock(
-        side_effect=httpx.HTTPStatusError("401", request=MagicMock(), response=resp)
-    )
-    hf_client._client = AsyncMock()
-    hf_client._client.post = AsyncMock(return_value=resp)
+    err = HfHubHTTPError("401 Unauthorized", response=resp)
+    hf_client._client.chat_completion = MagicMock(side_effect=err)
     with pytest.raises(RuntimeError, match="auth failed|HF_TOKEN"):
         asyncio.run(hf_client.complete("Hi", max_tokens=5))
 

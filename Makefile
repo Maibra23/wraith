@@ -29,6 +29,7 @@ help:
 	@echo "  make frontend-dev    Run Next.js dev server"
 	@echo "  make frontend-build  Production build"
 	@echo ""
+	@echo "  make dev             Start backend (background) + frontend. On Windows use two terminals: make backend-run, make frontend-dev"
 	@echo "  make stop            Stop backend + frontend (kill processes on ports 8000, 3000)"
 	@echo ""
 	@echo "  make test            Backend tests (all)"
@@ -81,8 +82,9 @@ backend-install:
 	@echo "  Windows: backend\\venv\\Scripts\\activate"
 	@echo "  macOS/Linux: source backend/venv/bin/activate"
 
+# Run from repo root so 'backend.src' imports resolve. Use "make stop" to free port 8000.
 backend-run:
-	cd backend && uvicorn src.api.main:app --reload
+	uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000
 
 backend-test:
 	cd backend && pytest tests/ -v
@@ -110,7 +112,9 @@ test-integration:
 test-cov:
 	cd backend && pytest tests/ -v --cov=src --cov-report=term-missing
 
-# Run both (backend in background; stop with kill or Ctrl+C in other terminal)
+# Run both: backend in background, then frontend in foreground.
+# Backend must run from repo root so 'backend' package resolves.
+# On Windows: "make dev" may run both in one shell; if backend blocks, use two terminals: "make backend-run" then "make frontend-dev".
 dev:
-	@echo "Start backend in background, then frontend in foreground."
-	cd backend && uvicorn src.api.main:app --reload & cd frontend && npm run dev
+	@echo "Starting backend (background), then frontend..."
+	uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000 & cd frontend && npm run dev
