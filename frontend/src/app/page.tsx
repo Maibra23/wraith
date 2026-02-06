@@ -9,7 +9,7 @@ import { ScenarioInput } from "@/components/input/scenario-input";
 import { ExampleTemplates } from "@/components/input/example-templates";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
-import { analyzeScenario } from "@/lib/api";
+import { analyzeScenario, ApiError } from "@/lib/api";
 
 const MIN_SCENARIO_LENGTH = 10;
 
@@ -24,20 +24,14 @@ export default function InputPage() {
 
     setIsLoading(true);
     try {
-      const res = await analyzeScenario(trimmed);
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: res.statusText }));
-        throw new Error(err.detail || "Analysis failed");
-      }
-      const data = await res.json();
-      const sessionId = data.analysis_id;
-      if (sessionId) {
-        router.push(`/results/${sessionId}`);
+      const data = await analyzeScenario(trimmed);
+      if (data.analysis_id) {
+        router.push(`/results/${data.analysis_id}`);
       } else {
         throw new Error("No session ID in response");
       }
     } catch (e) {
-      const message = e instanceof Error ? e.message : "Analysis failed. Please try again.";
+      const message = e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Analysis failed. Please try again.";
       setIsLoading(false);
       toast({
         variant: "destructive",

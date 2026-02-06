@@ -36,18 +36,10 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
     setLoading(true);
     setError(null);
     try {
-      const res = await getAnalysis(sessionId);
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({ detail: res.statusText }));
-        throw new Error(err.detail ?? err.message ?? "Failed to load analysis");
-      }
-      const json = await res.json();
-
-      // Normalise: if backend sends single visualization object, wrap in array
+      const json = await getAnalysis(sessionId);
       if (json.visualization && !Array.isArray(json.visualization)) {
         json.visualization = [json.visualization];
       }
-
       setData(json);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
@@ -67,15 +59,10 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
       setPreviousEquilibrium(data.solution.equilibrium);
     }
     try {
-      const res = await refineAnalysis(sessionId, values);
-      if (!res.ok) throw new Error("Refine failed");
-      const json = await res.json();
-
-      // Normalise visualization array
+      const json = await refineAnalysis(sessionId, values);
       if (json.visualization && !Array.isArray(json.visualization)) {
         json.visualization = [json.visualization];
       }
-
       setData(json);
     } catch {
       setError("Re-analysis failed. Please try again.");
