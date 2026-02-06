@@ -25,6 +25,18 @@ from .exceptions import (
     ParsingError,
 )
 from .hf_client import HuggingFaceClient
+from .model_registry import (
+    MODEL_REGISTRY,
+    ModelConfig,
+    ModelStatus,
+    ModelTier,
+    get_all_models,
+    get_model_chain,
+    get_model_config,
+    get_models_by_tier,
+    get_primary_model,
+    validate_model_id,
+)
 from .qwen_client import QwenClient
 from .service import LLMService
 from .stub_client import StubLLMClient
@@ -40,17 +52,32 @@ def get_llm_client() -> Union[HuggingFaceClient, QwenClient, StubLLMClient]:
 
 
 __all__ = [
+    # Base classes
     "LLMBase",
     "LLMConfig",
+    # Clients
     "QwenClient",
     "HuggingFaceClient",
     "StubLLMClient",
     "get_llm_client",
+    # Service
     "LLMService",
+    # Errors
     "LLMError",
     "ParsingError",
     "ClassificationError",
     "ExplanationError",
     "LLMConnectionError",
+    # Model Registry
+    "MODEL_REGISTRY",
+    "ModelConfig",
+    "ModelStatus",
+    "ModelTier",
+    "get_all_models",
+    "get_model_chain",
+    "get_model_config",
+    "get_models_by_tier",
+    "get_primary_model",
+    "validate_model_id",
 ]
 
