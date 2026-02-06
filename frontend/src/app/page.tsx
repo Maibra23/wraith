@@ -8,6 +8,7 @@ import { HeroSection } from "@/components/input/hero-section";
 import { ScenarioInput } from "@/components/input/scenario-input";
 import { ExampleTemplates } from "@/components/input/example-templates";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/hooks/use-toast";
 import { analyzeScenario } from "@/lib/api";
 
 const MIN_SCENARIO_LENGTH = 10;
@@ -36,9 +37,13 @@ export default function InputPage() {
         throw new Error("No session ID in response");
       }
     } catch (e) {
-      console.error(e);
+      const message = e instanceof Error ? e.message : "Analysis failed. Please try again.";
       setIsLoading(false);
-      // TODO: show toast or inline error
+      toast({
+        variant: "destructive",
+        title: "Analysis failed",
+        description: message,
+      });
     }
   };
 
@@ -59,7 +64,7 @@ export default function InputPage() {
               onSubmit={handleSubmit}
               disabled={isLoading}
             />
-            <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
+            <div className="flex flex-col items-center gap-3">
               <Button
                 onClick={handleSubmit}
                 disabled={scenario.trim().length < MIN_SCENARIO_LENGTH || isLoading}
