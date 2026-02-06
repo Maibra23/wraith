@@ -14,9 +14,10 @@ load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 import os
 import time
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from slowapi import _rate_limit_exceeded_handler
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.exceptions import RequestValidationError
 from slowapi.errors import RateLimitExceeded
 
 from backend.src.api.dependencies import get_llm_client, get_session_store
@@ -24,9 +25,17 @@ from backend.src.api.middleware import (
     APIKeyAuthMiddleware,
     SecurityHeadersMiddleware,
     limiter,
-    rate_limit_exceeded_handler,
     get_rate_limits,
+    request_id_middleware,
+    validation_error_handler,
+    session_not_found_handler,
+    rate_limit_handler,
+    llm_error_handler,
+    http_exception_handler,
+    generic_exception_handler,
 )
+from backend.src.api.middleware.error_handler import SessionNotFoundError
+from backend.src.llm.exceptions import LLMError
 from backend.src.api.routes.analyze import router as analyze_router
 from backend.src.models.responses import HealthResponse
 from backend.src.utils.logging_config import setup_logging, get_logger
@@ -48,8 +57,19 @@ app = FastAPI(
 # Add rate limiter state to app
 app.state.limiter = limiter
 
-# Add rate limit exceeded handler
-app.add_exception_handler(RateLimitExceeded, rate_limit_exceeded_handler)
+# Request ID middleware (runs first so request_id is set for all error responses)
+app.middleware("http")(request_id_middleware)
+
+# Compress JSON and other responses (gzip)
+app.add_middleware(GZipMiddleware, minimum_size=500)
+
+# Centralized error handlers (consistent format with request_id)
+app.add_exception_handler(RequestValidationError, validation_error_handler)
+app.add_exception_handler(SessionNotFoundError, session_not_found_handler)
+app.add_exception_handler(RateLimitExceeded, rate_limit_handler)
+app.add_exception_handler(LLMError, llm_error_handler)
+app.add_exception_handler(HTTPException, http_exception_handler)
+app.add_exception_handler(Exception, generic_exception_handler)
 
 # Add security headers middleware
 app.add_middleware(SecurityHeadersMiddleware)
@@ -58,18 +78,19 @@ app.add_middleware(SecurityHeadersMiddleware)
 # Note: Disabled if API_KEYS environment variable is not set (development mode)
 app.add_middleware(APIKeyAuthMiddleware)
 
-# Configure CORS
+# Configure CORS for frontend
 origins = [
     "http://localhost:3000",  # Frontend development server
-    os.getenv("FRONTEND_URL", ""), # Frontend production URL
+    os.getenv("FRONTEND_URL", ""),  # Frontend production URL
 ]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[str(origin) for origin in origins if origin],  # Allow specific origins
+    allow_origins=[str(o) for o in origins if o],
     allow_credentials=True,
-    allow_methods=["GET", "POST"],  # Only allow methods we actually use
-    allow_headers=["Content-Type", "Authorization"],  # Restrict to necessary headers
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "Authorization"],
+    expose_headers=["Content-Encoding"],
 )
 
 # Include API routers
@@ -100,16 +121,32 @@ async def shutdown_event():
     logger.info("API shutdown complete")
 
 
-@app.get("/health", response_model=HealthResponse, summary="Health Check")
+def _uptime_seconds(request: Request) -> int:
+    start = getattr(request.app.state, "start_time", None)
+    return int(time.time() - start) if start is not None else 0
+
+
+@app.get("/health", response_model=HealthResponse, summary="Health Check (lightweight)")
 @limiter.limit(rate_limits["health"])
 async def health_check(request: Request, response: Response) -> HealthResponse:
-    """Check API and LLM health."""
+    """Lightweight health check; does not call LLM. Use GET /health/llm for full check."""
+    return HealthResponse(
+        status="healthy",
+        qwen=True,
+        uptime_seconds=_uptime_seconds(request),
+    )
+
+
+@app.get("/health/llm", response_model=HealthResponse, summary="Health Check (with LLM)")
+@limiter.limit(rate_limits["health"])
+async def health_check_llm(request: Request, response: Response) -> HealthResponse:
+    """Full health check including LLM connectivity."""
     llm_client = get_llm_client()
     llm_healthy = await llm_client.health_check()
-    uptime = int(time.time() - request.app.state.start_time)
+    uptime = _uptime_seconds(request)
     return HealthResponse(
         status="healthy" if llm_healthy else "degraded",
-        qwen=llm_healthy,  # Assuming Qwen is the primary LLM client
+        qwen=llm_healthy,
         uptime_seconds=uptime,
     )
 

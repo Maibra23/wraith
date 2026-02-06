@@ -4,11 +4,11 @@ API routes for game theory analysis.
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel
+from fastapi import APIRouter, Depends, Request
 
 from backend.src.api.dependencies import get_analyzer, get_session_store
-from backend.src.api.middleware import limiter, get_rate_limits
+from backend.src.api.middleware import SessionNotFoundError, limiter, get_rate_limits
+from backend.src.utils.cache import TTL_ANALYSIS_RESULT, get_analysis_cache
 from backend.src.core.analyzer import AnalysisResult
 from backend.src.models.requests import AnalyzeRequest, RefineRequest
 from backend.src.models.responses import (
@@ -33,6 +33,7 @@ def _format_response(result: AnalysisResult) -> AnalysisResponse:
     """Convert internal AnalysisResult to external AnalysisResponse."""
 
     if not result.success and result.error_message:
+        from fastapi import HTTPException
         raise HTTPException(status_code=500, detail=result.error_message)
 
     classification_response = Classification(
@@ -133,6 +134,10 @@ async def analyze_scenario(
     return _format_response(analysis_result)
 
 
+def _cache_key(session_id: str) -> str:
+    return f"analysis:{session_id}"
+
+
 @router.get(
     "/{session_id}",
     response_model=AnalysisResponse,
@@ -143,15 +148,22 @@ async def get_analysis(
     session_id: str,
     request: Request,
     session_store: Any = Depends(get_session_store),
+    cache: Any = Depends(get_analysis_cache),
 ) -> AnalysisResponse:
     """
     Retrieve a previous analysis by session ID.
     Returns 404 if session not found or expired.
+    Responses are cached for 1 hour; cache is invalidated on refine.
     """
+    cached = cache.get(_cache_key(session_id))
+    if cached is not None:
+        return AnalysisResponse(**cached)
     analysis_result = session_store.get(session_id)
     if not analysis_result:
-        raise HTTPException(status_code=404, detail="Session not found")
-    return _format_response(analysis_result)
+        raise SessionNotFoundError("Session not found")
+    response = _format_response(analysis_result)
+    cache.set(_cache_key(session_id), response.model_dump(), TTL_ANALYSIS_RESULT)
+    return response
 
 
 @router.post(
@@ -166,15 +178,18 @@ async def refine_analysis(
     refine_request: RefineRequest,
     analyzer: Any = Depends(get_analyzer),
     session_store: Any = Depends(get_session_store),
+    cache: Any = Depends(get_analysis_cache),
 ) -> AnalysisResponse:
     """
     Refine an analysis with updated parameters.
     Re-runs the analysis from the solving step with new parameters.
+    Invalidates cached GET response for this session.
     """
     previous_result = session_store.get(session_id)
     if not previous_result:
-        raise HTTPException(status_code=404, detail="Session not found")
+        raise SessionNotFoundError("Session not found")
 
     refined_result = await analyzer.refine(session_id, refine_request.param_adjustments)
     session_store.save(refined_result)
+    cache.delete(_cache_key(session_id))
     return _format_response(refined_result)
