@@ -6,6 +6,13 @@ Ollama is disabled by default. Use get_llm_client() for the configured default:
 - Otherwise: stub client (health_check False; analyze raises clear error)
 """
 
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+# Load .env from project root (parent of backend/)
+load_dotenv(Path(__file__).resolve().parents[3] / ".env")
+
 import os
 from typing import Union
 
