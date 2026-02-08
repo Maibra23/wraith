@@ -5,9 +5,9 @@ from unittest.mock import AsyncMock, MagicMock
 
 import pytest
 
-from llm import LLMService
-from llm.base import LLMBase
-from llm.exceptions import ClassificationError, ParsingError
+from backend.src.llm import LLMService
+from backend.src.llm.base import LLMBase
+from backend.src.llm.exceptions import ClassificationError, ParsingError
 
 
 @pytest.fixture
@@ -47,7 +47,7 @@ class _MockPlayer:
 def mock_context(sample_game_context_dict):
     """Context-like object with attributes used by LLMService."""
     try:
-        from models.game import GameContext
+        from backend.src.models.game import GameContext
         return GameContext(**sample_game_context_dict)
     except Exception:
         ctx = MagicMock()
@@ -88,7 +88,7 @@ def test_parse_scenario_raises_on_schema_violation(mock_client):
 
 def test_disambiguate_returns_selected_type(mock_client, mock_context):
     import asyncio
-    from game_theory.definitions import GameType
+    from backend.src.game_theory.definitions import GameType
 
     mock_client.complete_json.return_value = {
         "selected_type": "nash_bargaining",
@@ -105,7 +105,7 @@ def test_disambiguate_returns_selected_type(mock_client, mock_context):
 
 def test_disambiguate_validates_selection_in_candidates(mock_client, mock_context):
     import asyncio
-    from game_theory.definitions import GameType
+    from backend.src.game_theory.definitions import GameType
 
     mock_client.complete_json.return_value = {
         "selected_type": "unknown_type",
@@ -120,7 +120,7 @@ def test_disambiguate_validates_selection_in_candidates(mock_client, mock_contex
 
 def test_explain_returns_markdown_string(mock_client, mock_context):
     import asyncio
-    from game_theory.definitions import GameType
+    from backend.src.game_theory.definitions import GameType
 
     mock_client.complete.return_value = "## Situation Summary\n\nThis is a pricing game."
     svc = LLMService(mock_client)

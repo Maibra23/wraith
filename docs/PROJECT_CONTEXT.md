@@ -2,9 +2,9 @@
 
 ## Project Overview
 
-**Wraith** is a strategic decision intelligence tool that applies game theory to competitive scenarios. Users describe situations in natural language; the system recommends optimal strategies with clear explanations.
+**Wraith** is a strategic decision intelligence tool that applies game theory to competitive scenarios. Users describe situations in natural language; the system recommends optimal strategies with clear explanations and visualizations.
 
-**Status:** Day 1 Complete (Foundations) | Day 2 In Progress (LLM Integration)
+**Status:** Full stack complete. Backend (FastAPI, LLM, solvers, verifiers), frontend (Next.js), and integration are implemented. LLM: Hugging Face Inference API (primary) or Ollama when `USE_OLLAMA=1`.
 
 ---
 
@@ -27,10 +27,10 @@
 | Layer | Technology |
 |-------|------------|
 | Backend | Python 3.10+, FastAPI, Pydantic |
-| LLM | Qwen 2.5:8b via Ollama |
-| Database | PostgreSQL (future), Redis (caching) |
-| Frontend | Next.js 14, React, TypeScript, Tailwind |
-| Testing | pytest, Playwright |
+| LLM | Hugging Face Inference API (primary; model registry + fallback chain), or Ollama (Qwen) when USE_OLLAMA=1 |
+| Database | Redis optional (rate limit, session); PostgreSQL future |
+| Frontend | Next.js 14 (App Router), React, TypeScript, Tailwind |
+| Testing | pytest (unit + integration), Playwright (e2e) |
 | Container | Docker, docker-compose |
 
 ---
@@ -39,154 +39,87 @@
 
 ```
 wraith/
-├── specs/                          # Specifications (SOURCE OF TRUTH)
+├── specs/                          # Specifications
 │   ├── 00-foundation/
-│   │   ├── project_structure.md
-│   │   ├── api_contracts.md
-│   │   └── data_models.md
-│   ├── 01-backend/
-│   │   ├── llm/
-│   │   │   ├── qwen_client.md      # LLM client spec
-│   │   │   └── prompts.md          # Prompt templates spec
-│   │   ├── verification/
-│   │   └── engine/
+│   ├── 01-backend/ (llm, engine, solvers, verification)
 │   ├── 02-frontend/
 │   ├── 03-game-theory/
-│   │   └── game_definitions.md     # Game types, characteristics, rules
 │   └── 04-integration/
 │
 ├── backend/
 │   ├── src/
-│   │   ├── api/                    # FastAPI routes
+│   │   ├── api/
 │   │   │   ├── main.py
-│   │   │   └── routes/
-│   │   ├── core/                   # Orchestration engine
+│   │   │   ├── dependencies.py
+│   │   │   ├── routes/ (analyze.py, refine.py)
+│   │   │   ├── middleware/ (auth, rate_limit, security_headers, error_handler)
+│   │   │   └── visualization_builder.py
+│   │   ├── core/
 │   │   │   └── analyzer.py
-│   │   ├── llm/                    # LLM integration (Day 2)
-│   │   │   ├── base.py             # Abstract LLM interface
-│   │   │   ├── qwen_client.py      # Ollama/Qwen client
-│   │   │   ├── service.py          # LLM service layer
-│   │   │   └── prompts/            # Prompt templates
-│   │   ├── solvers/                # Deterministic solvers (Day 3-4)
-│   │   │   ├── base.py
-│   │   │   ├── matrix.py
-│   │   │   ├── zero_sum.py
-│   │   │   ├── bargaining.py
-│   │   │   └── ...
-│   │   ├── verifiers/              # Solution verification (Day 4)
-│   │   ├── game_theory/            # Game definitions (Day 1 ✅)
-│   │   │   ├── definitions.py      # Enums, characteristics, router
-│   │   │   └── rules.py            # Classification rules
-│   │   ├── models/                 # Pydantic models (Day 1 ✅)
-│   │   │   ├── requests.py
-│   │   │   ├── responses.py
-│   │   │   └── game.py
-│   │   └── utils/
-│   └── tests/
-│       ├── unit/
-│       └── integration/
+│   │   ├── llm/
+│   │   │   ├── base.py, service.py, exceptions.py
+│   │   │   ├── hf_client.py       # HuggingFace InferenceClient (chat_completion; optional text_generation)
+│   │   │   ├── qwen_client.py     # Ollama client
+│   │   │   ├── stub_client.py
+│   │   │   ├── model_registry.py  # Model chain, HF_MODEL_ID, fallbacks
+│   │   │   └── prompts/ (parse, classify, explain, schemas)
+│   │   ├── solvers/ (matrix, zero_sum, bargaining, extensive, cooperative, auction, fallback)
+│   │   ├── verifiers/ (equilibrium_verifier, nash, bargaining)
+│   │   ├── game_theory/ (definitions.py, rules.py)
+│   │   ├── models/ (requests, responses, game, session, verification)
+│   │   └── utils/ (cache, session, secrets, sanitize, validation, logging_config)
+│   ├── scripts/
+│   │   ├── e2e_hf_auto_model_report.py   # E2E with HF-selected model
+│   │   └── (llm_chat_vs_text_generation_report.py if present)
+│   ├── _verify_llm.py, test_hf.py
+│   └── tests/ (unit/, integration/)
 │
 ├── frontend/
-│   ├── app/
-│   ├── components/
-│   └── lib/
+│   ├── src/app/ (page, results/[sessionId], export, analyze)
+│   ├── src/components/ (results, visualization, input, etc.)
+│   ├── src/lib/ (api, constants), src/types/
+│   └── e2e/ (Playwright specs)
 │
 ├── docs/
-│   └── implementation-plan-v2.md   # Full implementation plan
+│   ├── README.md, QUICKSTART.md, ARCHITECTURE.md, API.md
+│   ├── END_TO_END_USER_JOURNEYS.md
+│   ├── MODEL_REGISTRY.md, HUGGINGFACE_API_AND_E2E.md (if present)
+│   ├── E2E_HF_AUTO_MODEL_REPORT.md, LLM_CHAT_VS_TEXT_GENERATION_REPORT.md
+│   └── Security: SECURITY_GUIDE, SECURITY_AUDIT, SECURITY_CHECKLIST
 │
-└── docker-compose.yml
+├── scripts/ (verify_hf_token.py, validate-security.py, kill_dev_ports.py)
+├── .env.example, Makefile, docker-compose.yml
+└── docs/PROJECT_CONTEXT.md (this file)
 ```
 
 ---
 
-## Completed Work (Day 1)
+## Completed Work
 
-### Phase 1.1: Project Setup ✅
-- Directory structure created
-- Docker Compose with Ollama
-- Requirements files
-- Basic documentation
-
-### Phase 1.2: Data Models ✅
-- `backend/src/models/requests.py` - API request models
-- `backend/src/models/responses.py` - API response models
-- `backend/src/models/game.py` - Game theory models (GameContext, etc.)
-
-### Phase 1.3: Game Theory Definitions ✅
-- `backend/src/game_theory/definitions.py`:
-  - GameType enum (31 types)
-  - SolutionConcept enum (21 concepts)
-  - GameCharacteristics dataclass
-  - GAME_CHARACTERISTICS registry
-  - SolverRouter class
-- `backend/src/game_theory/rules.py`:
-  - ClassificationCriterion, GameClassificationRule
-  - 25+ check functions
-  - CLASSIFICATION_RULES registry
-  - classify_game() function
-
----
-
-## Current Phase (Day 2)
-
-### Phase 2.1: LLM Base & Client
-- Abstract LLM interface
-- Qwen client via Ollama
-- JSON extraction utilities
-
-### Phase 2.2: Parsing Prompts
-- ParsePrompt template
-- JSON schema for GameContext
-- Few-shot examples
-
-### Phase 2.3: Classification & Explanation Prompts
-- ClassifyPrompt for disambiguation
-- ExplainPrompt for solution explanation
-- AssumptionPrompt for surfacing assumptions
-
-### Phase 2.4: LLM Service Layer
-- LLMService orchestrator
-- parse_scenario() method
-- explain_solution() method
-- Unit tests
+- **Foundations:** Data models (requests, responses, game), game theory definitions (GameType, rules, classifier), solver router.
+- **LLM:** Base interface, HuggingFace client (chat_completion; optional complete_via_text_generation), Qwen/Ollama client, stub; model registry with fallback chain; HF_USE_AUTO_MODEL for router-selected model; prompts (parse, classify, explain, assumptions); LLMService (parse_scenario, disambiguate_classification, explain_solution, surface_assumptions).
+- **Solvers:** Matrix, zero-sum, bargaining, extensive, cooperative, auction, fallback.
+- **Verifiers:** Equilibrium verifier, Nash and bargaining verifiers.
+- **Core engine:** Analyzer (parse → classify → [disambiguate] → solve → verify → explain → assumptions).
+- **API:** FastAPI app; POST /analyze, GET /analyze/{id}, POST /analyze/{id}/refine; /health, /health/llm; rate limiting, optional API key (X-API-Key), CORS, security headers, error handlers; session store and response cache.
+- **Frontend:** Next.js app with input page, results (recommendation, tabs, visualizations), export; API client with retries.
+- **Security:** Input sanitization, rate limits, secret management framework, security docs.
+- **Docs:** QUICKSTART, ARCHITECTURE, API, END_TO_END_USER_JOURNEYS, MODEL_REGISTRY, security guides; HF API and E2E reports.
 
 ---
 
 ## Key Models
 
-### GameContext (from game.py)
-```python
-class GameContext(BaseModel):
-    raw_scenario: str                           # Original text
-    players: List[Player]                       # 2-5 players
-    actions: Dict[str, List[str]]               # Player → actions
-    payoffs: List[Payoff]                       # Known payoffs
-    timing: str                                 # simultaneous/sequential/repeated
-    information: str                            # complete/incomplete/asymmetric
-    outside_options: Optional[Dict[str, float]] # BATNAs
-    power_dynamics: Optional[str]
-    constraints: List[str]
-    confidence: float                           # 0.0-1.0
-    ambiguities: List[str]
-```
+### GameContext (from models/game.py)
+- raw_scenario, players, actions, payoffs, timing, information, outside_options, power_dynamics, constraints, confidence, ambiguities.
 
-### GameType (from definitions.py)
-31 game types including:
-- Simultaneous: prisoners_dilemma, coordination_game, chicken, stag_hunt, zero_sum_game
-- Sequential: nash_bargaining, ultimatum_game, stackelberg_competition
-- Cooperative: coalition_game, cost_sharing_game
-- Auctions: first_price_auction, second_price_auction
-- Repeated: repeated_prisoners_dilemma
-- Incomplete info: signaling_game, bayesian_game
+### GameType (from game_theory/definitions.py)
+Many types including prisoners_dilemma, coordination_game, nash_bargaining, zero_sum_game, first_price_auction, etc. SolverRouter maps game types to solvers.
 
-### SolverRouter (from definitions.py)
-Routes game types to solvers:
-- MatrixGameSolver → PD, coordination, chicken, stag hunt
-- ZeroSumSolver → matching pennies, zero-sum
-- BargainingSolver → nash bargaining, rubinstein
-- ExtensiveFormSolver → ultimatum, stackelberg
-- CooperativeSolver → coalition, cost sharing
-- AuctionSolver → all auction types
+### LLM Client Selection
+- `HF_TOKEN` or `HUGGINGFACE_TOKEN` set → HuggingFaceClient (Inference API; model from registry or HF_MODEL_ID).
+- `USE_OLLAMA=1` → QwenClient (Ollama).
+- Otherwise → StubLLMClient (health_check false; analyze fails with clear message).
 
 ---
 
@@ -196,37 +129,22 @@ Routes game types to solvers:
 User Scenario (text)
         │
         ▼
-┌───────────────────┐
-│  1. LLM PARSE     │ ← LLM extracts structure
-│  (scenario→ctx)   │
-└───────────────────┘
+  1. LLM PARSE (scenario → GameContext)
         │
         ▼
-┌───────────────────┐
-│  2. CLASSIFY      │ ← Rule-based + LLM disambiguation
-│  (ctx→game_type)  │
-└───────────────────┘
+  2. CLASSIFY (rule-based + optional LLM disambiguation if confidence < 0.6)
         │
         ▼
-┌───────────────────┐
-│  3. SOLVE         │ ← DETERMINISTIC (no LLM!)
-│  (ctx→solution)   │
-└───────────────────┘
+  3. SOLVE (deterministic solver by game type)
         │
         ▼
-┌───────────────────┐
-│  4. VERIFY        │ ← DETERMINISTIC (no LLM!)
-│  (solution check) │
-└───────────────────┘
+  4. VERIFY (deterministic)
         │
         ▼
-┌───────────────────┐
-│  5. EXPLAIN       │ ← LLM generates explanation
-│  (solution→text)  │
-└───────────────────┘
+  5. EXPLAIN + SURFACE ASSUMPTIONS (LLM)
         │
         ▼
-   User Response
+  Session store + cache → Response (analysis_id, classification, solution, explanation, visualization, metadata)
 ```
 
 ---
@@ -234,99 +152,62 @@ User Scenario (text)
 ## Environment Variables
 
 ```bash
-# Ollama/LLM
-OLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=qwen2.5:8b
+# LLM
+HF_TOKEN=hf_...                    # Hugging Face; required for analysis (unless USE_OLLAMA=1)
+HF_MODEL_ID=...                    # Optional override for primary model
+HF_MODEL_FALLBACKS=...             # Optional comma-separated fallbacks
+HF_USE_AUTO_MODEL=1                # Optional; let HF router select model (model=None, provider=auto)
+USE_OLLAMA=1                       # Use local Ollama instead of HF
 LLM_TIMEOUT=60
 LLM_MAX_RETRIES=3
 
 # API
 API_HOST=0.0.0.0
 API_PORT=8000
+FRONTEND_URL=http://localhost:3000
+NEXT_PUBLIC_API_URL=http://localhost:8000   # Frontend
 
-# Database (future)
-DATABASE_URL=postgresql://user:pass@localhost/wraith
+# Rate limiting
+RATE_LIMIT_STORAGE=memory://       # or redis://localhost:6379
+RATE_LIMIT_DEFAULT=100/minute
+RATE_LIMIT_ANALYZE=10/minute
+RATE_LIMIT_HEALTH=60/minute
+
+# Auth (optional)
+API_KEYS=key1,key2                 # When set, X-API-Key required
+
+# Optional
 REDIS_URL=redis://localhost:6379
+SECRETS_BACKEND=env
 ```
 
 ---
 
-## Testing Strategy
+## Testing
 
-### Unit Tests
-- Mock LLM client for deterministic tests
-- Test each solver against textbook examples
-- Test classification rules independently
-
-### Integration Tests
-- Full pipeline with real LLM (marked separately)
-- API endpoint tests
-- Session management tests
-
-### E2E Tests
-- User journeys through frontend
-- Cross-browser testing
-
-### Running Tests
-```bash
-# Unit tests only
-pytest backend/tests/unit/ -v
-
-# Integration tests (requires Ollama)
-pytest backend/tests/integration/ -v -m integration
-
-# All tests
-pytest backend/tests/ -v
-
-# With coverage
-pytest backend/tests/ -v --cov=backend.src
-```
+- **Unit:** `pytest backend/tests/unit/ -v`
+- **Integration:** `pytest backend/tests/integration/ -v`
+- **E2E (Playwright):** from frontend: `npx playwright test`
+- **HF token:** `python scripts/verify_hf_token.py`
+- **LLM verification:** `cd backend && python _verify_llm.py` (or with --ollama)
 
 ---
 
 ## Common Commands
 
 ```bash
-# Start Ollama
-docker-compose up -d
-
-# Pull Qwen model
-docker exec ollama ollama pull qwen2.5:8b
-
-# Run backend
-cd backend && uvicorn src.api.main:app --reload
-
-# Run frontend
-cd frontend && npm run dev
-
-# Run tests
-pytest backend/tests/ -v
+# From repo root (see Makefile)
+make help
+make setup-env
+make backend-install && make backend-run
+make frontend-install && make frontend-dev
+make verify-hf-token
+make hf-check
+make test
 ```
 
----
-
-## Risk Mitigations
-
-| Risk | Mitigation |
-|------|------------|
-| LLM produces wrong math | Deterministic solvers only |
-| Game misclassification | Multi-stage classification + confidence |
-| Slow response times | Caching + optimized solvers |
-| User misunderstands | Clear explanations + confidence display |
-
----
-
-## Implementation Schedule
-
-| Day | Phase | Status |
-|-----|-------|--------|
-| 1 | Foundations (Setup, Models, Game Theory) | ✅ Complete |
-| 2 | LLM Integration (Client, Prompts, Service) | 🔄 In Progress |
-| 3 | Core Solvers (Matrix, Zero-Sum, Bargaining) | ⏳ Planned |
-| 4 | Advanced Solvers & Verification | ⏳ Planned |
-| 5 | Core Engine & API | ⏳ Planned |
-| 6 | Frontend | ⏳ Planned |
-| 7 | Integration & Polish | ⏳ Planned |
+Backend: `cd backend && PYTHONPATH=.. uvicorn backend.src.api.main:app --reload --host 0.0.0.0 --port 8000`  
+Frontend: `cd frontend && npm run dev`
 
 ---
 
@@ -334,41 +215,20 @@ pytest backend/tests/ -v
 
 ### Import Paths
 ```python
-# Models
 from backend.src.models.game import GameContext, Player, Payoff
-from backend.src.models.requests import AnalyzeRequest
-from backend.src.models.responses import AnalyzeResponse
-
-# Game Theory
-from backend.src.game_theory import GameType, SolutionConcept, SolverRouter
-from backend.src.game_theory import GAME_CHARACTERISTICS, classify_game
-
-# LLM (after Day 2)
-from backend.src.llm import LLMService, QwenClient, LLMConfig
-from backend.src.llm.prompts import ParsePrompt, ExplainPrompt
-
-# Solvers (after Day 3)
-from backend.src.solvers import MatrixGameSolver, BargainingSolver
+from backend.src.models.requests import AnalyzeRequest, RefineRequest
+from backend.src.models.responses import AnalysisResponse
+from backend.src.game_theory.definitions import GameType, GAME_CHARACTERISTICS
+from backend.src.game_theory.rules import GameClassifier
+from backend.src.llm import get_llm_client, LLMService, HuggingFaceClient, QwenClient
+from backend.src.core.analyzer import Analyzer
+from backend.src.api.dependencies import get_analyzer, get_llm_service
 ```
 
-### Key Functions
-```python
-# Classification
-result = classify_game(context)  # Returns ClassificationResult
-
-# Solver routing
-solver_class = SolverRouter.get_solver_class(GameType.PRISONERS_DILEMMA)
-requires_llm = SolverRouter.requires_llm(GameType.SIGNALING_GAME)
-
-# Validation
-missing = validate_game_characteristics()  # Should be []
-unknown = validate_solver_routing()  # Should be []
-```
-
----
-
-## Contact & Resources
-
-- Implementation Plan: `docs/implementation-plan-v2.md`
-- Specifications: `specs/` directory
-- Day 2 Prompts: `prompts/day-2-prompts.md`
+### Key Docs
+- **QUICKSTART.md** – Run backend and frontend locally or with Docker.
+- **ARCHITECTURE.md** – System diagram, components, data flow.
+- **API.md** – Endpoints, request/response shapes, errors.
+- **END_TO_END_USER_JOURNEYS.md** – User flows and file references.
+- **MODEL_REGISTRY.md** – LLM models and fallback strategy.
+- **HUGGINGFACE_API_AND_E2E.md** – HF API usage, token limits, workflow (if present).
