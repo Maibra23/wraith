@@ -1,6 +1,6 @@
 """Unit tests for LLM prompt templates."""
 
-from llm.prompts import ClassifyPrompt, ExplainPrompt, ParsePrompt
+from backend.src.llm.prompts import ClassifyPrompt, ExplainPrompt, ParsePrompt
 
 
 def test_parse_prompt_format_includes_scenario():

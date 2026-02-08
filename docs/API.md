@@ -7,8 +7,10 @@ Base URL (default): `http://localhost:8000`
 No authentication is required by default. If `API_KEYS` is set on the server, send a valid key in the header:
 
 ```http
-Authorization: Bearer <api_key>
+X-API-Key: <your_api_key>
 ```
+
+Multiple keys can be configured as a comma-separated list in `API_KEYS`; rate limiting can be applied per API key or per IP when no key is provided.
 
 ## Endpoints
 
@@ -59,7 +61,7 @@ Submit a scenario for analysis. Returns a full analysis result and an `analysis_
   "visualization": [],
   "metadata": {
     "processing_time_ms": 1200,
-    "model_used": "qwen2.5:8b",
+    "model_used": "Qwen/Qwen2.5-7B-Instruct",
     "verification_passed": true
   }
 }
@@ -83,9 +85,12 @@ Same shape as `POST /analyze` response above.
 
 ```json
 {
-  "code": "ANALYSIS_NOT_FOUND",
-  "message": "Session not found",
-  "details": null
+  "error": {
+    "code": "session_not_found",
+    "message": "Session not found",
+    "details": {},
+    "request_id": "<uuid>"
+  }
 }
 ```
 
@@ -152,21 +157,23 @@ Lightweight liveness check; does not call the LLM.
 |------|----------------------|--------|
 | 400  | VALIDATION_ERROR     | Invalid input (e.g. scenario too short, invalid language). Check `details` for field/constraint. |
 | 404  | ANALYSIS_NOT_FOUND   | Session not found or expired. |
-| 429  | RATE_LIMIT_EXCEEDED  | Too many requests; retry after the indicated period. |
+| 429  | rate_limit_exceeded  | Too many requests; retry after the indicated period. Response includes `Retry-After` header when available. |
 | 500  | ANALYSIS_FAILED      | Server error during analysis. |
 | 503  | (LLM)                | LLM unavailable (e.g. Hugging Face Inference API down or token invalid). |
 
 **Error response shape**
 
+Errors return a consistent envelope:
+
 ```json
 {
-  "code": "VALIDATION_ERROR",
-  "message": "Scenario must be at least 10 characters",
-  "details": {
-    "field": "scenario",
-    "constraint": "min_length=10"
+  "error": {
+    "code": "validation_error",
+    "message": "Scenario must be at least 10 characters",
+    "details": { "validation_errors": [...] },
+    "request_id": "<uuid>"
   }
 }
 ```
 
-All errors that support it include a `request_id` header for support and logging.
+Common codes: `validation_error` (400), `session_not_found` (404), `rate_limit_exceeded` (429), `analysis_failed` (500). A `request_id` is included for support and logging.

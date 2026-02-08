@@ -49,9 +49,9 @@
 
 ### LLM layer
 
-- **Role**: parse scenario text into structured game context; optional classification disambiguation; generate explanations. Does **not** compute equilibria or verify solutions.
-- **Implementation**: Hugging Face Inference API (primary) or Ollama; client behind an abstract interface used by the analyzer.
-- **Prompts**: parse, classify, explain (and optionally assumptions); schemas for JSON extraction.
+- **Role**: Parse scenario text into structured game context; optional classification disambiguation when confidence < 0.6; generate explanations and surface assumptions. Does **not** compute equilibria or verify solutions.
+- **Implementation**: Hugging Face Inference API (primary) via `huggingface_hub` InferenceClient, or Ollama (when `USE_OLLAMA=1`), or stub when no token is set. Client chosen by `get_llm_client()` in `backend/src/api/dependencies.py`. Model selection: registry chain (e.g. Qwen 7B/72B, Llama 3.3 70B, Llama 3 8B) with optional env overrides (`HF_MODEL_ID`, `HF_MODEL_FALLBACKS`); or set `HF_USE_AUTO_MODEL=1` to let the HF router select the model.
+- **Prompts**: parse, classify, explain, assumptions; JSON schemas for structured extraction. See `backend/src/llm/prompts/` and `docs/MODEL_REGISTRY.md`.
 
 ### Solvers
 
@@ -82,5 +82,6 @@
 - **Session-based retrieval** – Analysis is keyed by `analysis_id` (session ID); no long-term user accounts in the base design.
 - **Caching** – GET analysis responses cached (e.g. 1h) to reduce load; refine invalidates cache for that session.
 - **Rate limiting** – Applied per endpoint (e.g. stricter on `/analyze` and `/refine`); storage in memory or Redis.
-- **Optional auth** – API keys supported via `API_KEYS`; when unset, endpoints are public for development.
-- **Health** – `/health` is cheap (no LLM); `/health/llm` checks LLM connectivity for operational visibility.
+- **Optional auth** – API keys supported via `API_KEYS`; when set, requests require `X-API-Key` header; when unset, endpoints are public for development.
+- **Health** – `/health` is cheap (no LLM); `/health/llm` checks LLM connectivity (HuggingFace or Ollama) for operational visibility.
+- **Documentation** – Current state and runbooks: `docs/QUICKSTART.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/END_TO_END_USER_JOURNEYS.md`, `docs/MODEL_REGISTRY.md`; HF API and E2E: `docs/HUGGINGFACE_API_AND_E2E.md`, `docs/E2E_HF_AUTO_MODEL_REPORT.md` (if present).
