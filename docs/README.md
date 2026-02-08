@@ -1,21 +1,32 @@
 # Wraith Documentation
 
-Welcome to the Wraith project documentation. This directory contains comprehensive guides for security, deployment, and operations.
+Welcome to the Wraith project documentation. Wraith is a strategic decision intelligence tool that applies game theory to competitive scenarios: users describe situations in natural language; the system recommends optimal strategies with explanations and visualizations. The stack is **full**: backend (FastAPI, Hugging Face or Ollama LLM, solvers, verifiers), frontend (Next.js), and integration are implemented.
 
 ---
 
-## 📚 Documentation Index
+## Documentation Index
+
+### Getting started and architecture
+
+- **[QUICKSTART.md](./QUICKSTART.md)** – Run backend and frontend locally or with Docker (HF_TOKEN, NEXT_PUBLIC_API_URL).
+- **[ARCHITECTURE.md](./ARCHITECTURE.md)** – System diagram, components (frontend, backend, LLM, solvers, verifiers), data flow, design decisions.
+- **[API.md](./API.md)** – REST API reference: POST/GET /analyze, refine, health; authentication (X-API-Key); error format and codes.
+- **[END_TO_END_USER_JOURNEYS.md](./END_TO_END_USER_JOURNEYS.md)** – User flows (matrix game, bargaining), pipeline steps, and file references.
+- **[claude.md](./claude.md)** – Project context for Claude: overview, tech stack, directories, env vars, testing, quick reference.
+- **[MODEL_REGISTRY.md](./MODEL_REGISTRY.md)** – LLM model registry, fallback chain, and deployment notes.
+- **[specs/](../specs/)** – Technical specifications and API contracts.
+
+### LLM and E2E reports
+
+- **[HUGGINGFACE_API_AND_E2E.md](./HUGGINGFACE_API_AND_E2E.md)** – Files that call Hugging Face, token/rate limits, API workflow, chat vs text_generation (if present).
+- **[E2E_HF_AUTO_MODEL_REPORT.md](./E2E_HF_AUTO_MODEL_REPORT.md)** – E2E test report when HF selects the model (HF_USE_AUTO_MODEL=1) (if present).
+- **[LLM_CHAT_VS_TEXT_GENERATION_REPORT.md](./LLM_CHAT_VS_TEXT_GENERATION_REPORT.md)** – Chat completion vs text_generation across registry models (if present).
 
 ### Security
 
-- **[SECURITY_GUIDE.md](./SECURITY_GUIDE.md)** - User-facing security guide explaining prompt injection protection and best practices
-- **[SECURITY_AUDIT.md](./SECURITY_AUDIT.md)** - Comprehensive security audit covering vulnerabilities, threat model, and compliance
-- **[SECURITY_CHECKLIST.md](./SECURITY_CHECKLIST.md)** - Pre-deployment security checklist and quick reference
-
-### Development
-
-- **[../CLAUDE.md](../CLAUDE.md)** - Project context and development guide for Claude Code
-- **[../specs/](../specs/)** - Technical specifications and API contracts
+- **[SECURITY_GUIDE.md](./SECURITY_GUIDE.md)** – User-facing security guide: prompt injection protection and best practices.
+- **[SECURITY_AUDIT.md](./SECURITY_AUDIT.md)** – Security audit: vulnerabilities, threat model, compliance.
+- **[SECURITY_CHECKLIST.md](./SECURITY_CHECKLIST.md)** – Pre-deployment security checklist and quick reference.
 
 ---
 
@@ -82,31 +93,27 @@ done | grep 429
 
 ### 3. Authentication
 
-```bash
-# Test API requires authentication
-curl -X POST http://localhost:8000/analyze/ \
-  -H "Content-Type: application/json" \
-  -d '{"scenario": "test"}'
-# Should return 401
+When `API_KEYS` is set, endpoints (except /, /health, /docs, /openapi.json) require the `X-API-Key` header. When unset, no auth is required (development).
 
-# Test with API key
+```bash
+# With API key (when API_KEYS is set)
 curl -X POST http://localhost:8000/analyze/ \
   -H "X-API-Key: your_key" \
   -H "Content-Type: application/json" \
-  -d '{"scenario": "test"}'
-# Should return 200
+  -d '{"scenario": "At least ten characters of scenario text here."}'
 ```
 
 ### 4. Run Security Tests
 
+From repo root:
+
 ```bash
-cd backend
+# Backend tests (from repo root)
+pytest backend/tests/unit/ -v
+pytest backend/tests/integration/test_rate_limiting.py -v
 
-# Test input sanitization
-pytest tests/unit/test_sanitize.py -v
-
-# Test rate limiting
-pytest tests/integration/test_rate_limiting.py -v
+# Validate security config
+python scripts/validate-security.py
 
 # Audit dependencies
 pip-audit
@@ -197,6 +204,8 @@ We follow a responsible disclosure policy:
 
 | Document | Owner | Review Frequency | Last Updated |
 |----------|-------|------------------|--------------|
+| README.md | Docs | On change | 2026-02-07 |
+| QUICKSTART.md, ARCHITECTURE.md, API.md | Engineering | On change | 2026-02-07 |
 | SECURITY_GUIDE.md | Product | Quarterly | 2026-02-04 |
 | SECURITY_AUDIT.md | Security Team | Monthly | 2026-02-04 |
 | SECURITY_CHECKLIST.md | DevOps | Monthly | 2026-02-04 |
@@ -224,6 +233,6 @@ To update security documentation:
 
 ---
 
-**Version:** 1.0
-**Last Updated:** 2026-02-04
-**Maintained By:** Wraith Security Team
+**Version:** 1.0  
+**Last Updated:** 2026-02-07  
+**Maintained By:** Wraith Team

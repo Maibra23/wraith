@@ -1,19 +1,41 @@
 # backend/tests/unit/test_prompts.py
-from src.llm.prompts import prompt_parse_context, prompt_classify_game, prompt_solve_game, prompt_explain_solution
-def test_parse_context_prompt_structure():
-    prompt = prompt_parse_context("Test scenario", "en")
-    assert "SYSTEM_PROMPT" in prompt or "game theory" in prompt.lower()
-    assert "JSON" in prompt
-    assert "Test scenario" in prompt
+"""Unit tests for LLM prompt templates (class-based API)."""
 
-def test_all_prompts_request_json():
-    """Ensure all prompts enforce JSON output"""
-    prompts = [
-        prompt_parse_context("test", "en"),
-        prompt_classify_game({}),
-        prompt_solve_game({}, {}),
-        prompt_explain_solution({}, {}, {}, "en")
-    ]
-    
-    for prompt in prompts:
-        assert "JSON" in prompt or "json" in prompt
+from backend.src.llm.prompts import ClassifyPrompt, ExplainPrompt, ParsePrompt
+
+
+def test_parse_prompt_structure():
+    """Parse prompt includes scenario and game theory / JSON guidance."""
+    p = ParsePrompt()
+    out = p.format(scenario="Test scenario")
+    assert "game theory" in out.lower() or "extract" in out.lower()
+    assert "JSON" in out or "json" in out.lower()
+    assert "Test scenario" in out
+
+
+def test_all_prompts_request_json_or_are_structured():
+    """Parse and Classify use JSON; Explain is free-form but structured."""
+    parse_p = ParsePrompt()
+    parse_out = parse_p.format(scenario="test")
+    assert "JSON" in parse_out or "json" in parse_out.lower()
+
+    classify_p = ClassifyPrompt()
+    classify_out = classify_p.format(
+        raw_scenario="test",
+        players_summary="A, B",
+        timing="simultaneous",
+        information="complete",
+        outside_options="None",
+        candidates_formatted="1. prisoners_dilemma (0.8)",
+    )
+    assert "JSON" in classify_out or "json" in classify_out.lower()
+
+    explain_p = ExplainPrompt()
+    explain_out = explain_p.format(
+        raw_scenario="test",
+        game_type_display_name="Nash Bargaining",
+        game_type_description="Two-party division.",
+        solution_formatted="{}",
+        assumptions="None",
+    )
+    assert "explain" in explain_out.lower() or "analysis" in explain_out.lower()
