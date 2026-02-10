@@ -13,14 +13,15 @@ load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
 import os
 import time
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.exceptions import RequestValidationError
 from slowapi.errors import RateLimitExceeded
 
-from backend.src.api.dependencies import get_llm_client, get_session_store
+from backend.src.api.dependencies import get_session_store
 from backend.src.api.middleware import (
     APIKeyAuthMiddleware,
     SecurityHeadersMiddleware,
@@ -35,9 +36,10 @@ from backend.src.api.middleware import (
     generic_exception_handler,
 )
 from backend.src.api.middleware.error_handler import SessionNotFoundError
+from backend.src.llm import get_llm_provider
 from backend.src.llm.exceptions import LLMError
 from backend.src.api.routes.analyze import router as analyze_router
-from backend.src.models.responses import HealthResponse
+from backend.src.api.routes.health import router as health_router
 from backend.src.utils.logging_config import setup_logging, get_logger
 
 # Set up logging
@@ -48,10 +50,31 @@ logger = get_logger(__name__)
 rate_limits = get_rate_limits()
 logger.info(f"Rate limiting configured: {rate_limits}")
 
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    logger.info("Starting Wraith API...")
+    provider = get_llm_provider()
+    success = await provider.initialize()
+    if success:
+        logger.info(f"LLM initialized: {provider.active_model}")
+    else:
+        logger.warning("LLM failed to initialize - degraded mode")
+    app.state.start_time = time.time()
+    yield
+    logger.info("Shutting down...")
+    await provider.close()
+    session_store = get_session_store()
+    deleted_count = session_store.cleanup_expired()
+    logger.info(f"Removed {deleted_count} expired sessions")
+    logger.info("Shutdown complete")
+
+
 app = FastAPI(
     title="Wraith API",
+    description="Strategic Decision Intelligence",
     version="1.0.0",
-    description="Game Theory Analysis API",
+    lifespan=lifespan,
 )
 
 # Add rate limiter state to app
@@ -89,75 +112,16 @@ app.add_middleware(
     allow_origins=[str(o) for o in origins if o],
     allow_credentials=True,
     allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type", "Authorization"],
-    expose_headers=["Content-Encoding"],
+    allow_headers=["Content-Type", "Authorization", "X-API-Key"],
+    expose_headers=["Content-Encoding", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"],
 )
 
 # Include API routers
+app.include_router(health_router)
 app.include_router(analyze_router)
-
-@app.on_event("startup")
-async def startup_event():
-    """Application startup event: verify LLM connection."""
-    logger.info("API startup: Verifying LLM connection...")
-    llm_client = get_llm_client()
-    try:
-        if not await llm_client.health_check():
-            logger.warning("LLM client health check failed at startup")
-        else:
-            logger.info("LLM client health check passed")
-    except Exception as e:
-        logger.error(f"LLM client health check raised an exception: {e}", exc_info=True)
-    logger.info("API startup complete")
-    app.state.start_time = time.time()
-
-@app.on_event("shutdown")
-async def shutdown_event():
-    """Application shutdown event: cleanup sessions."""
-    logger.info("API shutdown: Cleaning up expired sessions...")
-    session_store = get_session_store()
-    deleted_count = session_store.cleanup_expired()
-    logger.info(f"API shutdown: Removed {deleted_count} expired sessions")
-    logger.info("API shutdown complete")
-
-
-def _uptime_seconds(request: Request) -> int:
-    start = getattr(request.app.state, "start_time", None)
-    return int(time.time() - start) if start is not None else 0
-
-
-@app.get("/health", response_model=HealthResponse, summary="Health Check (lightweight)")
-@limiter.limit(rate_limits["health"])
-async def health_check(request: Request, response: Response) -> HealthResponse:
-    """Lightweight health check; does not call LLM. Use GET /health/llm for full check."""
-    return HealthResponse(
-        status="healthy",
-        qwen=True,
-        uptime_seconds=_uptime_seconds(request),
-    )
-
-
-@app.get("/health/llm", response_model=HealthResponse, summary="Health Check (with LLM)")
-@limiter.limit(rate_limits["health"])
-async def health_check_llm(request: Request, response: Response) -> HealthResponse:
-    """Full health check including LLM connectivity."""
-    llm_client = get_llm_client()
-    llm_healthy = await llm_client.health_check()
-    uptime = _uptime_seconds(request)
-    return HealthResponse(
-        status="healthy" if llm_healthy else "degraded",
-        qwen=llm_healthy,
-        uptime_seconds=uptime,
-    )
 
 
 @app.get("/", summary="API Info")
 async def root():
     """Root endpoint providing basic API information."""
-    return {
-        "title": app.title,
-        "version": app.version,
-        "description": app.description,
-        "documentation": "/docs",
-        "health_check": "/health",
-    }
+    return {"name": "Wraith API", "version": "1.0.0", "docs": "/docs"}

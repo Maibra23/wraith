@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import json
-from typing import Any, Dict, List, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 from .base import LLMBase
 from .exceptions import (
@@ -12,6 +12,7 @@ from .exceptions import (
     LLMError,
     ParsingError,
 )
+from .local_provider import LocalLLMProvider, get_initialized_provider
 from .prompts import (
     AssumptionPrompt,
     ClassifyPrompt,
@@ -36,12 +37,17 @@ class LLMService:
     - Solve games
     """
 
-    def __init__(self, client: LLMBase) -> None:
-        self.client = client
+    def __init__(self, provider: Optional[LocalLLMProvider] = None) -> None:
+        self._provider = provider
         self.parse_prompt = ParsePrompt()
         self.classify_prompt = ClassifyPrompt()
         self.explain_prompt = ExplainPrompt()
         self.assumption_prompt = AssumptionPrompt()
+
+    async def _get_provider(self) -> LocalLLMProvider:
+        if self._provider is None:
+            self._provider = await get_initialized_provider()
+        return self._provider
 
     async def parse_scenario(self, scenario: str) -> Any:
         """
@@ -52,10 +58,11 @@ class LLMService:
         """
         from backend.src.models.game import GameContext
 
-        prompt = self.parse_prompt.format(scenario=scenario)
+        prompt = self.parse_prompt.format_with_examples(scenario)
         schema = self.parse_prompt.output_schema
+        provider = await self._get_provider()
         try:
-            raw = await self.client.complete_json(
+            raw = await provider.complete_json(
                 prompt=prompt,
                 schema=schema,
                 system_prompt=self.parse_prompt.system_prompt,
@@ -96,8 +103,9 @@ class LLMService:
             candidates_formatted=candidates_formatted,
         )
         schema = self.classify_prompt.output_schema
+        provider = await self._get_provider()
         try:
-            raw = await self.client.complete_json(
+            raw = await provider.complete_json(
                 prompt=prompt,
                 schema=schema,
                 system_prompt=self.classify_prompt.system_prompt,
@@ -165,8 +173,9 @@ class LLMService:
             solution_formatted=solution_formatted,
             assumptions=assumptions_text,
         )
+        provider = await self._get_provider()
         try:
-            return await self.client.complete(
+            return await provider.complete(
                 prompt=prompt,
                 system_prompt=self.explain_prompt.system_prompt,
                 temperature=0.5,
@@ -197,8 +206,9 @@ class LLMService:
             solution_formatted=solution_formatted,
         )
         schema = self.assumption_prompt.output_schema
+        provider = await self._get_provider()
         try:
-            raw = await self.client.complete_json(
+            raw = await provider.complete_json(
                 prompt=prompt,
                 schema=schema,
                 system_prompt=self.assumption_prompt.system_prompt,
