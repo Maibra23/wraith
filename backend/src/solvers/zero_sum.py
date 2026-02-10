@@ -11,7 +11,7 @@ from scipy.optimize import linprog
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext
 from backend.src.solvers.base import SolverBase, SolverResult
-from backend.src.solvers.payoff_matrix import PayoffMatrix
+from backend.src.solvers.payoff_matrix import PayoffMatrix, build_canonical_matrix
 
 
 def find_saddle_point(p1_payoffs: np.ndarray) -> Optional[Tuple[int, int]]:
@@ -123,14 +123,20 @@ class ZeroSumSolver(SolverBase):
         total = matrix.payoffs[0] + matrix.payoffs[1]
         return np.all(np.abs(total) <= tol)
 
+    def _build_matrix(self, context: GameContext, game_type: GameType) -> Optional[PayoffMatrix]:
+        """Try from_game_context, fall back to canonical payoffs."""
+        try:
+            return PayoffMatrix.from_game_context(context)
+        except (ValueError, KeyError):
+            return build_canonical_matrix(game_type.value, context)
+
     def can_solve(self, context: GameContext, game_type: GameType) -> bool:
         if game_type not in self._SUPPORTED:
             return False
         if len(context.players) != 2:
             return False
-        try:
-            matrix = PayoffMatrix.from_game_context(context)
-        except (ValueError, KeyError):
+        matrix = self._build_matrix(context, game_type)
+        if matrix is None:
             return False
         if not self._is_zero_sum(matrix):
             return False
@@ -141,10 +147,12 @@ class ZeroSumSolver(SolverBase):
         valid, err = self.validate_context(context)
         if not valid:
             return SolverResult(success=False, solver_name=self.name, error_message=err)
-        try:
-            matrix = PayoffMatrix.from_game_context(context)
-        except ValueError as e:
-            return SolverResult(success=False, solver_name=self.name, error_message=str(e))
+        matrix = self._build_matrix(context, game_type)
+        if matrix is None:
+            return SolverResult(
+                success=False, solver_name=self.name,
+                error_message="Could not build payoff matrix from scenario.",
+            )
         if not self._is_zero_sum(matrix):
             return SolverResult(
                 success=False,

@@ -15,6 +15,7 @@ from backend.src.models.game import EquilibriumResult, GameContext
 from backend.src.solvers.base import SolverBase, SolverResult
 from backend.src.solvers.payoff_matrix import (
     PayoffMatrix,
+    build_canonical_matrix,
     find_dominant_strategy,
     is_pareto_optimal,
 )
@@ -138,15 +139,28 @@ class MatrixGameSolver(SolverBase):
                 solver_name=self.name,
                 error_message=err,
             )
+        matrix: Optional[PayoffMatrix] = None
+        warnings: List[str] = []
         try:
             matrix = PayoffMatrix.from_game_context(context)
-        except ValueError as e:
+        except ValueError:
+            # Fallback: use canonical payoffs for known game types
+            matrix = build_canonical_matrix(game_type.value, context)
+            if matrix is not None:
+                warnings.append(
+                    "Payoffs were not fully specified in the scenario. "
+                    "Using standard textbook payoffs for this game type."
+                )
+        if matrix is None:
             return SolverResult(
                 success=False,
                 solver_name=self.name,
-                error_message=str(e),
+                error_message=(
+                    "Could not build payoff matrix from scenario and no canonical "
+                    "fallback is available for this game type. Try specifying numeric "
+                    "payoffs explicitly."
+                ),
             )
-        warnings: List[str] = []
         equilibria: List[EquilibriumResult] = []
 
         # 1) Dominant strategies: if both have one, (d1, d2) is equilibrium

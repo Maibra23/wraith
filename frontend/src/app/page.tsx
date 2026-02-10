@@ -35,13 +35,16 @@ export default function InputPage() {
         throw new Error("No session ID in response");
       }
     } catch (e) {
-      const message = e instanceof ApiError ? e.message : e instanceof Error ? e.message : "Analysis failed. Please try again.";
+      const raw = e instanceof ApiError ? e.message : e instanceof Error ? e.message : "";
+      const retryable = e instanceof ApiError ? e.retryable : false;
+      const title = retryable ? "Temporary issue" : "Analysis could not complete";
+      const description = raw || "Something went wrong. Try rephrasing your scenario or using one of the examples below.";
       setIsLoading(false);
       setAnalyzeStartTime(null);
       toast({
         variant: "destructive",
-        title: "Analysis failed",
-        description: message,
+        title,
+        description,
       });
     }
   };

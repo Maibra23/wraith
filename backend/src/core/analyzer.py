@@ -186,6 +186,12 @@ class Analyzer:
 
         except Exception as e:
             result.error_message = str(e)
+            logger.error(
+                "Pipeline failed at step %s: %s",
+                result.current_step.value,
+                e,
+                exc_info=True,
+            )
 
         result.total_time_ms = (time.perf_counter() - start_time) * 1000
         logger.info("analyze pipeline completed", extra={"duration_ms": round(result.total_time_ms, 2), "step": "total", "success": result.success})
