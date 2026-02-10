@@ -10,7 +10,9 @@
       "Bash(timeout:*)",
       "Bash(curl:*)",
       "Bash(npm install:*)",
-      "Bash(cd:*)"
+      "Bash(cd:*)",
+      "Bash(npx next lint)",
+      "Bash(npx next build:*)"
     ]
   }
 }
