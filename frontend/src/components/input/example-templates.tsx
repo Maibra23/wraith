@@ -3,7 +3,7 @@
 import { motion } from "framer-motion";
 import { GlassCard } from "@/components/ui/glass-card";
 import { EXAMPLE_SCENARIOS, type ExampleScenario } from "@/lib/examples";
-import { scale, stagger } from "@/lib/animations";
+import { scale, stagger, hoverLift } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 
 interface ExampleTemplatesProps {
@@ -24,6 +24,7 @@ function ExampleCard({
       initial="hidden"
       animate="visible"
       variants={scale}
+      {...hoverLift}
       className="cursor-pointer"
       onClick={() => onSelect(example.fullScenario)}
     >

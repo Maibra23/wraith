@@ -121,13 +121,13 @@ export function ExplanationPanel({
           <Section title="Reasoning" content={reasoning} defaultOpen={true} />
         )}
         {tradeoffs && (
-          <Section title="Tradeoffs" content={tradeoffs} defaultOpen={false} />
+          <Section title="Tradeoffs" content={tradeoffs} defaultOpen={true} />
         )}
         {assumptions.length > 0 && (
           <Section
             title="Assumptions"
             content={assumptions.map((a) => `- ${a}`).join("\n")}
-            defaultOpen={false}
+            defaultOpen={true}
           />
         )}
       </div>
