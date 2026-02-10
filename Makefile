@@ -1,79 +1,51 @@
 # Wraith - Game Theory Strategy Analyzer
 # Run `make help` for targets.
+# Backend uses local GGUF models (see .env.example: WRAITH_MODEL_DIR, WRAITH_PRIMARY_MODEL).
 
-.PHONY: help setup-env ollama-up ollama-down ollama-pull ollama-list \
+.PHONY: help setup-env \
 	backend-install backend-run backend-test \
 	frontend-install frontend-dev frontend-build \
 	test test-unit test-integration test-cov dev \
-	api-health llm-check hf-check verify-hf-token stop
+	api-health llm-check stop
 
-# Run "make backend-install" and "make frontend-install" once. Set HF_TOKEN in .env for analysis.
 # Default target
 help:
 	@echo "Wraith - Common commands (run from repo root)"
 	@echo ""
-	@echo "  make setup-env       Copy .env.example to .env"
-	@echo "  make ollama-up       Start Ollama (Docker)"
-	@echo "  make ollama-down     Stop Ollama"
-	@echo "  make ollama-pull     Pull Qwen model (qwen3:8b)"
-	@echo "  make ollama-list     List Ollama models"
+	@echo "  make setup-env       Copy .env.example to .env (then set WRAITH_MODEL_DIR if needed)"
 	@echo ""
-	@echo "  make api-health      Check backend + LLM (curl /health; backend must be running)"
-	@echo "  make llm-check       Verify Ollama LLM (run backend _verify_llm.py; set USE_OLLAMA=1)"
-	@echo "  make hf-check       Verify Hugging Face LLM (set HF_TOKEN in .env first)"
-	@echo "  make verify-hf-token Verify HF_TOKEN only (whoami + Inference API)"
+	@echo "  make api-health      Check backend (curl /health; backend must be running)"
+	@echo "  make llm-check       Check LLM status (curl /health/llm; backend must be running)"
 	@echo ""
 	@echo "  make backend-install Create venv + pip install in backend/"
-	@echo "  make backend-run     Run FastAPI backend (uvicorn)"
-	@echo "  make backend-test    Run backend pytest"
+	@echo "  make backend-run     Run FastAPI backend (local LLM; uvicorn from repo root)"
+	@echo "  make backend-test   Run backend pytest (from repo root)"
 	@echo ""
 	@echo "  make frontend-install npm install in frontend/"
-	@echo "  make frontend-dev    Run Next.js dev server"
-	@echo "  make frontend-build  Production build"
+	@echo "  make frontend-dev   Run Next.js dev server"
+	@echo "  make frontend-build Production build"
 	@echo ""
-	@echo "  make dev             Start backend (background) + frontend. On Windows use two terminals: make backend-run, make frontend-dev"
-	@echo "  make stop            Stop backend + frontend (kill processes on ports 8000, 3000)"
+	@echo "  make dev            Start backend + frontend (one terminal). Windows: use two: make backend-run, make frontend-dev"
+	@echo "  make stop           Stop processes on ports 8000, 3000"
 	@echo ""
-	@echo "  make test            Backend tests (all)"
-	@echo "  make test-unit       Backend unit tests only"
+	@echo "  make test           Backend tests (all)"
+	@echo "  make test-unit      Backend unit tests only"
 	@echo "  make test-integration Backend integration tests"
-	@echo "  make test-cov        Backend tests with coverage"
+	@echo "  make test-cov       Backend tests with coverage"
 
 # Environment
 setup-env:
 	cp .env.example .env
-	@echo "Created .env - edit if needed."
+	@echo "Created .env - edit WRAITH_MODEL_DIR if your models are elsewhere."
 
-# Ollama
-ollama-up:
-	docker-compose up -d
-	@echo "Ollama starting. Use 'make ollama-pull' to pull a model."
-
-ollama-down:
-	docker-compose down
-
-ollama-pull:
-	docker-compose exec ollama ollama pull qwen3:8b
-
-ollama-list:
-	docker-compose exec ollama ollama list
-
-# LLM / Hugging Face connection checks
+# Health checks (backend must be running: make backend-run)
 api-health:
 	@echo "Checking backend health (backend must be running on 8000)..."
-	@curl -s http://localhost:8000/health || echo "Failed: is the backend running? (make backend-run)"
+	@curl -s http://localhost:8000/health || (echo "Failed: is the backend running? (make backend-run)"; exit 1)
 
 llm-check:
-	@echo "Verifying Ollama LLM (set USE_OLLAMA=1 and start Ollama first)..."
-	cd backend && python _verify_llm.py
-
-hf-check:
-	@echo "Verifying Hugging Face LLM (set HF_TOKEN in .env)..."
-	cd backend && python -c 'import asyncio; from src.llm import get_llm_client; c = get_llm_client(); print("LLM client:", type(c).__name__); ok = asyncio.run(c.health_check()); print("Connection:", "OK" if ok else "FAIL"); exit(0 if ok else 1)'
-
-verify-hf-token:
-	@echo "Verifying HF_TOKEN (loads .env from repo root)..."
-	python scripts/verify_hf_token.py
+	@echo "Checking LLM status (backend must be running on 8000)..."
+	@curl -s http://localhost:8000/health/llm || (echo "Failed: start backend first (make backend-run)"; exit 1)
 
 # Stop backend and frontend (by port; cross-platform via scripts/kill_dev_ports.py)
 stop:
@@ -89,11 +61,14 @@ backend-install:
 	@echo "  macOS/Linux: source backend/venv/bin/activate"
 
 # Run from repo root so 'backend.src' imports resolve. Use "make stop" to free port 8000.
+# Alternative: python run_backend.py (binds 0.0.0.0:8000)
 backend-run:
 	uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000
 
+# Pytest must run from repo root so backend package resolves (tests use "from backend.src...").
+# Cross-platform: use python -m pytest with path in Python so Windows cmd works.
 backend-test:
-	cd backend && pytest tests/ -v
+	python -c "import sys; sys.path.insert(0, '.'); import pytest; sys.exit(pytest.main(['-v', 'backend/tests/']))"
 
 # Frontend
 frontend-install:
@@ -105,18 +80,18 @@ frontend-dev:
 frontend-build:
 	cd frontend && npm run build
 
-# Tests (from repo root; assumes backend venv active or system python)
+# Tests (from repo root; path set in Python for Windows compatibility)
 test:
-	cd backend && pytest tests/ -v
+	python -c "import sys; sys.path.insert(0, '.'); import pytest; sys.exit(pytest.main(['-v', 'backend/tests/']))"
 
 test-unit:
-	cd backend && pytest tests/unit/ -v
+	python -c "import sys; sys.path.insert(0, '.'); import pytest; sys.exit(pytest.main(['-v', 'backend/tests/unit/']))"
 
 test-integration:
-	cd backend && pytest tests/integration/ -v -m integration
+	python -c "import sys; sys.path.insert(0, '.'); import pytest; sys.exit(pytest.main(['-v', 'backend/tests/integration/']))"
 
 test-cov:
-	cd backend && pytest tests/ -v --cov=src --cov-report=term-missing
+	python -c "import sys; sys.path.insert(0, '.'); import pytest; sys.exit(pytest.main(['-v', 'backend/tests/', '--cov=backend', '--cov-report=term-missing']))"
 
 # Run both backend and frontend in one terminal (logs from both stream together).
 # Backend must run from repo root so 'backend' package resolves.

@@ -2,6 +2,8 @@
 
 Base URL (default): `http://localhost:8000`
 
+The backend uses a **local LLM** (GGUF models via llama-cpp-python). No Hugging Face or Ollama is required for the default setup.
+
 ## Authentication
 
 No authentication is required by default. If `API_KEYS` is set on the server, send a valid key in the header:
@@ -60,8 +62,8 @@ Submit a scenario for analysis. Returns a full analysis result and an `analysis_
   "interactive_params": {},
   "visualization": [],
   "metadata": {
-    "processing_time_ms": 1200,
-    "model_used": "Qwen/Qwen2.5-7B-Instruct",
+    "processing_time_ms": 12000,
+    "model_used": "qwen3:8b",
     "verification_passed": true
   }
 }
@@ -135,19 +137,26 @@ Same as `GET /analyze/{id}` 404.
 
 ### GET /health
 
-Lightweight liveness check; does not call the LLM.
+Liveness and LLM readiness. Checks whether the backend and local LLM are available.
 
 **Example response (200)**
 
 ```json
 {
   "status": "healthy",
-  "qwen": true,
-  "uptime_seconds": 3600
+  "llm": {
+    "healthy": true,
+    "loaded": true,
+    "active_model": "Qwen3-8B-Q8_0.gguf",
+    "config": {}
+  },
+  "version": "1.0.0"
 }
 ```
 
-**GET /health/llm** – Full health check including LLM connectivity. Returns `"status": "degraded"` and `"qwen": false` if the LLM is unavailable.
+`status` is `"healthy"` when the LLM is loaded and responsive, `"degraded"` when loaded but not responding, or `"unhealthy"` when the LLM is not loaded.
+
+**GET /health/llm** – Returns the raw LLM provider status (loaded, active_model, config). Use this to confirm the local model in use.
 
 ---
 
@@ -159,7 +168,7 @@ Lightweight liveness check; does not call the LLM.
 | 404  | ANALYSIS_NOT_FOUND   | Session not found or expired. |
 | 429  | rate_limit_exceeded  | Too many requests; retry after the indicated period. Response includes `Retry-After` header when available. |
 | 500  | ANALYSIS_FAILED      | Server error during analysis. |
-| 503  | (LLM)                | LLM unavailable (e.g. Hugging Face Inference API down or token invalid). |
+| 503  | (LLM)                | LLM unavailable (e.g. model failed to load, inference timeout, or GPU/CPU error). |
 
 **Error response shape**
 
@@ -177,3 +186,14 @@ Errors return a consistent envelope:
 ```
 
 Common codes: `validation_error` (400), `session_not_found` (404), `rate_limit_exceeded` (429), `analysis_failed` (500). A `request_id` is included for support and logging.
+
+---
+
+## Response times (POST /analyze)
+
+Typical time from request to response (user journey until results):
+
+- **With GPU** (e.g. 8B quantized): **20–50 seconds**; up to ~70 s if disambiguation is used.
+- **CPU fallback**: **70–120 seconds**; worst case up to backend inference timeout (180 s).
+
+The frontend uses a 120 s request timeout. Slow runs may time out on the client before the backend finishes; increasing timeout or using a faster model/GPU improves UX.
