@@ -50,6 +50,27 @@ function isEquilibriumCell(
   return strategies[0] === rowStrategy && strategies[0] === colStrategy;
 }
 
+/** Get payoff at the equilibrium cell for deviation comparison. */
+function getEquilibriumCellPayoffs(
+  equilibrium: EquilibriumResult | null | undefined,
+  rows: string[],
+  cols: string[],
+  cells: Array<Array<CellData>>
+): { p1: number; p2: number } | null {
+  if (!equilibrium?.strategies) return null;
+  for (let i = 0; i < rows.length; i++) {
+    for (let j = 0; j < cols.length; j++) {
+      if (isEquilibriumCell(equilibrium, i, j, rows, cols)) {
+        const cell = cells[i]?.[j];
+        const p1 = typeof cell?.p1 === "number" ? cell.p1 : 0;
+        const p2 = typeof cell?.p2 === "number" ? cell.p2 : 0;
+        return { p1, p2 };
+      }
+    }
+  }
+  return null;
+}
+
 export function PayoffMatrix({
   rows,
   cols,
@@ -79,6 +100,10 @@ export function PayoffMatrix({
   };
 
   const hasExtraPlayers = extraPlayers && extraPlayers.length > 0;
+  const eqPayoffs = React.useMemo(
+    () => getEquilibriumCellPayoffs(equilibrium ?? null, rows, cols, cells),
+    [equilibrium, rows, cols, cells]
+  );
 
   return (
     <GlassCard className={cn("p-4 overflow-x-auto", className)}>
@@ -115,10 +140,10 @@ export function PayoffMatrix({
         </div>
       )}
 
-      <div className="min-w-[280px]">
+      <div className="min-w-[280px]" role="grid" aria-label={`Payoff matrix: ${player1Label} rows, ${player2Label} columns. Recommended outcome marked.`}>
         {/* Column header */}
         <div className="text-center mb-1">
-          <span className="text-xs font-medium text-foreground-muted">{player2Label}</span>
+          <span className="text-xs font-medium text-foreground-muted" aria-hidden>{player2Label}</span>
         </div>
         <div
           className="grid gap-1 text-center"
@@ -159,6 +184,16 @@ export function PayoffMatrix({
                 const isHovered =
                   hovered?.row === i && hovered?.col === j;
 
+                const p1 = typeof cell.p1 === "number" ? cell.p1 : null;
+                const p2 = typeof cell.p2 === "number" ? cell.p2 : null;
+                const d1 = eqPayoffs && p1 !== null ? p1 - eqPayoffs.p1 : null;
+                const d2 = eqPayoffs && p2 !== null ? p2 - eqPayoffs.p2 : null;
+                const showDeviation = !isEq && (d1 !== null || d2 !== null) && (d1 !== 0 || d2 !== 0);
+                const p1Val = p1 ?? 0;
+                const p2Val = p2 ?? 0;
+                const isPositiveVsEq = eqPayoffs && (p1Val > eqPayoffs.p1 || p2Val > eqPayoffs.p2);
+                const isNegativeVsEq = eqPayoffs && !isEq && (p1Val < eqPayoffs.p1 || p2Val < eqPayoffs.p2);
+
                 // Collect all numeric payoffs
                 const payoffEntries = Object.entries(cell).filter(
                   ([, v]) => typeof v === "number"
@@ -168,44 +203,46 @@ export function PayoffMatrix({
                   <div
                     key={j}
                     className={cn(
-                      "border rounded-md p-2 min-h-[52px] flex flex-col justify-center transition-colors cursor-default",
+                      "border rounded-lg p-2.5 min-h-[56px] flex flex-col justify-center transition-colors cursor-default",
                       isEq
-                        ? "border-primary bg-primary/10"
-                        : "border-zinc-700/50 bg-zinc-800/40 hover:bg-zinc-800/70",
+                        ? "border-primary bg-primary/15"
+                        : isPositiveVsEq
+                          ? "border-zinc-600/60 bg-emerald-950/20 hover:bg-emerald-950/30"
+                          : isNegativeVsEq
+                            ? "border-zinc-700/50 bg-zinc-800/50 hover:bg-zinc-800/70"
+                            : "border-zinc-700/50 bg-zinc-800/40 hover:bg-zinc-800/70",
                       isHovered && "ring-1 ring-primary/50"
                     )}
                     onMouseEnter={() =>
                       setHovered({ row: i, col: j, data: cell })
                     }
                     onMouseLeave={() => setHovered(null)}
+                    role="gridcell"
+                    aria-label={
+                      isEq
+                        ? `Recommended outcome: ${rows[i]}, ${cols[j]}. Payoffs: ${p1 ?? "—"}, ${p2 ?? "—"}`
+                        : undefined
+                    }
                   >
-                    <span className="text-xs text-foreground">
-                      {typeof cell.p1 === "number" && (
-                        <span
-                          className={isEq ? "text-primary font-medium" : ""}
-                        >
-                          {cell.p1}
-                        </span>
+                    <span
+                      className={cn(
+                        "text-sm tabular-nums",
+                        isEq && "font-semibold text-primary",
+                        isPositiveVsEq && !isEq && "text-emerald-400/90",
+                        isNegativeVsEq && "text-foreground-muted"
                       )}
+                    >
+                      {typeof cell.p1 === "number" && <span>{cell.p1}</span>}
                       {typeof cell.p1 === "number" &&
                         typeof cell.p2 === "number" &&
                         ", "}
-                      {typeof cell.p2 === "number" && (
-                        <span
-                          className={isEq ? "text-primary font-medium" : ""}
-                        >
-                          {cell.p2}
-                        </span>
-                      )}
-                      {/* Show all extra payoffs if present */}
+                      {typeof cell.p2 === "number" && <span>{cell.p2}</span>}
                       {payoffEntries
                         .filter(([k]) => k !== "p1" && k !== "p2")
                         .map(([k, v], idx) => (
                           <span key={k}>
                             {(typeof cell.p1 === "number" || typeof cell.p2 === "number" || idx > 0) && ", "}
-                            <span className={isEq ? "text-primary font-medium" : ""}>
-                              {v}
-                            </span>
+                            {v}
                           </span>
                         ))}
                       {payoffEntries.length === 0 && (
@@ -213,8 +250,16 @@ export function PayoffMatrix({
                       )}
                     </span>
                     {isEq && (
-                      <span className="text-[10px] text-primary mt-0.5">
-                        Equilibrium
+                      <span className="text-[10px] font-medium text-primary mt-1 block">
+                        Recommended
+                      </span>
+                    )}
+                    {showDeviation && (
+                      <span className="text-[10px] text-foreground-muted mt-1 block">
+                        Δ {[d1 !== null && d1 !== 0 ? `${d1 > 0 ? "+" : ""}${d1}` : null, d2 !== null && d2 !== 0 ? `${d2 > 0 ? "+" : ""}${d2}` : null]
+                          .filter(Boolean)
+                          .join(", ")}{" "}
+                        vs recommended
                       </span>
                     )}
                   </div>
@@ -225,18 +270,46 @@ export function PayoffMatrix({
         </div>
       </div>
 
-      {/* Hover details */}
+      {/* Hover details with deviation analysis */}
       {hovered && (
-        <div className="mt-3 p-2 rounded-md bg-background-elevated text-xs text-foreground-muted">
-          <span className="font-medium text-foreground">
-            {rows[hovered.row]} vs {cols[hovered.col]}:{" "}
-          </span>
-          {Object.entries(hovered.data)
-            .map(([k, v]) =>
-              typeof v === "number" ? `${k}: ${v}` : null
-            )
-            .filter(Boolean)
-            .join(", ")}
+        <div className="mt-3 p-2 rounded-md bg-background-elevated text-xs text-foreground-muted space-y-1">
+          <div>
+            <span className="font-medium text-foreground">
+              {rows[hovered.row]} vs {cols[hovered.col]}:{" "}
+            </span>
+            {Object.entries(hovered.data)
+              .map(([k, v]) =>
+                typeof v === "number" ? `${k}: ${v}` : null
+              )
+              .filter(Boolean)
+              .join(", ")}
+          </div>
+          {eqPayoffs &&
+            (() => {
+              const hp = hovered.data;
+              const p1 = typeof hp.p1 === "number" ? hp.p1 : null;
+              const p2 = typeof hp.p2 === "number" ? hp.p2 : null;
+              const d1 = p1 !== null ? p1 - eqPayoffs.p1 : null;
+              const d2 = p2 !== null ? p2 - eqPayoffs.p2 : null;
+              if (
+                (d1 !== null && d1 !== 0) ||
+                (d2 !== null && d2 !== 0)
+              ) {
+                return (
+                  <div className="pt-1 border-t border-zinc-700/50">
+                    Deviation from recommended:{" "}
+                    {d1 !== null && d1 !== 0 && (
+                      <span>{player1Label} {d1 > 0 ? "+" : ""}{d1}</span>
+                    )}
+                    {d1 !== null && d1 !== 0 && d2 !== null && d2 !== 0 && "; "}
+                    {d2 !== null && d2 !== 0 && (
+                      <span>{player2Label} {d2 > 0 ? "+" : ""}{d2}</span>
+                    )}
+                  </div>
+                );
+              }
+              return null;
+            })()}
         </div>
       )}
     </GlassCard>

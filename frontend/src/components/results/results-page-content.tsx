@@ -3,7 +3,6 @@
 import * as React from "react";
 import Link from "next/link";
 import { motion, useInView } from "framer-motion";
-import { Header } from "@/components/layout/header";
 import { Container } from "@/components/layout/container";
 import { RecommendationCard } from "@/components/results/recommendation-card";
 import { GameTypeBadge } from "@/components/results/game-type-badge";
@@ -11,6 +10,12 @@ import { ExplanationPanel } from "@/components/results/explanation-panel";
 import { AssumptionSliders } from "@/components/results/assumption-sliders";
 import { VisualizationTabs } from "@/components/visualization/visualization-tabs";
 import { InlineExportMenu } from "@/components/export/inline-export-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -22,7 +27,6 @@ import {
 } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 import type { AnalysisResult, EquilibriumResult } from "@/types/analysis";
-import { LAYOUT } from "@/lib/constants";
 import { sectionReveal } from "@/lib/animations";
 import { ArrowLeft } from "lucide-react";
 
@@ -59,6 +63,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [refining, setRefining] = React.useState(false);
+  const [vizCount, setVizCount] = React.useState<{ visible: number; total: number } | null>(null);
 
   // Track previous equilibrium for comparison overlay
   const [previousEquilibrium, setPreviousEquilibrium] =
@@ -97,6 +102,12 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
     fetchAnalysis();
   }, [fetchAnalysis]);
 
+  const handleVizCountChange = React.useCallback((visible: number, total: number) => {
+    setVizCount((prev) =>
+      prev?.visible === visible && prev?.total === total ? prev : { visible, total }
+    );
+  }, []);
+
   const handleRefine = async (values: Record<string, number>) => {
     setRefining(true);
     // Snapshot current equilibrium before re-analysis
@@ -123,28 +134,33 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
     }
   };
 
-  const headerContent = (
-    <div className="h-full flex items-center justify-between px-4 w-full">
-      <Button variant="ghost" size="icon" asChild>
-        <Link href="/">
-          <ArrowLeft className="h-5 w-5" />
-        </Link>
-      </Button>
-      <span className="font-semibold text-foreground">Wraith</span>
-      {data ? (
-        <InlineExportMenu sessionId={sessionId} data={data} />
-      ) : (
-        <div className="w-10" />
-      )}
-    </div>
-  );
+  const exportButton = data ? (
+    <TooltipProvider>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <div>
+            <InlineExportMenu sessionId={sessionId} data={data} />
+          </div>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-xs">
+          <p className="text-xs">Export or share results (PDF, JSON, Markdown)</p>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  ) : null;
 
   if (loading) {
     return (
       <div className="min-h-screen bg-background">
-        <Header>{headerContent}</Header>
-        <main className="pt-[64px]">
-          <Container className="py-8 max-w-4xl mx-auto space-y-6">
+        <div className="fixed top-4 left-4 z-50 pointer-events-auto">
+          <Button variant="ghost" size="icon" asChild>
+            <Link href="/" aria-label="Back to home">
+              <ArrowLeft className="h-5 w-5" />
+            </Link>
+          </Button>
+        </div>
+        <main className="pt-12">
+          <Container className="py-8 max-w-4xl mx-auto space-y-6 pt-14">
             <Skeleton className="h-48 w-full rounded-2xl" />
             <Skeleton className="h-64 w-full rounded-2xl" />
             <Skeleton className="h-40 w-full rounded-2xl" />
@@ -158,8 +174,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
   if (error) {
     return (
       <div className="min-h-screen bg-background">
-        <Header>{headerContent}</Header>
-        <main className="pt-[64px]">
+        <main className="pt-12">
           <Container className="py-12 max-w-md mx-auto text-center space-y-4">
             <p className="text-foreground-muted">{error}</p>
             <Button onClick={fetchAnalysis}>Retry</Button>
@@ -182,9 +197,19 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header>{headerContent}</Header>
-      <main className="pt-[64px]" style={{ paddingTop: LAYOUT.headerHeight + 16 }}>
-        <Container className="py-8 max-w-4xl mx-auto space-y-10">
+      {/* Floating controls: back + export — landing-page style, no header */}
+      <div className="fixed top-4 left-4 right-4 z-50 flex items-center justify-between pointer-events-none">
+        <div className="pointer-events-auto">
+          <Button variant="ghost" size="icon" asChild>
+            <Link href="/" aria-label="Back to home">
+              <ArrowLeft className="h-5 w-5" />
+            </Link>
+          </Button>
+        </div>
+        <div className="pointer-events-auto">{exportButton}</div>
+      </div>
+      <main className="pt-12">
+        <Container className="py-8 max-w-4xl mx-auto space-y-10 pt-14">
 
           {/* Section 1: Recommendation (full-width hero) */}
           <RevealSection>
@@ -206,14 +231,22 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
 
           {/* Section 2: Visualizations (full-width) */}
           <RevealSection>
-            <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold">2</span>
+            <h2 id="section-visualizations" className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>2</span>
               Visualizations
+              {vizCount != null && vizCount.total > 1 && (
+                <span className="text-sm font-normal text-foreground-muted">
+                  ({vizCount.visible} of {vizCount.total})
+                </span>
+              )}
             </h2>
+            <section aria-labelledby="section-visualizations">
             <VisualizationTabs
               data={visualization}
               equilibrium={solution.equilibrium}
+              onCountChange={handleVizCountChange}
             />
+            </section>
           </RevealSection>
 
           {/* Section 3: Explanation (all sections expanded) */}

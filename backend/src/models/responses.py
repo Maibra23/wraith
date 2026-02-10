@@ -21,6 +21,8 @@ VisualizationType = Literal[
     "none",
 ]
 
+VisualizationPriority = Literal["primary", "secondary", "advanced"]
+
 
 class Classification(BaseModel):
     """
@@ -258,6 +260,10 @@ class Visualization(BaseModel):
     data: Dict[str, Any] = Field(
         ...,
         description="Visualization data (structure depends on type)"
+    )
+    priority: Optional[VisualizationPriority] = Field(
+        default=None,
+        description="Display hierarchy: primary (always visible), secondary (collapsible), advanced (hidden by default)"
     )
 
 
