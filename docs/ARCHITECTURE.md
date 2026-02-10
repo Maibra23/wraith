@@ -18,7 +18,7 @@
                     ▼                             ▼                           ▼
             ┌───────────────┐           ┌─────────────────┐         ┌──────────────┐
             │  LLM layer    │           │  Core analyzer   │         │  Redis        │
-            │  (HF / Ollama)│           │  Parse → Classify│         │  (optional)   │
+            │  (local GGUF) │           │  Parse → Classify│         │  (optional)   │
             │  Parse, explain│           │  → Solve → Verify│         │  Rate limit   │
             └───────────────┘           └────────┬────────┘         │  Session      │
                                                 │                   └──────────────┘
@@ -26,6 +26,12 @@
             ┌───────────────────────────────────────────────────────────────────┐
             │                         Solvers (deterministic)                     │
             │  Matrix, ZeroSum, Bargaining, Extensive, Cooperative, Auction, …   │
+            └───────────────────────────────────────────────────────────────────┘
+                                                │
+                                                ▼
+            ┌───────────────────────────────────────────────────────────────────┐
+            │                      Visualization Builder                          │
+            │  Matrix, Bar, Tree, Pareto, Timeline, Simplex, Shapley (7 types)    │
             └───────────────────────────────────────────────────────────────────┘
 ```
 
@@ -50,8 +56,9 @@
 ### LLM layer
 
 - **Role**: Parse scenario text into structured game context; optional classification disambiguation when confidence < 0.6; generate explanations and surface assumptions. Does **not** compute equilibria or verify solutions.
-- **Implementation**: Hugging Face Inference API (primary) via `huggingface_hub` InferenceClient, or Ollama (when `USE_OLLAMA=1`), or stub when no token is set. Client chosen by `get_llm_client()` in `backend/src/api/dependencies.py`. Model selection: registry chain (e.g. Qwen 7B/72B, Llama 3.3 70B, Llama 3 8B) with optional env overrides (`HF_MODEL_ID`, `HF_MODEL_FALLBACKS`); or set `HF_USE_AUTO_MODEL=1` to let the HF router select the model.
-- **Prompts**: parse, classify, explain, assumptions; JSON schemas for structured extraction. See `backend/src/llm/prompts/` and `docs/MODEL_REGISTRY.md`.
+- **Implementation**: Local inference via `llama-cpp-python` with Qwen3 GGUF models. Provider: `backend/src/llm/local_provider.py`. GPU/CPU fallback based on VRAM availability (90% cap). Qwen3 thinking tag handling (`<think>...</think>`). Configuration: `backend/src/llm/config.py` (env vars with `WRAITH_` prefix).
+- **Prompts**: parse, classify, explain; JSON schemas for structured extraction. See `backend/src/llm/prompts/`.
+- **Features**: GPU acceleration when available, automatic CPU fallback, VRAM monitoring, JSON extraction from thinking-tagged output.
 
 ### Solvers
 
@@ -64,17 +71,43 @@
 - **Role**: check that solver output is mathematically consistent (e.g. Nash conditions, bargaining feasibility). No LLM.
 - **Output**: verification result attached to analysis metadata (`verification_passed`).
 
+### Visualization Builder
+
+- **Role**: Generate appropriate visualizations based on game type, context, and solution. Produces data payloads consumed by frontend components.
+- **Implementation**: `backend/src/api/visualization_builder.py` – routes by game type category and constructs visualization data.
+- **Coverage**: All 35 game types supported with 1-3 complementary visualizations each.
+- **Types**: 7 visualization types:
+  1. **Matrix** – Payoff grids for simultaneous games (2×2 to N-player with slicing)
+  2. **Bar Chart** – Equilibrium payoff comparisons
+  3. **Game Tree** – Sequential decision trees with equilibrium path highlighting
+  4. **Pareto Frontier** – Bargaining space with feasible region and solution points
+  5. **Timeline** – Round-by-round evolution for repeated games
+  6. **Strategy Simplex** – Mixed strategy probability distributions
+  7. **Shapley Breakdown** – Value allocation for cooperative/coalition games
+- **Routing Logic**:
+  - Classic 2×2 games → Matrix + Bar + Simplex (if mixed)
+  - Bargaining games → Pareto + Bar (+ Tree if sequential)
+  - Sequential games → Tree + Matrix (normal form) + Bar
+  - Repeated games → Timeline + Matrix (stage game) + Bar
+  - Multi-player games → Matrix (sliced) + Bar + Simplex
+  - Signaling games → Tree + Bar
+  - Auction games → Bar + Simplex
+  - Cooperative games → Shapley + Bar
+- **Fallback**: Always returns at least one visualization; defaults to bar chart if no specific handler.
+- **Documentation**: See `docs/VISUALIZATION_COVERAGE.md` for complete analysis.
+
 ## Data flow
 
 1. **Submit** – User enters scenario → frontend `POST /analyze` with `{ scenario, language?, privacy_mode? }`.
-2. **Parse** – Backend calls LLM to extract players, actions, payoffs, timing, information, etc. into a `GameContext`.
+2. **Parse** – Backend calls local LLM to extract players, actions, payoffs, timing, information, etc. into a `GameContext`.
 3. **Classify** – Rule-based (and optional LLM) classification → game type and confidence.
 4. **Solve** – Router picks solver; solver runs on context → solution (and optional equilibrium).
 5. **Verify** – Verifier checks solution; result stored in analysis metadata.
-6. **Explain** – LLM generates reasoning/assumptions from context and solution.
-7. **Store & respond** – Result saved in session store; response (and optional cache entry) returned with `analysis_id`.
-8. **Retrieve** – Frontend or client calls `GET /analyze/{id}`; backend returns from cache or session store.
-9. **Refine** – User changes parameters → `POST /analyze/{id}/refine` with `param_adjustments`; backend re-runs from solve step, updates store, invalidates cache, returns new result.
+6. **Explain** – LLM generates reasoning/assumptions from context and solution (parallel execution).
+7. **Visualize** – Visualization builder constructs appropriate viz data based on game type.
+8. **Store & respond** – Result saved in session store; response (and optional cache entry) returned with `analysis_id`, visualizations array.
+9. **Retrieve** – Frontend or client calls `GET /analyze/{id}`; backend returns from cache or session store.
+10. **Refine** – User changes parameters → `POST /analyze/{id}/refine` with `param_adjustments`; backend re-runs from solve step, updates store, invalidates cache, returns new result.
 
 ## Key design decisions
 
@@ -83,5 +116,7 @@
 - **Caching** – GET analysis responses cached (e.g. 1h) to reduce load; refine invalidates cache for that session.
 - **Rate limiting** – Applied per endpoint (e.g. stricter on `/analyze` and `/refine`); storage in memory or Redis.
 - **Optional auth** – API keys supported via `API_KEYS`; when set, requests require `X-API-Key` header; when unset, endpoints are public for development.
-- **Health** – `/health` is cheap (no LLM); `/health/llm` checks LLM connectivity (HuggingFace or Ollama) for operational visibility.
-- **Documentation** – Current state and runbooks: `docs/QUICKSTART.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/END_TO_END_USER_JOURNEYS.md`, `docs/MODEL_REGISTRY.md`; HF API and E2E: `docs/HUGGINGFACE_API_AND_E2E.md`, `docs/E2E_HF_AUTO_MODEL_REPORT.md` (if present).
+- **Health** – `/health` is cheap (no LLM); `/health/llm` checks local LLM availability for operational visibility.
+- **Local LLM** – No external API calls; all inference runs locally via llama-cpp-python. Benefits: privacy (no data leaves server), cost (no API fees), control (custom models).
+- **Visualization completeness** – All 35 supported game types have tailored visualizations. System guarantees at least one meaningful visualization per analysis.
+- **Documentation** – Core docs: `docs/QUICKSTART.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/END_TO_END_USER_JOURNEYS.md`. Operational: `docs/VISUALIZATION_COVERAGE.md`, `docs/LOCAL_LLM_ISSUES_AND_FIXES.md`. Security: `docs/SECURITY.md`.

@@ -6,11 +6,15 @@ Pipeline: Parse -> Classify -> Solve -> Verify -> Explain.
 
 from __future__ import annotations
 
+import asyncio
+import logging
 import time
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Dict, List, Optional
+
+logger = logging.getLogger(__name__)
 
 from backend.src.game_theory.definitions import GameType
 from backend.src.game_theory.rules import GameClassifier
@@ -47,7 +51,7 @@ class AnalysisResult:
     error_message: Optional[str] = None
     warnings: List[str] = field(default_factory=list)
     total_time_ms: float = 0.0
-    assumptions: List[str] = field(default_factory=list)
+    assumptions: List[Any] = field(default_factory=list)
     adjustable_parameters: List[Dict[str, Any]] = field(default_factory=list)
 
 
@@ -92,13 +96,17 @@ class Analyzer:
         start_time = time.perf_counter()
         session_id = str(uuid.uuid4())
         result = AnalysisResult(session_id=session_id, success=False)
+        step_start = start_time
 
         try:
             result.current_step = AnalysisStep.PARSING
             context = await self.llm.parse_scenario(scenario)
             result.game_context = context
+            elapsed = (time.perf_counter() - step_start) * 1000
+            logger.info("parse_scenario completed", extra={"duration_ms": round(elapsed, 2), "step": "parse"})
 
             result.current_step = AnalysisStep.CLASSIFICATION
+            step_start = time.perf_counter()
             cr = self._classify(context)
             game_type = cr.game_type
             confidence = cr.confidence
@@ -112,9 +120,15 @@ class Analyzer:
                 candidates = [(r.game_type, r.confidence) for r in alternatives]
                 if not candidates:
                     candidates = [(cr.game_type, cr.confidence)]
+                disamb_start = time.perf_counter()
                 game_type, confidence, reasoning = await self.llm.disambiguate_classification(
                     context, candidates
                 )
+                elapsed = (time.perf_counter() - disamb_start) * 1000
+                logger.info("disambiguate_classification completed", extra={"duration_ms": round(elapsed, 2), "step": "disambiguate"})
+
+            class_elapsed = (time.perf_counter() - step_start) * 1000
+            logger.info("classification completed", extra={"duration_ms": round(class_elapsed, 2), "step": "classification"})
 
             result.classification = GameClassification(
                 primary_classification=game_type.value,
@@ -125,7 +139,10 @@ class Analyzer:
             )
 
             result.current_step = AnalysisStep.SOLVING
+            step_start = time.perf_counter()
             solver_result = self.solvers.solve(context, game_type)
+            elapsed = (time.perf_counter() - step_start) * 1000
+            logger.info("solve completed", extra={"duration_ms": round(elapsed, 2), "step": "solve", "solver": getattr(solver_result, "solver_name", "unknown")})
             if not solver_result.success:
                 result.error_message = solver_result.error_message
                 result.total_time_ms = (time.perf_counter() - start_time) * 1000
@@ -133,8 +150,11 @@ class Analyzer:
             result.solution = solver_result
 
             result.current_step = AnalysisStep.VERIFICATION
+            step_start = time.perf_counter()
             verification = self._verify(solver_result, context)
             result.verification = verification
+            elapsed = (time.perf_counter() - step_start) * 1000
+            logger.info("verify completed", extra={"duration_ms": round(elapsed, 2), "step": "verification"})
             if not verification.is_valid:
                 result.warnings = list(result.warnings)
                 result.warnings.append(f"Verification warning: {verification.reason}")
@@ -146,17 +166,21 @@ class Analyzer:
                 else solver_result.bargaining_solution
             )
             assumptions_list = self._extract_assumptions(context, solver_result)
-            explanation = await self.llm.explain_solution(
-                context,
-                game_type,
-                solution_for_explain,
-                assumptions_list,
+            step_start = time.perf_counter()
+            explanation, assumptions_data = await asyncio.gather(
+                self.llm.explain_solution(
+                    context,
+                    game_type,
+                    solution_for_explain,
+                    assumptions_list,
+                ),
+                self.llm.surface_assumptions(context, solver_result),
             )
             result.explanation = explanation
-
-            assumptions_data = await self.llm.surface_assumptions(context, solver_result)
             result.assumptions = assumptions_data.get("critical_assumptions", [])
             result.adjustable_parameters = assumptions_data.get("adjustable_parameters", [])
+            elapsed = (time.perf_counter() - step_start) * 1000
+            logger.info("explain_solution and surface_assumptions (parallel) completed", extra={"duration_ms": round(elapsed, 2), "step": "explain_and_assumptions"})
 
             result.success = True
 
@@ -164,6 +188,7 @@ class Analyzer:
             result.error_message = str(e)
 
         result.total_time_ms = (time.perf_counter() - start_time) * 1000
+        logger.info("analyze pipeline completed", extra={"duration_ms": round(result.total_time_ms, 2), "step": "total", "success": result.success})
         return result
 
     async def refine(
@@ -223,15 +248,16 @@ class Analyzer:
                 else solver_result.bargaining_solution
             )
             assumptions_list = self._extract_assumptions(context, solver_result)
-            explanation = await self.llm.explain_solution(
-                context,
-                game_type,
-                solution_for_explain,
-                assumptions_list,
+            explanation, assumptions_data = await asyncio.gather(
+                self.llm.explain_solution(
+                    context,
+                    game_type,
+                    solution_for_explain,
+                    assumptions_list,
+                ),
+                self.llm.surface_assumptions(context, solver_result),
             )
             result.explanation = explanation
-
-            assumptions_data = await self.llm.surface_assumptions(context, solver_result)
             result.assumptions = assumptions_data.get("critical_assumptions", [])
             result.adjustable_parameters = assumptions_data.get("adjustable_parameters", [])
 

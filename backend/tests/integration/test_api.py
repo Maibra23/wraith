@@ -3,12 +3,12 @@ Integration tests for the analysis API using FastAPI TestClient with mocked depe
 """
 
 import uuid
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.src.api.dependencies import get_analyzer, get_llm_client, get_session_store
+from backend.src.api.dependencies import get_analyzer, get_session_store
 from backend.src.api.main import app
 from backend.src.core.analyzer import AnalysisResult, AnalysisStep
 from backend.src.models.game import GameClassification, GameContext, Player
@@ -48,10 +48,21 @@ def _make_mock_analysis_result(session_id: str, explanation: str = "Test explana
 
 
 @pytest.fixture
-def mock_llm_client():
-    client = MagicMock()
-    client.health_check = AsyncMock(return_value=True)
-    return client
+def mock_llm_provider():
+    provider = MagicMock()
+    provider.health_check = AsyncMock(return_value=True)
+    provider.initialize = AsyncMock(return_value=True)
+    provider.close = AsyncMock(return_value=None)
+    provider.is_loaded = True
+    provider.get_status = MagicMock(
+        return_value={
+            "loaded": True,
+            "active_model": "mock",
+            "model_path": None,
+            "config": {},
+        }
+    )
+    return provider
 
 
 @pytest.fixture
@@ -73,25 +84,33 @@ def mock_analyzer(shared_session_store):
 
 
 @pytest.fixture
-def client(mock_llm_client, shared_session_store, mock_analyzer):
-    app.dependency_overrides[get_llm_client] = lambda: mock_llm_client
-    app.dependency_overrides[get_session_store] = lambda: shared_session_store
-    app.dependency_overrides[get_analyzer] = lambda: mock_analyzer
-    app.state.start_time = 0
-    with TestClient(app) as c:
-        yield c
-    app.dependency_overrides.clear()
+def client(mock_llm_provider, shared_session_store, mock_analyzer):
+    """Synchronous TestClient for simple endpoints (e.g. health)."""
+    with patch("backend.src.llm.get_llm_provider", return_value=mock_llm_provider), patch(
+        "backend.src.api.routes.health.get_llm_provider", return_value=mock_llm_provider
+    ), patch("backend.src.api.main.get_llm_provider", return_value=mock_llm_provider):
+        async def override_get_analyzer():
+            return mock_analyzer
+
+        app.dependency_overrides[get_session_store] = lambda: shared_session_store
+        app.dependency_overrides[get_analyzer] = override_get_analyzer
+        app.state.start_time = 0
+        with TestClient(app) as c:
+            yield c
+        app.dependency_overrides.clear()
 
 
 def test_health_endpoint(client):
-    """GET /health returns status."""
+    """GET /health returns status and LLM info."""
     response = client.get("/health")
     assert response.status_code == 200
     data = response.json()
     assert "status" in data
-    assert data["status"] in ("healthy", "degraded")
-    assert "qwen" in data
-    assert "uptime_seconds" in data
+    assert data["status"] in ("healthy", "degraded", "unhealthy")
+    assert "llm" in data
+    assert "loaded" in data["llm"]
+    assert "active_model" in data["llm"]
+    assert "version" in data
 
 
 def test_analyze_returns_result(client):
@@ -153,4 +172,6 @@ def test_404_for_unknown_session(client):
     """GET unknown session_id returns 404."""
     response = client.get(f"/analyze/{uuid.uuid4()}")
     assert response.status_code == 404
-    assert "not found" in response.json().get("detail", "").lower()
+    data = response.json()
+    msg = (data.get("detail") or data.get("error", {}).get("message") or "").lower()
+    assert "not found" in msg
