@@ -10,6 +10,7 @@ import {
   ShieldCheck,
   MessageSquareText,
 } from "lucide-react";
+import { WraithLogo } from "@/components/input/hero-section";
 
 interface AnalysisProgressProps {
   startTime: number;
@@ -85,7 +86,7 @@ export function AnalysisProgress({ startTime }: AnalysisProgressProps) {
         className="relative"
       >
         <div className="w-16 h-16 rounded-2xl bg-primary/20 flex items-center justify-center border border-primary/30">
-          <span className="text-2xl font-bold text-primary">W</span>
+          <WraithLogo className="w-10 h-10 text-primary" />
         </div>
         <div className="absolute inset-0 rounded-2xl bg-primary/20 blur-xl -z-10" />
       </motion.div>
