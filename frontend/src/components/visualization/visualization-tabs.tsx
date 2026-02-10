@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PayoffMatrix } from "@/components/visualization/payoff-matrix";
 import { LazyPayoffChart } from "@/components/visualization/lazy-chart";
 import { GameTree } from "@/components/visualization/game-tree";
@@ -14,12 +13,18 @@ import type {
   VisualizationData,
   EquilibriumResult,
   VisualizationType,
+  VisualizationPriority,
+  GameTreeNode,
+  GameTreeEdge,
 } from "@/types/analysis";
+import { ChevronDown, ChevronRight, BarChart3 } from "lucide-react";
 
 interface VisualizationTabsProps {
   data: VisualizationData[] | VisualizationData | null;
   equilibrium?: EquilibriumResult | null;
   className?: string;
+  /** Total count for section header badge (e.g. "1 of 3") */
+  onCountChange?: (visible: number, total: number) => void;
 }
 
 const TYPE_LABELS: Record<VisualizationType, string> = {
@@ -28,12 +33,12 @@ const TYPE_LABELS: Record<VisualizationType, string> = {
   game_tree: "Game Tree",
   pareto_frontier: "Pareto Frontier",
   timeline: "Timeline",
-  strategy_simplex: "Mixed Strategy",
+  strategy_simplex: "Probability Distribution (Advanced)",
   shapley_breakdown: "Shapley Values",
   none: "None",
 };
 
-/** Normalise backend response: accept single object (legacy) or array. */
+/** Normalise backend response: accept single object (legacy) or array. Preserve priority; assign default when missing. */
 function normaliseViz(
   raw: VisualizationData[] | VisualizationData | null,
   equilibrium?: EquilibriumResult | null
@@ -41,9 +46,8 @@ function normaliseViz(
   if (!raw) return [];
 
   const arr = Array.isArray(raw) ? raw : [raw];
-  const filtered = arr.filter((v) => v.type !== "none");
+  let filtered = arr.filter((v) => v.type !== "none");
 
-  // If there's equilibrium payoff data and no bar chart exists, synthesise one.
   if (
     equilibrium?.payoffs &&
     Object.keys(equilibrium.payoffs).length > 0 &&
@@ -57,8 +61,30 @@ function normaliseViz(
         labels: Object.keys(equilibrium.payoffs),
         values: Object.values(equilibrium.payoffs),
       },
+      priority: "secondary",
     });
   }
+
+  // Assign default priority when missing: first = primary, rest = secondary (legacy fallback)
+  const hasPriority = filtered.some((v) => v.priority != null);
+  if (!hasPriority && filtered.length > 0) {
+    filtered = filtered.map((v, i) => ({
+      ...v,
+      priority: (i === 0 ? "primary" : "secondary") as VisualizationPriority,
+    }));
+  }
+
+  // Sort by priority order: primary first, then secondary, then advanced
+  const order: Record<VisualizationPriority, number> = {
+    primary: 0,
+    secondary: 1,
+    advanced: 2,
+  };
+  filtered.sort((a, b) => {
+    const pA = a.priority ?? "secondary";
+    const pB = b.priority ?? "secondary";
+    return order[pA] - order[pB];
+  });
 
   return filtered;
 }
@@ -67,7 +93,7 @@ function renderVisualization(
   viz: VisualizationData,
   equilibrium?: EquilibriumResult | null
 ): React.ReactNode {
-  const d = viz.data as Record<string, any>;
+  const d = viz.data as Record<string, unknown>;
 
   switch (viz.type) {
     case "matrix": {
@@ -80,13 +106,13 @@ function renderVisualization(
       }
       return (
         <PayoffMatrix
-          rows={d.rows}
-          cols={d.cols}
-          cells={d.cells}
+          rows={d.rows as string[]}
+          cols={d.cols as string[]}
+          cells={d.cells as Array<Array<{ p1?: number; p2?: number; [key: string]: number | undefined }>>}
           equilibrium={equilibrium}
-          player1Label={d.player1_label}
-          player2Label={d.player2_label}
-          extraPlayers={d.extra_players}
+          player1Label={d.player1_label as string}
+          player2Label={d.player2_label as string}
+          extraPlayers={d.extra_players as Array<{ id: string; name: string; actions: string[]; fixed_action: string }> | undefined}
         />
       );
     }
@@ -116,8 +142,8 @@ function renderVisualization(
     }
 
     case "game_tree": {
-      const nodes = d.nodes as any[] | undefined;
-      const edges = d.edges as any[] | undefined;
+      const nodes = d.nodes as GameTreeNode[] | undefined;
+      const edges = d.edges as GameTreeEdge[] | undefined;
       if (!Array.isArray(nodes) || !Array.isArray(edges)) {
         return <EmptyState message="No game tree data for this analysis." />;
       }
@@ -127,18 +153,18 @@ function renderVisualization(
     case "pareto_frontier": {
       return (
         <ParetoFrontier
-          feasiblePoints={d.feasible_points ?? []}
-          frontierPoints={d.frontier_points ?? []}
-          disagreementPoint={d.disagreement_point ?? { x: 0, y: 0 }}
-          solutionPoint={d.solution_point ?? { x: 0, y: 0 }}
-          xLabel={d.x_label}
-          yLabel={d.y_label}
+          feasiblePoints={(d.feasible_points ?? []) as Array<{ x: number; y: number; label?: string }>}
+          frontierPoints={(d.frontier_points ?? []) as Array<{ x: number; y: number; label?: string }>}
+          disagreementPoint={(d.disagreement_point ?? { x: 0, y: 0 }) as { x: number; y: number; label?: string }}
+          solutionPoint={(d.solution_point ?? { x: 0, y: 0 }) as { x: number; y: number; label?: string }}
+          xLabel={d.x_label as string}
+          yLabel={d.y_label as string}
         />
       );
     }
 
     case "timeline": {
-      const rounds = d.rounds as any[] | undefined;
+      const rounds = d.rounds as Array<{ round: number; [key: string]: number | string }> | undefined;
       const players = d.players as string[] | undefined;
       if (!Array.isArray(rounds) || !Array.isArray(players)) {
         return <EmptyState message="No timeline data for this analysis." />;
@@ -147,33 +173,33 @@ function renderVisualization(
         <StrategyTimeline
           rounds={rounds}
           players={players}
-          metric={d.metric}
+          metric={d.metric as string}
         />
       );
     }
 
     case "strategy_simplex": {
-      const mixes = d.mixes as any[] | undefined;
+      const mixes = d.mixes as unknown[] | undefined;
       if (!Array.isArray(mixes)) {
         return <EmptyState message="No mixed strategy data for this analysis." />;
       }
       return (
         <StrategySimplex
-          mixes={mixes}
-          expectedPayoffs={d.expected_payoffs}
+          mixes={mixes as Array<{ player: string; actions: string[]; probabilities: number[] }>}
+          expectedPayoffs={d.expected_payoffs as Record<string, number>}
         />
       );
     }
 
     case "shapley_breakdown": {
-      const players = d.players as any[] | undefined;
+      const players = d.players as unknown[] | undefined;
       if (!Array.isArray(players)) {
         return <EmptyState message="No Shapley value data for this analysis." />;
       }
       return (
         <ShapleyBreakdown
-          players={players}
-          grandCoalitionValue={d.grand_coalition_value ?? 0}
+          players={players as Array<{ player: string; value: number; percentage: number }>}
+          grandCoalitionValue={(d.grand_coalition_value ?? 0) as number}
         />
       );
     }
@@ -191,73 +217,174 @@ function EmptyState({ message }: { message: string }) {
   );
 }
 
+function VizBlock({
+  viz,
+  equilibrium,
+  title,
+  description,
+}: {
+  viz: VisualizationData;
+  equilibrium: EquilibriumResult | null | undefined;
+  title?: string;
+  description?: string;
+}) {
+  return (
+    <div className="space-y-2">
+      {(title ?? viz.title) && (
+        <h3 className="text-sm font-medium text-foreground">
+          {title ?? viz.title}
+        </h3>
+      )}
+      {(description ?? viz.description) && (
+        <p className="text-xs text-foreground-muted">
+          {description ?? viz.description}
+        </p>
+      )}
+      {renderVisualization(viz, equilibrium)}
+    </div>
+  );
+}
+
 export function VisualizationTabs({
   data,
   equilibrium,
   className,
+  onCountChange,
 }: VisualizationTabsProps) {
   const visualizations = React.useMemo(
     () => normaliseViz(data, equilibrium),
     [data, equilibrium]
   );
 
+  const [secondaryOpen, setSecondaryOpen] = React.useState(false);
+  const [advancedOpen, setAdvancedOpen] = React.useState(false);
+
+  const primary = visualizations.filter((v) => (v.priority ?? "primary") === "primary");
+  const secondary = visualizations.filter((v) => v.priority === "secondary");
+  const advanced = visualizations.filter((v) => v.priority === "advanced");
+
+  const visibleCount = primary.length + (secondaryOpen ? secondary.length : 0) + (advancedOpen ? advanced.length : 0);
+  const totalCount = visualizations.length;
+
+  const onCountChangeRef = React.useRef(onCountChange);
+  onCountChangeRef.current = onCountChange;
+  React.useEffect(() => {
+    onCountChangeRef.current?.(visibleCount, totalCount);
+  }, [visibleCount, totalCount]);
+
   if (visualizations.length === 0) {
     return (
       <div className={cn("w-full", className)}>
-        <EmptyState message="No visualizations available for this analysis." />
+        <EmptyState message="No visualizations available for this analysis. Try providing more specific payoff values or scenario details." />
       </div>
     );
   }
 
-  // Single visualization — no tabs needed
   if (visualizations.length === 1) {
     const viz = visualizations[0];
     return (
       <div className={cn("w-full space-y-2", className)}>
-        {viz.title && (
-          <h3 className="text-sm font-medium text-foreground">{viz.title}</h3>
-        )}
-        {viz.description && (
-          <p className="text-xs text-foreground-muted">{viz.description}</p>
-        )}
-        {renderVisualization(viz, equilibrium)}
+        <VizBlock viz={viz} equilibrium={equilibrium ?? null} />
       </div>
     );
   }
 
-  const defaultTab = visualizations[0].type + "-0";
+  const primaryViz = primary[0];
+  const hasSecondary = secondary.length > 0;
+  const hasAdvanced = advanced.length > 0;
 
   return (
-    <Tabs defaultValue={defaultTab} className={cn("w-full", className)}>
-      <TabsList
-        className="flex w-full overflow-x-auto"
-        style={{ gridTemplateColumns: `repeat(${visualizations.length}, 1fr)` }}
-      >
-        {visualizations.map((viz, i) => (
-          <TabsTrigger
-            key={`${viz.type}-${i}`}
-            value={`${viz.type}-${i}`}
-            className="text-xs whitespace-nowrap"
-          >
-            {viz.title || TYPE_LABELS[viz.type] || viz.type}
-          </TabsTrigger>
-        ))}
-      </TabsList>
+    <div className={cn("w-full space-y-4", className)}>
+      {/* Primary: always visible */}
+      {primaryViz && (
+        <div className="w-full">
+          <VizBlock viz={primaryViz} equilibrium={equilibrium ?? null} />
+        </div>
+      )}
 
-      {visualizations.map((viz, i) => (
-        <TabsContent
-          key={`${viz.type}-${i}`}
-          value={`${viz.type}-${i}`}
-          className="mt-4 space-y-2"
-        >
-          {viz.description && (
-            <p className="text-xs text-foreground-muted px-1">
-              {viz.description}
-            </p>
-          )}
-          {renderVisualization(viz, equilibrium)}
-        </TabsContent>
-      ))}
-    </Tabs>
+      {/* Secondary: collapsed by default, one-click expand */}
+      {hasSecondary && (
+        <div className="rounded-lg border border-zinc-800/50 bg-zinc-900/30 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setSecondaryOpen((o) => !o)}
+            className={cn(
+              "w-full flex items-center gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-zinc-800/50 transition-colors",
+              "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            )}
+            aria-expanded={secondaryOpen}
+            aria-controls="viz-secondary-content"
+            id="viz-secondary-toggle"
+          >
+            {secondaryOpen ? (
+              <ChevronDown className="h-4 w-4 shrink-0 text-foreground-muted" />
+            ) : (
+              <ChevronRight className="h-4 w-4 shrink-0 text-foreground-muted" />
+            )}
+            <BarChart3 className="h-4 w-4 shrink-0 text-foreground-muted" />
+            Show more ({secondary.length} {secondary.length === 1 ? "chart" : "charts"})
+          </button>
+          <div
+            id="viz-secondary-content"
+            role="region"
+            aria-labelledby="viz-secondary-toggle"
+            className={cn(
+              "border-t border-zinc-800/50 transition-all",
+              secondaryOpen ? "block" : "hidden"
+            )}
+          >
+            <div className="p-4 space-y-6">
+              {secondary.map((viz, i) => (
+                <VizBlock key={`${viz.type}-sec-${i}`} viz={viz} equilibrium={equilibrium ?? null} />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Advanced: hidden behind toggle */}
+      {hasAdvanced && (
+        <div className="rounded-lg border border-zinc-800/50 bg-zinc-900/20 overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setAdvancedOpen((o) => !o)}
+            className={cn(
+              "w-full flex items-center gap-2 px-4 py-3 text-left text-sm font-medium text-foreground-muted hover:bg-zinc-800/40 hover:text-foreground transition-colors",
+              "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            )}
+            aria-expanded={advancedOpen}
+            aria-controls="viz-advanced-content"
+            id="viz-advanced-toggle"
+          >
+            {advancedOpen ? (
+              <ChevronDown className="h-4 w-4 shrink-0" />
+            ) : (
+              <ChevronRight className="h-4 w-4 shrink-0" />
+            )}
+            Show advanced visualizations ({advanced.length})
+          </button>
+          <div
+            id="viz-advanced-content"
+            role="region"
+            aria-labelledby="viz-advanced-toggle"
+            className={cn(
+              "border-t border-zinc-800/50 transition-all",
+              advancedOpen ? "block" : "hidden"
+            )}
+          >
+            <div className="p-4 space-y-6">
+              {advanced.map((viz, i) => (
+                <VizBlock
+                  key={`${viz.type}-adv-${i}`}
+                  viz={viz}
+                  equilibrium={equilibrium ?? null}
+                  title={viz.title ?? TYPE_LABELS[viz.type]}
+                />
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
