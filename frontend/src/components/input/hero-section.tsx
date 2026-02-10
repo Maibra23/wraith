@@ -3,8 +3,8 @@
 import { motion } from "framer-motion";
 import { fadeIn, slideUp } from "@/lib/animations";
 
-/** Abstract decision-tree SVG mark */
-function WraithLogo({ className }: { className?: string }) {
+/** Abstract decision-tree SVG mark — exported for use in header */
+export function WraithLogo({ className }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 48 48"
@@ -43,9 +43,9 @@ export function HeroSection() {
       initial="hidden"
       animate="visible"
       variants={fadeIn}
-      className="py-8"
+      className="py-8 text-center"
     >
-      <motion.div variants={slideUp} className="flex justify-center mb-4">
+      <motion.div variants={slideUp} className="flex flex-col items-center justify-center mb-4">
         <div className="relative">
           <div
             className="w-16 h-16 rounded-2xl bg-primary/20 flex items-center justify-center border border-primary/30"
@@ -57,20 +57,19 @@ export function HeroSection() {
             aria-hidden
           />
         </div>
+        <span className="font-semibold text-foreground mt-3">Wraith</span>
       </motion.div>
       <motion.h1
         variants={slideUp}
-        className="text-3xl sm:text-4xl font-bold text-foreground mb-1"
+        className="text-3xl sm:text-4xl font-bold text-foreground mb-2 text-center"
       >
-        Strategic Decision
-        <br />
-        <span className="gradient-text">Intelligence</span>
+        Decide with <span className="gradient-text">clarity</span>.
       </motion.h1>
       <motion.p
         variants={slideUp}
-        className="text-foreground-muted text-sm mt-2"
+        className="text-foreground-muted text-sm max-w-md mx-auto text-center"
       >
-        Powered by <span className="font-semibold text-foreground">Wraith</span>
+        Strategic Decision Intelligence for various game theory related strategies, backed by customized llm model.
       </motion.p>
     </motion.section>
   );
