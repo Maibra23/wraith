@@ -22,6 +22,7 @@ from backend.src.models.game import (
     Player,
 )
 from backend.src.models.responses import Visualization
+from backend.src.models.responses import VisualizationPriority
 from backend.src.solvers.base import SolverResult
 from backend.src.solvers.payoff_matrix import PayoffMatrix, build_canonical_matrix
 
@@ -274,6 +275,7 @@ def _build_simplex_viz(
 def _build_game_tree_viz(
     context: GameContext,
     solution: Optional[SolverResult],
+    classification_name: str = "",
 ) -> Visualization:
     """Build a game tree for sequential / signaling games."""
     players = context.players
@@ -289,10 +291,13 @@ def _build_game_tree_viz(
     if solution and solution.equilibrium:
         eq_strat = solution.equilibrium.strategies
 
+    gt = _game_type_from_str(classification_name)
+    is_signaling = gt in _SIGNALING if gt else False
+
     nodes: List[Dict[str, Any]] = []
     edges: List[Dict[str, Any]] = []
 
-    # Root node: Player 1 decides
+    # Root node: Player 1 decides (in signaling, P1 sends signal)
     root_id = "root"
     nodes.append({
         "id": root_id,
@@ -306,7 +311,7 @@ def _build_game_tree_viz(
     for a1 in p1_actions:
         is_eq_a1 = eq_strat.get(p1.id) == a1
 
-        # Decision node for Player 2 after a1
+        # Decision node for Player 2 after a1 (in signaling, P2 observes signal)
         mid_id = f"n{node_counter}"
         node_counter += 1
         nodes.append({
@@ -316,12 +321,16 @@ def _build_game_tree_viz(
             "is_terminal": False,
             "is_equilibrium_path": is_eq_a1,
         })
-        edges.append({
+        edge_data: Dict[str, Any] = {
             "from": root_id,
             "to": mid_id,
             "action": a1,
             "is_equilibrium_path": is_eq_a1,
-        })
+        }
+        if is_signaling:
+            edge_data["belief_label"] = f"P(·|{a1})"
+            edge_data["belief_probability"] = 0.5  # Placeholder until solver provides beliefs
+        edges.append(edge_data)
 
         for a2 in p2_actions:
             is_eq_a2 = eq_strat.get(p2.id) == a2
@@ -547,6 +556,11 @@ _COOPERATIVE = {
 }
 
 
+def _with_priority(viz: Visualization, priority: VisualizationPriority) -> Visualization:
+    """Return a copy of the visualization with the given priority."""
+    return viz.model_copy(update={"priority": priority})
+
+
 def build_visualizations(
     classification_name: str,
     context: Optional[GameContext],
@@ -556,97 +570,90 @@ def build_visualizations(
     Build a list of visualizations appropriate for the classified game type.
 
     Always returns at least one visualization (a bar chart of payoffs as fallback).
+    Each visualization has a priority: primary (always visible), secondary (collapsible),
+    or advanced (hidden by default, for teaching/deep-dive).
     """
     gt = _game_type_from_str(classification_name)
     vizs: List[Visualization] = []
 
     if context is None:
-        # No context: return bar chart from solution only
         bar = _build_bar_viz(solution, context, "Payoffs")
         if bar.type != "none":
-            vizs.append(bar)
+            vizs.append(_with_priority(bar, "primary"))
         return vizs or [Visualization(type="none", data={})]
 
-    # --- Classic 2×2 ---
+    # --- Classic 2×2: Matrix primary, Bar secondary, Simplex advanced ---
     if gt in _CLASSIC_2X2:
-        vizs.append(_build_matrix_viz(context, solution, classification_name))
-        simplex = _build_simplex_viz(solution, context)
-        if simplex:
-            vizs.append(simplex)
+        vizs.append(_with_priority(_build_matrix_viz(context, solution, classification_name), "primary"))
         bar = _build_bar_viz(solution, context)
         if bar.type != "none":
-            vizs.append(bar)
+            vizs.append(_with_priority(bar, "secondary"))
+        simplex = _build_simplex_viz(solution, context)
+        if simplex:
+            vizs.append(_with_priority(simplex, "advanced"))
 
-    # --- Bargaining ---
+    # --- Bargaining: Pareto primary, Bar secondary, Tree advanced (sequential only) ---
     elif gt in _BARGAINING:
-        vizs.append(_build_pareto_viz(context, solution))
+        vizs.append(_with_priority(_build_pareto_viz(context, solution), "primary"))
         bar = _build_bar_viz(solution, context, "Equilibrium Split")
         if bar.type != "none":
-            vizs.append(bar)
-        # Sequential bargaining also gets a tree
+            vizs.append(_with_priority(bar, "secondary"))
         if gt in {GameType.ULTIMATUM_GAME, GameType.ALTERNATING_OFFERS}:
-            vizs.append(_build_game_tree_viz(context, solution))
+            vizs.append(_with_priority(_build_game_tree_viz(context, solution, classification_name), "advanced"))
 
-    # --- Sequential ---
+    # --- Sequential: Tree primary, Bar secondary, Normal-form Matrix advanced ---
     elif gt in _SEQUENTIAL:
-        vizs.append(_build_game_tree_viz(context, solution))
-        vizs.append(_build_matrix_viz(context, solution, classification_name, "Normal Form"))
+        vizs.append(_with_priority(_build_game_tree_viz(context, solution, classification_name), "primary"))
         bar = _build_bar_viz(solution, context)
         if bar.type != "none":
-            vizs.append(bar)
+            vizs.append(_with_priority(bar, "secondary"))
+        vizs.append(_with_priority(_build_matrix_viz(context, solution, classification_name, "Normal Form"), "advanced"))
 
-    # --- Repeated ---
+    # --- Repeated: Timeline primary, Stage Matrix secondary; Bar removed (redundant) ---
     elif gt in _REPEATED:
-        vizs.append(_build_timeline_viz(context, solution))
-        vizs.append(_build_matrix_viz(context, solution, classification_name, "Stage Game Matrix"))
-        bar = _build_bar_viz(solution, context, "Per-Round Payoffs")
-        if bar.type != "none":
-            vizs.append(bar)
+        vizs.append(_with_priority(_build_timeline_viz(context, solution), "primary"))
+        vizs.append(_with_priority(_build_matrix_viz(context, solution, classification_name, "Stage Game Matrix"), "secondary"))
 
-    # --- Multi-player ---
+    # --- Multi-player: Matrix primary, Bar secondary, Simplex advanced ---
     elif gt in _MULTI_PLAYER:
-        vizs.append(_build_matrix_viz(context, solution, classification_name))
+        vizs.append(_with_priority(_build_matrix_viz(context, solution, classification_name), "primary"))
         bar = _build_bar_viz(solution, context)
         if bar.type != "none":
-            vizs.append(bar)
+            vizs.append(_with_priority(bar, "secondary"))
         simplex = _build_simplex_viz(solution, context)
         if simplex:
-            vizs.append(simplex)
+            vizs.append(_with_priority(simplex, "advanced"))
 
-    # --- Signaling ---
+    # --- Signaling: Tree primary, Bar secondary ---
     elif gt in _SIGNALING:
-        vizs.append(_build_game_tree_viz(context, solution))
+        vizs.append(_with_priority(_build_game_tree_viz(context, solution, classification_name), "primary"))
         bar = _build_bar_viz(solution, context)
         if bar.type != "none":
-            vizs.append(bar)
+            vizs.append(_with_priority(bar, "secondary"))
 
-    # --- Auction ---
+    # --- Auction: Bar primary, Simplex advanced ---
     elif gt in _AUCTION:
         bar = _build_bar_viz(solution, context, "Bidder Payoffs")
         if bar.type != "none":
-            vizs.append(bar)
+            vizs.append(_with_priority(bar, "primary"))
         simplex = _build_simplex_viz(solution, context)
         if simplex:
-            vizs.append(simplex)
+            vizs.append(_with_priority(simplex, "advanced"))
 
-    # --- Cooperative / Coalition ---
+    # --- Cooperative: Shapley primary, Bar advanced only (redundant as secondary) ---
     elif gt in _COOPERATIVE:
-        vizs.append(_build_shapley_viz(context, solution))
+        vizs.append(_with_priority(_build_shapley_viz(context, solution), "primary"))
         bar = _build_bar_viz(solution, context, "Player Values")
         if bar.type != "none":
-            vizs.append(bar)
+            vizs.append(_with_priority(bar, "advanced"))
 
     # --- Fallback ---
     else:
         bar = _build_bar_viz(solution, context, "Payoffs")
         if bar.type != "none":
-            vizs.append(bar)
+            vizs.append(_with_priority(bar, "primary"))
 
-    # Ensure we always return something
     if not vizs:
         vizs.append(Visualization(type="none", data={}))
-
-    # Remove duplicate "none" entries
     vizs = [v for v in vizs if v.type != "none"] or [Visualization(type="none", data={})]
-
     return vizs

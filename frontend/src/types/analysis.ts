@@ -57,6 +57,8 @@ export type VisualizationType =
   | "shapley_breakdown"
   | "none";
 
+export type VisualizationPriority = "primary" | "secondary" | "advanced";
+
 /** Payoff matrix data (classic 2×2 or N×M games). */
 export interface MatrixVizData {
   rows: string[];
@@ -93,6 +95,10 @@ export interface GameTreeEdge {
   action: string;
   is_equilibrium_path?: boolean;
   probability?: number;
+  /** For signaling games: belief after observing signal, e.g. "P(Strong|Beer) = 0.8" */
+  belief_label?: string;
+  /** 0–1, used for color gradient (green high, red low) */
+  belief_probability?: number;
 }
 
 export interface GameTreeVizData {
@@ -170,6 +176,8 @@ export interface VisualizationData {
   title?: string;
   description?: string;
   data: Record<string, unknown>;
+  /** Display hierarchy: primary (always visible), secondary (collapsible), advanced (hidden by default). */
+  priority?: VisualizationPriority;
 }
 
 export interface MetadataResult {

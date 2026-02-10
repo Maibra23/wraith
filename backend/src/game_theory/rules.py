@@ -926,10 +926,19 @@ class GameClassifier:
                 
                 # Adjust confidence based on keyword/feature match
                 adjusted_confidence = (
-                    confidence * 0.6 + 
-                    keyword_score * 0.2 + 
+                    confidence * 0.6 +
+                    keyword_score * 0.2 +
                     feature_score * 0.2
                 )
+                # Scenario clarity factor: more structure (payoffs, actions) = slightly higher variance
+                # so similar scenarios don't all cluster at the same confidence
+                payoffs = context.get("payoffs") or []
+                actions = context.get("actions") or {}
+                has_payoffs = len(payoffs) > 0
+                num_actions = sum(len(a) for a in actions.values()) if actions else 0
+                clarity = (1.0 if has_payoffs else 0.0) * 0.5 + min(1.0, num_actions / 8) * 0.5
+                clarity_factor = 0.96 + 0.08 * clarity
+                adjusted_confidence *= clarity_factor
                 adjusted_confidence = min(1.0, max(0.0, adjusted_confidence))
                 
                 return ClassificationResult(

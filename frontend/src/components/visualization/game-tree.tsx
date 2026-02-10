@@ -135,6 +135,8 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
         viewBox={`0 0 ${svgW} ${svgH}`}
         className="w-full"
         style={{ minWidth: 300, maxHeight: 500 }}
+        role="img"
+        aria-label="Game tree showing sequential decisions and equilibrium path"
       >
         {/* Edges */}
         {edges.map((e, i) => {
@@ -142,6 +144,17 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
           const to = nodeMap.get(e.to);
           if (!from || !to) return null;
           const isEq = e.is_equilibrium_path;
+          const midY = (from.y + NODE_H / 2 + to.y - NODE_H / 2) / 2;
+          const offsetX = (from.x + to.x) / 2 + (to.x > from.x ? 8 : -8);
+          const hasBelief = e.belief_label != null;
+          const prob = e.belief_probability ?? 0.5;
+          const beliefColor = hasBelief
+            ? prob >= 0.7
+              ? "#22c55e"
+              : prob >= 0.4
+                ? "#eab308"
+                : "#ef4444"
+            : "#71717a";
           return (
             <g key={`e-${i}`}>
               <line
@@ -155,8 +168,8 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
               />
               {/* Action label on edge */}
               <text
-                x={(from.x + to.x) / 2 + (to.x > from.x ? 8 : -8)}
-                y={(from.y + NODE_H / 2 + to.y - NODE_H / 2) / 2}
+                x={offsetX}
+                y={midY}
                 textAnchor="middle"
                 className="text-[10px]"
                 fill={isEq ? "#60a5fa" : "#a1a1aa"}
@@ -164,16 +177,32 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
               >
                 {e.action}
               </text>
-              {e.probability != null && (
+              {e.probability != null && !hasBelief && (
                 <text
-                  x={(from.x + to.x) / 2 + (to.x > from.x ? 8 : -8)}
-                  y={(from.y + NODE_H / 2 + to.y - NODE_H / 2) / 2 + 12}
+                  x={offsetX}
+                  y={midY + 12}
                   textAnchor="middle"
                   className="text-[9px]"
                   fill="#71717a"
                 >
                   p={e.probability}
                 </text>
+              )}
+              {hasBelief && (
+                <g>
+                  <title>
+                    {`After seeing ${e.action}, receiver belief: ${e.belief_label ?? ""}. ${Math.round((e.belief_probability ?? 0.5) * 100)}% confidence.`}
+                  </title>
+                  <text
+                    x={offsetX}
+                    y={midY + 12}
+                    textAnchor="middle"
+                    className="text-[9px]"
+                    fill={beliefColor}
+                  >
+                    {e.belief_label}
+                  </text>
+                </g>
               )}
             </g>
           );
