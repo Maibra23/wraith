@@ -6,12 +6,12 @@ to return controlled GameContexts so we can assert on classification and solutio
 """
 
 import time
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
 
-from backend.src.api.dependencies import get_analyzer, get_llm_client, get_session_store
+from backend.src.api.dependencies import get_analyzer, get_session_store
 from backend.src.api.main import app
 from backend.src.core.analyzer import Analyzer
 from backend.src.models.game import GameContext, Payoff, Player
@@ -79,6 +79,111 @@ def _ambiguous_context() -> GameContext:
     )
 
 
+def _matching_pennies_context() -> GameContext:
+    """Context for zero-sum Matching Pennies (Heads/Tails)."""
+    payoffs = [
+        Payoff(player="player_1", outcome="0_0", value=1.0),
+        Payoff(player="player_2", outcome="0_0", value=-1.0),
+        Payoff(player="player_1", outcome="0_1", value=-1.0),
+        Payoff(player="player_2", outcome="0_1", value=1.0),
+        Payoff(player="player_1", outcome="1_0", value=-1.0),
+        Payoff(player="player_2", outcome="1_0", value=1.0),
+        Payoff(player="player_1", outcome="1_1", value=1.0),
+        Payoff(player="player_2", outcome="1_1", value=-1.0),
+    ]
+    return GameContext(
+        raw_scenario="Two players show heads or tails simultaneously. Match or mismatch. Zero-sum game.",
+        players=[
+            Player(id="player_1", label="Matcher"),
+            Player(id="player_2", label="Mismatcher"),
+        ],
+        actions={"player_1": ["Heads", "Tails"], "player_2": ["Heads", "Tails"]},
+        payoffs=payoffs,
+        timing="simultaneous",
+        information="complete",
+        confidence=0.9,
+    )
+
+
+def _stackelberg_context() -> GameContext:
+    """Context for Stackelberg leader-follower game."""
+    return GameContext(
+        raw_scenario="Leader firm sets quantity first, follower observes and sets quantity. Stackelberg duopoly.",
+        players=[
+            Player(id="player_1", label="Leader"),
+            Player(id="player_2", label="Follower"),
+        ],
+        actions={
+            "player_1": ["High", "Low"],
+            "player_2": ["High", "Low"],
+        },
+        payoffs=[
+            Payoff(player="player_1", outcome="High, High", value=4.0),
+            Payoff(player="player_2", outcome="High, High", value=3.0),
+            Payoff(player="player_1", outcome="High, Low", value=2.0),
+            Payoff(player="player_2", outcome="High, Low", value=4.0),
+            Payoff(player="player_1", outcome="Low, High", value=3.0),
+            Payoff(player="player_2", outcome="Low, High", value=2.0),
+            Payoff(player="player_1", outcome="Low, Low", value=1.0),
+            Payoff(player="player_2", outcome="Low, Low", value=1.0),
+        ],
+        timing="sequential",
+        information="complete",
+        confidence=0.9,
+    )
+
+
+def _coalition_context() -> GameContext:
+    """Context for coalition game (characteristic function)."""
+    return GameContext(
+        raw_scenario="Three players form coalitions. Characteristic function and Shapley value.",
+        players=[
+            Player(id="player_1", label="A"),
+            Player(id="player_2", label="B"),
+            Player(id="player_3", label="C"),
+        ],
+        actions={"player_1": ["In"], "player_2": ["In"], "player_3": ["In"]},
+        payoffs=[
+            Payoff(player="player_1", outcome="player_1", value=2.0),
+            Payoff(player="player_1", outcome="player_2", value=1.0),
+            Payoff(player="player_1", outcome="player_3", value=1.0),
+            Payoff(player="player_1", outcome="player_1,player_2", value=5.0),
+            Payoff(player="player_1", outcome="player_1,player_3", value=4.0),
+            Payoff(player="player_1", outcome="player_2,player_3", value=3.0),
+            Payoff(player="player_1", outcome="player_1,player_2,player_3", value=8.0),
+        ],
+        timing="simultaneous",
+        information="complete",
+        confidence=0.9,
+    )
+
+
+def _first_price_auction_context() -> GameContext:
+    """Context for first-price sealed-bid auction (valuations as payoffs)."""
+    return GameContext(
+        raw_scenario="Two bidders in a first-price sealed-bid auction. Highest bid wins.",
+        players=[
+            Player(id="player_1", label="Bidder 1"),
+            Player(id="player_2", label="Bidder 2"),
+        ],
+        actions={"player_1": ["Bid"], "player_2": ["Bid"]},
+        payoffs=[
+            Payoff(player="player_1", outcome="value", value=100.0),
+            Payoff(player="player_2", outcome="value", value=80.0),
+        ],
+        timing="simultaneous",
+        information="complete",
+        confidence=0.9,
+    )
+
+
+def _async_analyzer_override(analyzer):
+    """Return an async dependency override for get_analyzer."""
+    async def _():
+        return analyzer
+    return _
+
+
 def _make_mock_llm(parse_return: GameContext):
     mock = MagicMock()
     mock.parse_scenario = AsyncMock(return_value=parse_return)
@@ -93,15 +198,31 @@ def _make_mock_llm(parse_return: GameContext):
 
 
 @pytest.fixture
-def pipeline_client():
+def mock_llm_provider():
+    """Mock LLM provider for pipeline tests (avoids loading real model)."""
+    provider = MagicMock()
+    provider.health_check = AsyncMock(return_value=True)
+    provider.initialize = AsyncMock(return_value=True)
+    provider.close = AsyncMock(return_value=None)
+    provider.is_loaded = True
+    provider.get_status = MagicMock(
+        return_value={"loaded": True, "active_model": "mock", "model_path": None, "config": {}}
+    )
+    return provider
+
+
+@pytest.fixture
+def pipeline_client(mock_llm_provider):
     """TestClient with real analyzer dependencies; LLM is overridden per test."""
     store = SessionStore(ttl_minutes=60)
-    app.dependency_overrides[get_session_store] = lambda: store
-    app.dependency_overrides[get_llm_client] = lambda: MagicMock(health_check=AsyncMock(return_value=True))
-    app.state.start_time = 0
-    with TestClient(app) as c:
-        yield c, store
-    app.dependency_overrides.clear()
+    with patch("backend.src.llm.get_llm_provider", return_value=mock_llm_provider), patch(
+        "backend.src.api.routes.health.get_llm_provider", return_value=mock_llm_provider
+    ), patch("backend.src.api.main.get_llm_provider", return_value=mock_llm_provider):
+        app.dependency_overrides[get_session_store] = lambda: store
+        app.state.start_time = 0
+        with TestClient(app) as c:
+            yield c, store
+        app.dependency_overrides.clear()
 
 
 def test_salary_negotiation_scenario(pipeline_client):
@@ -114,7 +235,7 @@ def test_salary_negotiation_scenario(pipeline_client):
         verifier=EquilibriumVerifier(),
         session_store=store,
     )
-    client.app.dependency_overrides[get_analyzer] = lambda: analyzer
+    client.app.dependency_overrides[get_analyzer] = _async_analyzer_override(analyzer)
 
     response = client.post(
         "/analyze/",
@@ -141,7 +262,7 @@ def test_prisoners_dilemma_scenario(pipeline_client):
         verifier=EquilibriumVerifier(),
         session_store=store,
     )
-    client.app.dependency_overrides[get_analyzer] = lambda: analyzer
+    client.app.dependency_overrides[get_analyzer] = _async_analyzer_override(analyzer)
 
     response = client.post(
         "/analyze/",
@@ -165,7 +286,7 @@ def test_handles_ambiguous_scenario(pipeline_client):
         verifier=EquilibriumVerifier(),
         session_store=store,
     )
-    client.app.dependency_overrides[get_analyzer] = lambda: analyzer
+    client.app.dependency_overrides[get_analyzer] = _async_analyzer_override(analyzer)
 
     response = client.post(
         "/analyze/",
@@ -188,7 +309,7 @@ def test_response_time_under_5s(pipeline_client):
         verifier=EquilibriumVerifier(),
         session_store=store,
     )
-    client.app.dependency_overrides[get_analyzer] = lambda: analyzer
+    client.app.dependency_overrides[get_analyzer] = _async_analyzer_override(analyzer)
 
     start = time.perf_counter()
     response = client.post(
@@ -199,3 +320,58 @@ def test_response_time_under_5s(pipeline_client):
 
     assert response.status_code == 200
     assert elapsed < 5.0, f"Analysis took {elapsed:.2f}s, expected < 5s"
+
+
+# All game-type categories (with mocked LLM) to verify pipeline + solver per type
+_GAME_TYPE_CASES = [
+    ("prisoners_dilemma", _prisoners_dilemma_context, "Two players cooperate or defect; both defect equilibrium."),
+    ("nash_bargaining", _salary_negotiation_context, "Salary negotiation with outside options; Nash bargaining."),
+    ("matching_pennies", _matching_pennies_context, "Heads or tails, match or mismatch, zero-sum."),
+    ("stackelberg", _stackelberg_context, "Leader sets quantity first, follower observes. Stackelberg duopoly."),
+    ("coalition_game", _coalition_context, "Three players, coalitions, characteristic function, Shapley."),
+    ("first_price_auction", _first_price_auction_context, "Two bidders, first-price sealed-bid auction."),
+]
+
+
+@pytest.mark.parametrize("expected_classification,context_factory,scenario_text", _GAME_TYPE_CASES)
+def test_all_game_type_categories(pipeline_client, expected_classification, context_factory, scenario_text):
+    """Verify full pipeline (classify + solve) for each game-type category with mocked LLM."""
+    client, store = pipeline_client
+    mock_llm = _make_mock_llm(context_factory())
+    analyzer = Analyzer(
+        llm_service=mock_llm,
+        solver_factory=SolverFactory(),
+        verifier=EquilibriumVerifier(),
+        session_store=store,
+    )
+    client.app.dependency_overrides[get_analyzer] = _async_analyzer_override(analyzer)
+
+    response = client.post("/analyze/", json={"scenario": scenario_text})
+    assert response.status_code == 200, response.text
+    data = response.json()
+    assert data["classification"]["primary_classification"] == expected_classification, (
+        f"Expected {expected_classification}, got {data['classification']['primary_classification']}"
+    )
+    assert "solution" in data
+    assert data["solution"] is not None
+    # Solver should have produced a result (equilibrium or bargaining_solution or similar)
+    sol = data["solution"]
+    assert sol.get("equilibrium") is not None or sol.get("recommended_strategy"), (
+        "Solution should contain equilibrium or recommended_strategy"
+    )
+    # Visualization: API must return at least one valid viz for each game type
+    valid_viz_types = frozenset({
+        "matrix", "bar", "game_tree", "pareto_frontier", "timeline",
+        "strategy_simplex", "shapley_breakdown", "none",
+    })
+    assert "visualization" in data
+    viz_list = data["visualization"]
+    assert isinstance(viz_list, list), "visualization must be a list"
+    assert len(viz_list) >= 1, f"Expected at least one visualization for {expected_classification}"
+    for v in viz_list:
+        assert v.get("type") in valid_viz_types, f"Unknown visualization type: {v.get('type')}"
+        assert "data" in v
+    non_none = [v for v in viz_list if v.get("type") != "none"]
+    assert len(non_none) >= 1, (
+        f"Expected at least one non-none visualization for {expected_classification}, got {viz_list}"
+    )

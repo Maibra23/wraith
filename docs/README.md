@@ -1,61 +1,34 @@
 # Wraith Documentation
 
-Welcome to the Wraith project documentation. Wraith is a strategic decision intelligence tool that applies game theory to competitive scenarios: users describe situations in natural language; the system recommends optimal strategies with explanations and visualizations. The stack is **full**: backend (FastAPI, Hugging Face or Ollama LLM, solvers, verifiers), frontend (Next.js), and integration are implemented.
+Welcome to the Wraith project documentation. Wraith is a strategic decision intelligence tool that applies game theory to competitive scenarios: users describe situations in natural language; the system recommends optimal strategies with explanations and visualizations. The stack is **full**: backend (FastAPI + local LLM, solvers, verifiers), frontend (Next.js), and integration are implemented.
 
 ---
 
 ## Documentation Index
 
-### Getting started and architecture
+### Getting Started & Core Documentation
 
-- **[QUICKSTART.md](./QUICKSTART.md)** – Run backend and frontend locally or with Docker (HF_TOKEN, NEXT_PUBLIC_API_URL).
+- **[QUICKSTART.md](./QUICKSTART.md)** – Run backend and frontend locally or with Docker. Configure local LLM (Qwen3 GGUF models via llama-cpp-python).
 - **[ARCHITECTURE.md](./ARCHITECTURE.md)** – System diagram, components (frontend, backend, LLM, solvers, verifiers), data flow, design decisions.
 - **[API.md](./API.md)** – REST API reference: POST/GET /analyze, refine, health; authentication (X-API-Key); error format and codes.
-- **[END_TO_END_USER_JOURNEYS.md](./END_TO_END_USER_JOURNEYS.md)** – User flows (matrix game, bargaining), pipeline steps, and file references.
 - **[claude.md](./claude.md)** – Project context for Claude: overview, tech stack, directories, env vars, testing, quick reference.
-- **[MODEL_REGISTRY.md](./MODEL_REGISTRY.md)** – LLM model registry, fallback chain, and deployment notes.
 - **[specs/](../specs/)** – Technical specifications and API contracts.
 
-### LLM and E2E reports
+### User Journeys & Implementation
 
-- **[HUGGINGFACE_API_AND_E2E.md](./HUGGINGFACE_API_AND_E2E.md)** – Files that call Hugging Face, token/rate limits, API workflow, chat vs text_generation (if present).
-- **[E2E_HF_AUTO_MODEL_REPORT.md](./E2E_HF_AUTO_MODEL_REPORT.md)** – E2E test report when HF selects the model (HF_USE_AUTO_MODEL=1) (if present).
-- **[LLM_CHAT_VS_TEXT_GENERATION_REPORT.md](./LLM_CHAT_VS_TEXT_GENERATION_REPORT.md)** – Chat completion vs text_generation across registry models (if present).
+- **[END_TO_END_USER_JOURNEYS.md](./END_TO_END_USER_JOURNEYS.md)** – User flows (matrix game, bargaining), pipeline steps, and file references.
+- **[VISUALIZATION_COVERAGE.md](./VISUALIZATION_COVERAGE.md)** – Complete visualization system documentation: all 35 game types, 7 viz types, frontend components.
+- **[LOCAL_LLM_ISSUES_AND_FIXES.md](./LOCAL_LLM_ISSUES_AND_FIXES.md)** – Troubleshooting guide for local LLM setup, common issues, and solutions.
 
 ### Security
 
-- **[SECURITY_GUIDE.md](./SECURITY_GUIDE.md)** – User-facing security guide: prompt injection protection and best practices.
-- **[SECURITY_AUDIT.md](./SECURITY_AUDIT.md)** – Security audit: vulnerabilities, threat model, compliance.
-- **[SECURITY_CHECKLIST.md](./SECURITY_CHECKLIST.md)** – Pre-deployment security checklist and quick reference.
-
----
-
-## 🔐 Security Documentation Overview
-
-### For Users
-
-Start with **[SECURITY_GUIDE.md](./SECURITY_GUIDE.md)** to understand:
-- How prompt injection protection works
-- What happens to your input
-- Best practices for using the API
-- Examples of safe vs unsafe scenarios
-
-### For Developers
-
-Read **[SECURITY_AUDIT.md](./SECURITY_AUDIT.md)** for:
-- Complete threat model
-- Known vulnerabilities and mitigations
-- Security controls in place
-- OWASP Top 10 compliance
-- Remediation timeline
-
-### For DevOps/SRE
-
-Use **[SECURITY_CHECKLIST.md](./SECURITY_CHECKLIST.md)** for:
-- Pre-deployment checklist
-- Quick security validation commands
-- Emergency procedures
-- Continuous monitoring tasks
+- **[SECURITY.md](./SECURITY.md)** – Comprehensive security guide covering:
+  - Prompt injection protection and input sanitization
+  - Rate limiting and API authentication
+  - Secret management and deployment checklists
+  - Threat model, vulnerability assessment, OWASP compliance
+  - Incident response procedures
+  - Local LLM security considerations
 
 ---
 
@@ -71,12 +44,6 @@ python -c "import secrets; print('SECRET_KEY=' + secrets.token_hex(32))"
 python -c "from backend.src.utils.secrets import get_secrets_manager; \
            sm = get_secrets_manager(); \
            print('Valid!' if sm.validate_all() else 'Errors: ' + str(sm.get_validation_errors()))"
-
-# List configured secrets
-python -c "from backend.src.utils.secrets import get_secrets_manager; \
-           import json; \
-           sm = get_secrets_manager(); \
-           print(json.dumps(sm.list_secrets(), indent=2))"
 ```
 
 ### 2. Rate Limiting
@@ -108,16 +75,42 @@ curl -X POST http://localhost:8000/analyze/ \
 From repo root:
 
 ```bash
-# Backend tests (from repo root)
-pytest backend/tests/unit/ -v
-pytest backend/tests/integration/test_rate_limiting.py -v
+# Backend tests
+python -m pytest backend/tests/ -v
 
 # Validate security config
-python scripts/validate-security.py
+python scripts/validate-security.py  # if present
 
 # Audit dependencies
 pip-audit
 ```
+
+---
+
+## 📊 System Capabilities
+
+### Supported Game Types (35 Total)
+
+| Category | Count | Visualizations |
+|----------|-------|---------------|
+| Classic 2×2 Games | 8 | Matrix + Bar + Simplex |
+| Bargaining Games | 5 | Pareto Frontier + Bar + Tree |
+| Sequential Games | 4 | Game Tree + Matrix + Bar |
+| Repeated Games | 4 | Timeline + Matrix + Bar |
+| Multi-Player Games | 4 | Matrix (sliced) + Bar + Simplex |
+| Signaling Games | 3 | Game Tree + Bar |
+| Auction Games | 4 | Bar + Simplex |
+| Cooperative Games | 3 | Shapley Breakdown + Bar |
+
+See **[VISUALIZATION_COVERAGE.md](./VISUALIZATION_COVERAGE.md)** for detailed coverage analysis.
+
+### LLM Provider
+
+**Current:** Local inference with llama-cpp-python
+- **Models:** Qwen3 GGUF (8B/32B variants)
+- **Provider:** [backend/src/llm/local_provider.py](../backend/src/llm/local_provider.py)
+- **Config:** [backend/src/llm/config.py](../backend/src/llm/config.py) (env vars with `WRAITH_` prefix)
+- **Features:** GPU/CPU fallback, 90% VRAM cap, Qwen3 thinking tag handling
 
 ---
 
@@ -129,6 +122,7 @@ pip-audit
 - ✅ Rate limiting
 - ✅ Security headers
 - ✅ Secret management framework
+- ✅ Local LLM (no external API calls)
 - ⚠️ API authentication (optional in dev)
 
 ### Phase 2: Beta
@@ -146,26 +140,37 @@ pip-audit
 
 ---
 
-## 📊 Security Metrics
+## 🔐 Security Overview
 
-| Metric | Target | Status |
-|--------|--------|--------|
-| Security Test Coverage | > 80% | 60% ↗️ |
-| Dependency Vulnerabilities | 0 High/Critical | TBD |
-| OWASP Top 10 Coverage | 100% | 85% |
-| Mean Time to Patch | < 7 days | - |
+Wraith implements multiple layers of security controls:
+
+### For Users
+- **Prompt Injection Protection:** Multi-layered defense with input sanitization and XML tag boundaries
+- **Rate Limiting:** Prevents abuse and DoS attacks (configurable per endpoint)
+- **API Authentication:** Optional API key auth for production deployments
+- **Local LLM:** No data sent to external APIs; all inference runs locally
+
+### For Developers
+- **Threat Model:** Complete analysis in [SECURITY.md](./SECURITY.md#threat-model)
+- **Vulnerability Assessment:** OWASP Top 10 compliance, known issues tracking
+- **Security Controls:** Input validation, output encoding, CORS, security headers
+- **Testing:** Unit + integration tests for security features
+
+### For DevOps/SRE
+- **Deployment Checklist:** Pre-deployment security validation
+- **Monitoring:** Security event logging, rate limit tracking
+- **Incident Response:** Defined procedures and escalation paths
+
+See **[SECURITY.md](./SECURITY.md)** for complete details.
 
 ---
 
 ## 🚨 Security Contacts
 
 - **Report vulnerabilities:** security@wraith-project.com
-- **Security team:** [Team contact]
-- **On-call:** [PagerDuty rotation]
+- **Responsible disclosure policy:** See [SECURITY.md - Responsible Disclosure](./SECURITY.md#responsible-disclosure)
 
 ### Responsible Disclosure
-
-We follow a responsible disclosure policy:
 
 1. **Report** - Email security@wraith-project.com with details
 2. **Acknowledgment** - We respond within 24 hours
@@ -204,25 +209,25 @@ We follow a responsible disclosure policy:
 
 | Document | Owner | Review Frequency | Last Updated |
 |----------|-------|------------------|--------------|
-| README.md | Docs | On change | 2026-02-07 |
+| README.md | Docs | On change | 2026-02-10 |
 | QUICKSTART.md, ARCHITECTURE.md, API.md | Engineering | On change | 2026-02-07 |
-| SECURITY_GUIDE.md | Product | Quarterly | 2026-02-04 |
-| SECURITY_AUDIT.md | Security Team | Monthly | 2026-02-04 |
-| SECURITY_CHECKLIST.md | DevOps | Monthly | 2026-02-04 |
+| SECURITY.md | Security Team | Monthly | 2026-02-10 |
+| VISUALIZATION_COVERAGE.md | Engineering | On change | 2026-02-10 |
+| LOCAL_LLM_ISSUES_AND_FIXES.md | Engineering | As needed | 2026-02-05 |
 
-**Next Review:** 2026-03-04
+**Next Review:** 2026-03-10
 
 ---
 
 ## 📝 Contributing to Documentation
 
-To update security documentation:
+To update documentation:
 
-1. Create a branch: `git checkout -b docs/security-update`
+1. Create a branch: `git checkout -b docs/update-description`
 2. Make changes to relevant .md files
-3. Run spell check: `npm run spellcheck:docs`
+3. Run spell check (if available): `npm run spellcheck:docs`
 4. Submit PR with label `documentation`
-5. Security team reviews and approves
+5. Team reviews and approves
 
 **Style Guide:**
 - Use clear, concise language
@@ -230,9 +235,10 @@ To update security documentation:
 - Add links to related docs
 - Keep checklists actionable
 - Update version history
+- Use relative links for internal docs
 
 ---
 
-**Version:** 1.0  
-**Last Updated:** 2026-02-07  
+**Version:** 2.0
+**Last Updated:** 2026-02-10
 **Maintained By:** Wraith Team

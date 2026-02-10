@@ -112,6 +112,8 @@ class PayoffMatrix:
                 continue
             outcome = (po.outcome or "").strip()
             i, j = None, None
+
+            # Method 1: Index format "i_j"
             if "_" in outcome:
                 parts = outcome.split("_", 1)
                 try:
@@ -119,12 +121,51 @@ class PayoffMatrix:
                     j = int(parts[1].strip())
                 except ValueError:
                     pass
+
+            # Method 2: Comma-separated "action_p1, action_p2" format
             if i is None or j is None:
+                if "," in outcome:
+                    parts = [p.strip().lower() for p in outcome.split(",", 1)]
+                    if len(parts) == 2:
+                        p1_part, p2_part = parts
+                        for ii, a0 in enumerate(actions_0):
+                            if a0.lower() == p1_part or a0.lower() in p1_part:
+                                for jj, a1 in enumerate(actions_1):
+                                    if a1.lower() == p2_part or a1.lower() in p2_part:
+                                        i, j = ii, jj
+                                        break
+                                if i is not None:
+                                    break
+
+            # Method 3: Both action names present (case-insensitive, for non-ambiguous actions)
+            if i is None or j is None:
+                outcome_lower = outcome.lower()
                 for ii, a0 in enumerate(actions_0):
                     for jj, a1 in enumerate(actions_1):
-                        if a0 in outcome and a1 in outcome:
+                        if a0.lower() in outcome_lower and a1.lower() in outcome_lower:
                             i, j = ii, jj
                             break
+                    if i is not None:
+                        break
+
+            # Method 4: Fuzzy — match individual words from action names
+            if i is None or j is None:
+                outcome_lower = outcome.lower()
+                best_i, best_j, best_score = None, None, 0
+                for ii, a0 in enumerate(actions_0):
+                    for jj, a1 in enumerate(actions_1):
+                        score = 0
+                        for word in a0.lower().split():
+                            if len(word) > 2 and word in outcome_lower:
+                                score += 1
+                        for word in a1.lower().split():
+                            if len(word) > 2 and word in outcome_lower:
+                                score += 1
+                        if score > best_score:
+                            best_i, best_j, best_score = ii, jj, score
+                if best_score >= 2:
+                    i, j = best_i, best_j
+
             if i is not None and j is not None and 0 <= i < n0 and 0 <= j < n1:
                 payoffs[player_idx][i, j] = po.value
         if np.any(np.isnan(payoffs[0])) or np.any(np.isnan(payoffs[1])):

@@ -81,13 +81,15 @@ async def rate_limit_handler(request: Request, exc: RateLimitExceeded) -> Respon
             retry_after = int(exc.detail.reset_in)
         except (TypeError, ValueError):
             pass
-    return error_response(
+    resp = error_response(
         request,
         status_code=429,
         code="rate_limit_exceeded",
         message="Too many requests. Wait a moment.",
         details={"retry_after": retry_after},
     )
+    resp.headers["Retry-After"] = str(retry_after)
+    return resp
 
 
 async def llm_error_handler(request: Request, exc: LLMError) -> Response:

@@ -6,7 +6,10 @@
       "Bash(python:*)",
       "Bash(del:*)",
       "Bash(npx shadcn@latest add:*)",
-      "Bash(pip install:*)"
+      "Bash(pip install:*)",
+      "Bash(timeout:*)",
+      "Bash(curl:*)",
+      "Bash(npm install:*)"
     ]
   }
 }

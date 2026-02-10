@@ -4,7 +4,8 @@ API routes for game theory analysis.
 
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.responses import JSONResponse
 
 from backend.src.api.dependencies import get_analyzer, get_session_store
 from backend.src.api.middleware import SessionNotFoundError, limiter, get_rate_limits
@@ -81,10 +82,19 @@ def _format_response(result: AnalysisResult) -> AnalysisResponse:
         ),
     )
 
+    # Extract assumption strings from the assumption objects
+    # Each assumption may be a dict with 'assumption' key or a plain string
+    assumptions_list = []
+    for item in (result.assumptions or []):
+        if isinstance(item, dict) and "assumption" in item:
+            assumptions_list.append(item["assumption"])
+        elif isinstance(item, str):
+            assumptions_list.append(item)
+    
     explanation_response = Explanation(
         reasoning=result.explanation if result.explanation else "",
         tradeoffs="",  # Analyzer currently does not generate tradeoffs
-        assumptions=result.assumptions or [],
+        assumptions=assumptions_list,
     )
 
     interactive_params_response: Dict[str, InteractiveParam] = {}
@@ -124,14 +134,16 @@ def _format_response(result: AnalysisResult) -> AnalysisResponse:
 @limiter.limit(rate_limits["analyze"])
 async def analyze_scenario(
     request: Request,
+    response: Response,
     analyze_request: AnalyzeRequest,
     analyzer: Any = Depends(get_analyzer),
     session_store: Any = Depends(get_session_store),
-) -> AnalysisResponse:
+) -> JSONResponse:
     """Analyze a game theory scenario."""
     analysis_result = await analyzer.analyze(analyze_request.scenario)
     session_store.save(analysis_result)
-    return _format_response(analysis_result)
+    formatted = _format_response(analysis_result)
+    return JSONResponse(content=formatted.model_dump(mode="json"))
 
 
 def _cache_key(session_id: str) -> str:
@@ -147,9 +159,10 @@ def _cache_key(session_id: str) -> str:
 async def get_analysis(
     session_id: str,
     request: Request,
+    response: Response,
     session_store: Any = Depends(get_session_store),
     cache: Any = Depends(get_analysis_cache),
-) -> AnalysisResponse:
+) -> JSONResponse:
     """
     Retrieve a previous analysis by session ID.
     Returns 404 if session not found or expired.
@@ -157,13 +170,14 @@ async def get_analysis(
     """
     cached = cache.get(_cache_key(session_id))
     if cached is not None:
-        return AnalysisResponse(**cached)
+        return JSONResponse(content=cached)
     analysis_result = session_store.get(session_id)
     if not analysis_result:
         raise SessionNotFoundError("Session not found")
-    response = _format_response(analysis_result)
-    cache.set(_cache_key(session_id), response.model_dump(), TTL_ANALYSIS_RESULT)
-    return response
+    formatted = _format_response(analysis_result)
+    response_dict = formatted.model_dump(mode="json")
+    cache.set(_cache_key(session_id), response_dict, TTL_ANALYSIS_RESULT)
+    return JSONResponse(content=response_dict)
 
 
 @router.post(
@@ -175,11 +189,12 @@ async def get_analysis(
 async def refine_analysis(
     session_id: str,
     request: Request,
+    response: Response,
     refine_request: RefineRequest,
     analyzer: Any = Depends(get_analyzer),
     session_store: Any = Depends(get_session_store),
     cache: Any = Depends(get_analysis_cache),
-) -> AnalysisResponse:
+) -> JSONResponse:
     """
     Refine an analysis with updated parameters.
     Re-runs the analysis from the solving step with new parameters.
@@ -192,4 +207,5 @@ async def refine_analysis(
     refined_result = await analyzer.refine(session_id, refine_request.param_adjustments)
     session_store.save(refined_result)
     cache.delete(_cache_key(session_id))
-    return _format_response(refined_result)
+    formatted = _format_response(refined_result)
+    return JSONResponse(content=formatted.model_dump(mode="json"))

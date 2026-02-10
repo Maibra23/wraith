@@ -43,7 +43,9 @@ Extract into JSON with these fields:
    Example: {{"player_1": ["Accept", "Reject"], "player_2": ["Offer high", "Offer low"]}}
 
 4. payoffs: Array of known payoffs (ONLY if explicitly stated in scenario)
-   Each payoff: {{"player": "player_1", "outcome": "description", "value": 50000, "unit": "USD"}}
+   Each payoff: {{"player": "player_1", "outcome": "action_of_p1, action_of_p2", "value": 50000, "unit": "USD"}}
+   IMPORTANT: For matrix/simultaneous games with explicit payoff values, the outcome field MUST contain
+   both players' action names (e.g. "Keep Price High, Cut Price") so the payoff can be placed in the matrix.
    Leave as empty array [] if no payoffs are explicitly stated.
 
 5. timing: One of "simultaneous", "sequential", or "repeated"
@@ -91,9 +93,9 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
             },
         },
         {
-            "scenario": "Our company and our main competitor are both deciding on prices for the holiday season. If we both keep prices high, we each make good profits. If one of us cuts prices, that one gets more customers but lower margins. If we both cut, we both suffer losses.",
+            "scenario": "Our company and our main competitor are both deciding on prices for the holiday season. If we both keep prices high, we each make $5M. If one cuts and the other keeps high, the cutter gets $8M and the other gets $1M. If we both cut prices, we each get $2M.",
             "output": {
-                "raw_scenario": "Our company and our main competitor are both deciding on prices for the holiday season. If we both keep prices high, we each make good profits. If one of us cuts prices, that one gets more customers but lower margins. If we both cut, we both suffer losses.",
+                "raw_scenario": "Our company and our main competitor are both deciding on prices for the holiday season. If we both keep prices high, we each make $5M. If one cuts and the other keeps high, the cutter gets $8M and the other gets $1M. If we both cut prices, we each get $2M.",
                 "players": [
                     {"id": "player_1", "label": "Our Company", "role": "Retailer setting holiday prices"},
                     {"id": "player_2", "label": "Competitor", "role": "Competing retailer"},
@@ -102,14 +104,23 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
                     "player_1": ["Keep prices high", "Cut prices"],
                     "player_2": ["Keep prices high", "Cut prices"],
                 },
-                "payoffs": [],
+                "payoffs": [
+                    {"player": "player_1", "outcome": "Keep prices high, Keep prices high", "value": 5, "unit": "M USD"},
+                    {"player": "player_2", "outcome": "Keep prices high, Keep prices high", "value": 5, "unit": "M USD"},
+                    {"player": "player_1", "outcome": "Cut prices, Keep prices high", "value": 8, "unit": "M USD"},
+                    {"player": "player_2", "outcome": "Cut prices, Keep prices high", "value": 1, "unit": "M USD"},
+                    {"player": "player_1", "outcome": "Keep prices high, Cut prices", "value": 1, "unit": "M USD"},
+                    {"player": "player_2", "outcome": "Keep prices high, Cut prices", "value": 8, "unit": "M USD"},
+                    {"player": "player_1", "outcome": "Cut prices, Cut prices", "value": 2, "unit": "M USD"},
+                    {"player": "player_2", "outcome": "Cut prices, Cut prices", "value": 2, "unit": "M USD"},
+                ],
                 "timing": "simultaneous",
                 "information": "complete",
                 "outside_options": None,
                 "power_dynamics": None,
                 "constraints": ["Holiday season timing"],
-                "confidence": 0.9,
-                "ambiguities": ["Exact profit values not specified", "Definition of 'good profits' unclear"],
+                "confidence": 0.95,
+                "ambiguities": [],
             },
         },
         {
