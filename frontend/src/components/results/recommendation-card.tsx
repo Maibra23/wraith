@@ -86,13 +86,13 @@ export function RecommendationCard({
         <p className="text-sm text-foreground">{outcome}</p>
       </div>
       <div>
-        <div className="flex justify-between text-xs text-foreground-muted mb-1">
-          <span>Confidence</span>
-          <span>{confidencePct}%</span>
+        <div className="flex justify-between items-baseline text-foreground-muted mb-2">
+          <span className="text-xs">Confidence</span>
+          <span className="text-2xl font-bold text-foreground tabular-nums">{confidencePct}%</span>
         </div>
-        <div className="h-2 w-full rounded-full bg-background-elevated overflow-hidden">
+        <div className="h-4 w-full rounded-full bg-background-elevated overflow-hidden">
           <div
-            className="h-full rounded-full bg-primary transition-all duration-300"
+            className="h-full rounded-full bg-gradient-to-r from-primary to-blue-400 transition-all duration-700 ease-out"
             style={{ width: `${confidencePct}%` }}
           />
         </div>
