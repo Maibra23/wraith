@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Header } from "@/components/layout/header";
 import { Container } from "@/components/layout/container";
 import { HeroSection } from "@/components/input/hero-section";
 import { ScenarioInput } from "@/components/input/scenario-input";
@@ -42,8 +41,7 @@ export default function Home() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header />
-      <main className="pt-[64px]">
+      <main className="pt-12">
         <Container className="py-12 max-w-3xl mx-auto">
           <HeroSection />
           <div className="space-y-6">
@@ -53,14 +51,14 @@ export default function Home() {
               onSubmit={handleSubmit}
               disabled={isLoading}
             />
-            <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
+            <div className="flex flex-col sm:flex-row gap-3 sm:items-center justify-center">
               <Button
                 onClick={handleSubmit}
                 disabled={scenario.trim().length < MIN_SCENARIO_LENGTH || isLoading}
                 size="lg"
                 className="w-full sm:w-auto"
               >
-                {isLoading ? "Analyzing…" : "Analyze"}
+                {isLoading ? "Analyzing…" : "Analyze scenario"}
               </Button>
               <span className="text-sm text-foreground-muted">
                 At least {MIN_SCENARIO_LENGTH} characters

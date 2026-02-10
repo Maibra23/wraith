@@ -2,7 +2,6 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Header } from "@/components/layout/header";
 import { Container } from "@/components/layout/container";
 import { HeroSection } from "@/components/input/hero-section";
 import { ScenarioInput } from "@/components/input/scenario-input";
@@ -53,8 +52,7 @@ export default function InputPage() {
 
   return (
     <div className="min-h-screen bg-background">
-      <Header />
-      <main className="pt-[64px]">
+      <main className="pt-12">
         <Container className="py-12 max-w-4xl mx-auto">
           {isLoading && analyzeStartTime ? (
             <AnalysisProgress startTime={analyzeStartTime} />
@@ -100,7 +98,7 @@ export default function InputPage() {
                       size="lg"
                       className="w-full"
                     >
-                      Analyze
+                      Analyze scenario
                     </Button>
                     <span className="text-sm text-foreground-muted">
                       At least {MIN_SCENARIO_LENGTH} characters
