@@ -230,9 +230,11 @@ class ExtensiveFormSolver(SolverBase):
     def _build_tree_from_context(self, context: GameContext) -> Optional[GameTree]:
         """
         Build a 2-player sequential tree from context: first player moves first,
-        second moves second. Outcome keys in payoffs should be "i_j" (action indices)
-        or "action0_action1".
+        second moves second. Uses PayoffMatrix._outcome_to_indices for robust
+        outcome parsing.
         """
+        from backend.src.solvers.payoff_matrix import PayoffMatrix
+
         players = context.players
         if len(players) < 2:
             return None
@@ -242,25 +244,23 @@ class ExtensiveFormSolver(SolverBase):
         actions1 = context.actions.get(p1_id, [])
         if not actions0 or not actions1:
             return None
-        # Build payoff matrix from context.payoffs: outcome -> (v0, v1)
+        n0, n1 = len(actions0), len(actions1)
+        # Build payoff matrix from context.payoffs using robust parsing
         payoff_map: Dict[Tuple[int, int], Dict[str, float]] = {}
         for pay in context.payoffs:
-            outcome = pay.outcome.strip()
-            if "_" in outcome:
-                parts = outcome.split("_", 1)
-                try:
-                    i = int(parts[0].strip())
-                    j = int(parts[1].strip())
-                except ValueError:
-                    continue
+            result = PayoffMatrix._outcome_to_indices(
+                pay.outcome, actions0, actions1, n0, n1
+            )
+            if result is not None:
+                i, j = result
                 if (i, j) not in payoff_map:
                     payoff_map[(i, j)] = {p0_id: 0.0, p1_id: 0.0}
                 payoff_map[(i, j)][pay.player] = pay.value
-        if len(payoff_map) < len(actions0) * len(actions1):
-            for i in range(len(actions0)):
-                for j in range(len(actions1)):
-                    if (i, j) not in payoff_map:
-                        payoff_map[(i, j)] = {p0_id: 0.0, p1_id: 0.0}
+        # Fill missing cells with zeros
+        for i in range(n0):
+            for j in range(n1):
+                if (i, j) not in payoff_map:
+                    payoff_map[(i, j)] = {p0_id: 0.0, p1_id: 0.0}
         def payoff_func(a0: str, a1: str) -> Dict[str, float]:
             try:
                 i = actions0.index(a0)

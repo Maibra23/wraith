@@ -156,14 +156,8 @@ class BargainingSolver(SolverBase):
             )
         pid1 = context.players[0].id
         pid2 = context.players[1].id
-        d1 = outside.get(pid1)
-        d2 = outside.get(pid2)
-        if d1 is None or d2 is None:
-            return SolverResult(
-                success=False,
-                solver_name=self.name,
-                error_message="Both players must have BATNA in outside_options.",
-            )
+        d1 = outside.get(pid1, 0.0)
+        d2 = outside.get(pid2, 0.0)
         total_value = self._infer_total_value(context, d1, d2)
         power = estimate_bargaining_power(context)
         setup = BargainingSetup(

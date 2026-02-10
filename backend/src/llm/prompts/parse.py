@@ -18,7 +18,11 @@ class ParsePrompt(PromptTemplate):
 IMPORTANT CONSTRAINTS:
 1. Extract ONLY what is explicitly stated or clearly implied
 2. Mark uncertain elements in the "ambiguities" list
-3. Do NOT invent payoff values - leave payoffs empty if not stated
+3. For payoffs:
+   - If EXACT numeric values are stated, use them.
+   - If the scenario describes RELATIVE outcomes qualitatively (e.g. "both profit", "one gains at the other's expense"),
+     assign reasonable numeric payoff values that capture the described ranking. Use simple integers (e.g. 0-10 scale).
+   - Only leave payoffs as empty array [] if you truly cannot determine even relative rankings of outcomes.
 4. Do NOT calculate or solve anything - just extract structure
 5. Preserve the original scenario text in raw_scenario
 
@@ -44,8 +48,14 @@ Extract into JSON with these fields:
 
 4. payoffs: Array of known payoffs (ONLY if explicitly stated in scenario)
    Each payoff: {{"player": "player_1", "outcome": "action_of_p1, action_of_p2", "value": 50000, "unit": "USD"}}
-   IMPORTANT: For matrix/simultaneous games with explicit payoff values, the outcome field MUST contain
-   both players' action names (e.g. "Keep Price High, Cut Price") so the payoff can be placed in the matrix.
+   CRITICAL RULES FOR THE "outcome" FIELD:
+   - The outcome MUST be exactly two action names separated by a comma: "Action1, Action2"
+   - First action = player_1's action, Second action = player_2's action
+   - Use the EXACT action names from the actions field (field 3 above)
+   - Example: if actions are {{"player_1": ["Keep prices high", "Cut prices"], "player_2": ["Keep prices high", "Cut prices"]}}
+     then outcomes must be: "Keep prices high, Keep prices high", "Keep prices high, Cut prices", etc.
+   - Do NOT use descriptions like "both cooperate" or "mutual defection" — use action names directly
+   - Do NOT include player labels in the outcome — only action names
    Leave as empty array [] if no payoffs are explicitly stated.
 
 5. timing: One of "simultaneous", "sequential", or "repeated"

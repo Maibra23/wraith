@@ -12,7 +12,11 @@
       "Bash(npm install:*)",
       "Bash(cd:*)",
       "Bash(npx next lint)",
-      "Bash(npx next build:*)"
+      "Bash(npx next build:*)",
+      "Bash(tasklist:*)",
+      "Bash(findstr:*)",
+      "Bash(taskkill:*)",
+      "Bash(netstat:*)"
     ]
   }
 }
