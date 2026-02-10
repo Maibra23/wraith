@@ -5,11 +5,16 @@ Provides PayoffMatrix class, standard game matrices, and utility functions
 for dominant strategy and Pareto optimality.
 """
 
-from typing import Dict, List, Optional
+import logging
+import re
+from difflib import SequenceMatcher
+from typing import Dict, List, Optional, Tuple
 
 import numpy as np
 
 from backend.src.models.game import GameContext
+
+logger = logging.getLogger(__name__)
 
 
 class PayoffMatrix:
@@ -94,6 +99,158 @@ class PayoffMatrix:
         action_names = {player_1_id: list(p1_actions), player_2_id: list(p2_actions)}
         return cls(player_ids=player_ids, action_names=action_names, payoffs=[a1, a2])
 
+    @staticmethod
+    def _normalize(text: str) -> str:
+        """Normalize text for comparison: lowercase, strip noise words, collapse whitespace."""
+        text = text.lower().strip()
+        # Remove common LLM noise words that don't affect action matching
+        noise = [
+            r"\bboth\b", r"\bchoose\b", r"\bplayer\s*\d*\b", r"\bplays?\b",
+            r"\bselects?\b", r"\bpicks?\b", r"\bopt(?:s|ed)?\s+for\b",
+            r"\bwhen\b", r"\bthey\b", r"\bthe\b", r"\ba\b", r"\ban\b",
+            r"\bto\b", r"\bwith\b",
+        ]
+        for pattern in noise:
+            text = re.sub(pattern, " ", text)
+        return " ".join(text.split())
+
+    @classmethod
+    def _outcome_to_indices(
+        cls,
+        outcome: str,
+        actions_0: List[str],
+        actions_1: List[str],
+        n0: int,
+        n1: int,
+    ) -> Optional[Tuple[int, int]]:
+        """Parse outcome string to (i, j) indices. Returns None if unrecognized.
+
+        Uses a cascade of increasingly flexible strategies:
+        1. Numeric index format "i_j"
+        2. Separator-based splitting with flexible action matching
+        3. Substring matching (both action names present)
+        4. Fuzzy word matching
+        5. Sequence similarity (difflib) matching
+        6. "Both X" pattern for symmetric actions
+        """
+        outcome = " ".join((outcome or "").strip().split())
+        if not outcome:
+            return None
+
+        # --- Method 1: Index format "i_j" (e.g. "0_1", " 0 _ 1 ") ---
+        idx_match = re.match(r"^\s*(\d+)\s*[_\-]\s*(\d+)\s*$", outcome)
+        if idx_match:
+            i, j = int(idx_match.group(1)), int(idx_match.group(2))
+            if 0 <= i < n0 and 0 <= j < n1:
+                return (i, j)
+
+        # Precompute normalized action names for matching
+        norm_actions_0 = [cls._normalize(a) for a in actions_0]
+        norm_actions_1 = [cls._normalize(a) for a in actions_1]
+
+        def match_action(part: str, actions_raw: List[str], actions_norm: List[str]) -> Optional[int]:
+            """Match a text fragment to an action, using multiple strategies."""
+            part_norm = cls._normalize(part)
+            if not part_norm:
+                return None
+            # Exact normalized match
+            for idx, an in enumerate(actions_norm):
+                if an == part_norm:
+                    return idx
+            # Substring containment (either direction)
+            for idx, an in enumerate(actions_norm):
+                if an in part_norm or part_norm in an:
+                    return idx
+            # Sequence similarity
+            best_idx, best_ratio = None, 0.0
+            for idx, an in enumerate(actions_norm):
+                ratio = SequenceMatcher(None, part_norm, an).ratio()
+                if ratio > best_ratio:
+                    best_idx, best_ratio = idx, ratio
+            if best_ratio >= 0.6:
+                return best_idx
+            return None
+
+        # --- Method 2: Separator-based splitting ---
+        separators = [",", " and ", " / ", " | ", ";", " vs ", " vs. ", " - "]
+        for sep in separators:
+            if sep in outcome.lower():
+                # Split on separator (case-insensitive for word separators)
+                if len(sep.strip()) > 0 and sep.strip().isalpha():
+                    idx = outcome.lower().find(sep.lower())
+                    parts = [outcome[:idx], outcome[idx + len(sep):]]
+                else:
+                    parts = outcome.split(sep, 1)
+                parts = [p.strip() for p in parts]
+                if len(parts) == 2 and parts[0] and parts[1]:
+                    # Try forward order: p0_action, p1_action
+                    i0 = match_action(parts[0], actions_0, norm_actions_0)
+                    j0 = match_action(parts[1], actions_1, norm_actions_1)
+                    if i0 is not None and j0 is not None:
+                        return (i0, j0)
+                    # Try reversed order
+                    i0 = match_action(parts[1], actions_0, norm_actions_0)
+                    j0 = match_action(parts[0], actions_1, norm_actions_1)
+                    if i0 is not None and j0 is not None:
+                        return (i0, j0)
+
+        # --- Method 3: Both action names present as substrings ---
+        outcome_lower = outcome.lower()
+        outcome_norm = cls._normalize(outcome)
+        for ii, a0 in enumerate(actions_0):
+            for jj, a1 in enumerate(actions_1):
+                a0l = a0.lower()
+                a1l = a1.lower()
+                if a0l in outcome_lower and a1l in outcome_lower:
+                    return (ii, jj)
+                # Also try normalized
+                if norm_actions_0[ii] in outcome_norm and norm_actions_1[jj] in outcome_norm:
+                    return (ii, jj)
+
+        # --- Method 4: "Both X" pattern (symmetric games) ---
+        both_match = re.match(r"(?:both|mutual|each)\s+(.+)", outcome_lower)
+        if both_match:
+            action_text = both_match.group(1).strip()
+            i0 = match_action(action_text, actions_0, norm_actions_0)
+            j0 = match_action(action_text, actions_1, norm_actions_1)
+            if i0 is not None and j0 is not None:
+                return (i0, j0)
+
+        # --- Method 5: Fuzzy word matching ---
+        best_i, best_j, best_score = None, None, 0
+        for ii, a0 in enumerate(actions_0):
+            for jj, a1 in enumerate(actions_1):
+                score = 0
+                for word in a0.lower().split():
+                    if len(word) > 2 and word in outcome_lower:
+                        score += 1
+                for word in a1.lower().split():
+                    if len(word) > 2 and word in outcome_lower:
+                        score += 1
+                if score > best_score:
+                    best_i, best_j, best_score = ii, jj, score
+        if best_score >= 1:
+            return (best_i, best_j)
+
+        # --- Method 6: Sequence similarity on full outcome ---
+        best_i, best_j, best_ratio = None, None, 0.0
+        for ii in range(n0):
+            for jj in range(n1):
+                # Build candidate strings in various formats
+                candidates = [
+                    f"{actions_0[ii]}, {actions_1[jj]}",
+                    f"{actions_0[ii]} and {actions_1[jj]}",
+                    f"{actions_1[jj]}, {actions_0[ii]}",
+                ]
+                for cand in candidates:
+                    ratio = SequenceMatcher(None, outcome_lower, cand.lower()).ratio()
+                    if ratio > best_ratio:
+                        best_i, best_j, best_ratio = ii, jj, ratio
+        if best_ratio >= 0.55:
+            return (best_i, best_j)
+
+        return None
+
     @classmethod
     def from_game_context(cls, context: GameContext) -> "PayoffMatrix":
         if len(context.players) != 2:
@@ -106,73 +263,86 @@ class PayoffMatrix:
         n0, n1 = len(actions_0), len(actions_1)
         action_names = {pids[0]: actions_0, pids[1]: actions_1}
         payoffs = [np.full((n0, n1), np.nan), np.full((n0, n1), np.nan)]
+        unmatched_outcomes: List[str] = []
+
         for po in context.payoffs:
             player_idx = 0 if po.player == pids[0] else 1 if po.player == pids[1] else None
             if player_idx is None:
                 continue
-            outcome = (po.outcome or "").strip()
-            i, j = None, None
-
-            # Method 1: Index format "i_j"
-            if "_" in outcome:
-                parts = outcome.split("_", 1)
-                try:
-                    i = int(parts[0].strip())
-                    j = int(parts[1].strip())
-                except ValueError:
-                    pass
-
-            # Method 2: Comma-separated "action_p1, action_p2" format
-            if i is None or j is None:
-                if "," in outcome:
-                    parts = [p.strip().lower() for p in outcome.split(",", 1)]
-                    if len(parts) == 2:
-                        p1_part, p2_part = parts
-                        for ii, a0 in enumerate(actions_0):
-                            if a0.lower() == p1_part or a0.lower() in p1_part:
-                                for jj, a1 in enumerate(actions_1):
-                                    if a1.lower() == p2_part or a1.lower() in p2_part:
-                                        i, j = ii, jj
-                                        break
-                                if i is not None:
-                                    break
-
-            # Method 3: Both action names present (case-insensitive, for non-ambiguous actions)
-            if i is None or j is None:
-                outcome_lower = outcome.lower()
-                for ii, a0 in enumerate(actions_0):
-                    for jj, a1 in enumerate(actions_1):
-                        if a0.lower() in outcome_lower and a1.lower() in outcome_lower:
-                            i, j = ii, jj
-                            break
-                    if i is not None:
-                        break
-
-            # Method 4: Fuzzy — match individual words from action names
-            if i is None or j is None:
-                outcome_lower = outcome.lower()
-                best_i, best_j, best_score = None, None, 0
-                for ii, a0 in enumerate(actions_0):
-                    for jj, a1 in enumerate(actions_1):
-                        score = 0
-                        for word in a0.lower().split():
-                            if len(word) > 2 and word in outcome_lower:
-                                score += 1
-                        for word in a1.lower().split():
-                            if len(word) > 2 and word in outcome_lower:
-                                score += 1
-                        if score > best_score:
-                            best_i, best_j, best_score = ii, jj, score
-                if best_score >= 2:
-                    i, j = best_i, best_j
-
-            if i is not None and j is not None and 0 <= i < n0 and 0 <= j < n1:
-                payoffs[player_idx][i, j] = po.value
-        if np.any(np.isnan(payoffs[0])) or np.any(np.isnan(payoffs[1])):
-            raise ValueError(
-                "Cannot build PayoffMatrix: payoffs incomplete or outcome format not recognized. "
-                "Use outcome 'i_j' for indices or include action names in outcome."
+            result = cls._outcome_to_indices(
+                po.outcome, actions_0, actions_1, n0, n1
             )
+            if result is not None:
+                i, j = result
+                payoffs[player_idx][i, j] = po.value
+            else:
+                unmatched_outcomes.append(po.outcome)
+
+        if unmatched_outcomes:
+            logger.warning(
+                "PayoffMatrix: %d outcome(s) could not be matched to action indices: %s",
+                len(unmatched_outcomes),
+                unmatched_outcomes[:5],
+            )
+
+        # --- Partial recovery: fill missing cells ---
+        missing_0 = np.isnan(payoffs[0])
+        missing_1 = np.isnan(payoffs[1])
+        total_cells = n0 * n1
+        filled_0 = total_cells - int(np.sum(missing_0))
+        filled_1 = total_cells - int(np.sum(missing_1))
+
+        if np.any(missing_0) or np.any(missing_1):
+            # Strategy A: If we have one player's payoffs complete but other is missing,
+            # and the game looks symmetric, mirror the payoffs.
+            if filled_0 == total_cells and filled_1 == 0 and n0 == n1:
+                payoffs[1] = payoffs[0].T
+                logger.info("PayoffMatrix: mirrored player_0 payoffs to player_1 (symmetric assumption)")
+            elif filled_1 == total_cells and filled_0 == 0 and n0 == n1:
+                payoffs[0] = payoffs[1].T
+                logger.info("PayoffMatrix: mirrored player_1 payoffs to player_0 (symmetric assumption)")
+
+            # Strategy B: Fill remaining NaN cells with 0.0 if we have at least 50% coverage
+            missing_0 = np.isnan(payoffs[0])
+            missing_1 = np.isnan(payoffs[1])
+            filled_0 = total_cells - int(np.sum(missing_0))
+            filled_1 = total_cells - int(np.sum(missing_1))
+            coverage = (filled_0 + filled_1) / (2 * total_cells) if total_cells > 0 else 0
+
+            if coverage >= 0.5:
+                if np.any(missing_0):
+                    payoffs[0] = np.nan_to_num(payoffs[0], nan=0.0)
+                    logger.warning(
+                        "PayoffMatrix: filled %d missing player_0 cells with 0.0",
+                        int(np.sum(missing_0)),
+                    )
+                if np.any(missing_1):
+                    payoffs[1] = np.nan_to_num(payoffs[1], nan=0.0)
+                    logger.warning(
+                        "PayoffMatrix: filled %d missing player_1 cells with 0.0",
+                        int(np.sum(missing_1)),
+                    )
+            else:
+                # Build diagnostic message
+                diag_parts = [
+                    f"Matrix requires {total_cells} cells per player "
+                    f"({n0} actions x {n1} actions) but only "
+                    f"{filled_0}/{total_cells} filled for {pids[0]}, "
+                    f"{filled_1}/{total_cells} for {pids[1]}."
+                ]
+                if unmatched_outcomes:
+                    diag_parts.append(
+                        f"Unmatched outcomes: {unmatched_outcomes[:3]}"
+                    )
+                diag_parts.append(
+                    f"Actions: {pids[0]}={actions_0}, {pids[1]}={actions_1}. "
+                    "Outcomes must reference action names (e.g. 'Action1, Action2') "
+                    "or use index format 'i_j'."
+                )
+                raise ValueError(
+                    "Cannot build PayoffMatrix: payoffs incomplete. " + " ".join(diag_parts)
+                )
+
         return cls(player_ids=pids, action_names=action_names, payoffs=payoffs)
 
 
@@ -210,6 +380,78 @@ MATCHING_PENNIES_MATRIX = PayoffMatrix.from_explicit(
     [[1, -1], [-1, 1]],
     [[-1, 1], [1, -1]],
 )
+
+STAG_HUNT_MATRIX = PayoffMatrix.from_explicit(
+    ["Stag", "Hare"],
+    ["Stag", "Hare"],
+    [[4, 0], [3, 3]],
+    [[4, 3], [0, 3]],
+)
+
+DEADLOCK_MATRIX = PayoffMatrix.from_explicit(
+    ["Cooperate", "Defect"],
+    ["Cooperate", "Defect"],
+    [[1, 0], [3, 2]],
+    [[1, 3], [0, 2]],
+)
+
+HARMONY_MATRIX = PayoffMatrix.from_explicit(
+    ["Cooperate", "Defect"],
+    ["Cooperate", "Defect"],
+    [[4, 3], [2, 1]],
+    [[4, 2], [3, 1]],
+)
+
+# Map GameType values to canonical (payoff_p1, payoff_p2) arrays for fallback.
+# Action names will be taken from the GameContext if available.
+CANONICAL_PAYOFFS: Dict[str, Tuple[List[List[float]], List[List[float]]]] = {
+    "prisoners_dilemma": ([[3, 0], [5, 1]], [[3, 5], [0, 1]]),
+    "chicken": ([[0, -1], [1, -10]], [[0, 1], [-1, -10]]),
+    "stag_hunt": ([[4, 0], [3, 3]], [[4, 3], [0, 3]]),
+    "battle_of_sexes": ([[2, 0], [0, 1]], [[1, 0], [0, 2]]),
+    "matching_pennies": ([[1, -1], [-1, 1]], [[-1, 1], [1, -1]]),
+    "coordination": ([[2, 0], [0, 2]], [[2, 0], [0, 2]]),
+    "deadlock": ([[1, 0], [3, 2]], [[1, 3], [0, 2]]),
+    "harmony": ([[4, 3], [2, 1]], [[4, 2], [3, 1]]),
+}
+
+
+def build_canonical_matrix(
+    game_type_value: str,
+    context: "GameContext",
+) -> Optional["PayoffMatrix"]:
+    """Build a PayoffMatrix using canonical payoffs for a known game type.
+
+    Uses the action names from *context* (so the equilibrium references the
+    user's actual labels) but substitutes standard textbook payoffs.
+    Returns None if the game type has no canonical payoffs or context has
+    wrong player count / action count.
+    """
+    canonical = CANONICAL_PAYOFFS.get(game_type_value)
+    if canonical is None:
+        return None
+    p1_payoffs, p2_payoffs = canonical
+    n_rows = len(p1_payoffs)
+    n_cols = len(p1_payoffs[0]) if p1_payoffs else 0
+    if len(context.players) != 2:
+        return None
+    pid0 = context.players[0].id
+    pid1 = context.players[1].id
+    actions_0 = context.actions.get(pid0, [])
+    actions_1 = context.actions.get(pid1, [])
+    # If the context has exactly the right number of actions, use them.
+    # Otherwise, generate default names.
+    if len(actions_0) != n_rows:
+        actions_0 = [f"Action {i+1}" for i in range(n_rows)]
+    if len(actions_1) != n_cols:
+        actions_1 = [f"Action {i+1}" for i in range(n_cols)]
+    try:
+        return PayoffMatrix.from_explicit(
+            actions_0, actions_1, p1_payoffs, p2_payoffs,
+            player_1_id=pid0, player_2_id=pid1,
+        )
+    except ValueError:
+        return None
 
 
 def find_dominant_strategy(matrix: PayoffMatrix, player_idx: int) -> Optional[int]:

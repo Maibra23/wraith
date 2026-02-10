@@ -188,16 +188,28 @@ class GameContext(BaseModel):
     @classmethod
     def normalize_outside_options(cls, v: Any) -> Any:
         """
-        Accept LLM output where BATNA values may be null; coerce null to 0.0.
+        Accept LLM output where BATNA values may be null or non-numeric strings;
+        coerce null and non-numeric to 0.0.
         """
         if v is None:
             return None
         if not isinstance(v, dict):
             return v
-        return {
-            k: (float(x) if x is not None else 0.0)
-            for k, x in v.items()
-        }
+        cleaned: Dict[str, float] = {}
+        for k, x in v.items():
+            if x is None:
+                cleaned[k] = 0.0
+            elif isinstance(x, (int, float)):
+                cleaned[k] = float(x)
+            elif isinstance(x, str):
+                try:
+                    cleaned[k] = float(x)
+                except ValueError:
+                    # LLM returned descriptive text instead of a number — treat as unknown
+                    cleaned[k] = 0.0
+            else:
+                cleaned[k] = 0.0
+        return cleaned
 
     @field_validator('players')
     @classmethod

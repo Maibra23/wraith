@@ -30,12 +30,50 @@ router = APIRouter(prefix="/analyze", tags=["Analysis"])
 # Get rate limits configuration
 rate_limits = get_rate_limits()
 
+_USER_FRIENDLY_ERRORS = {
+    "Cannot build PayoffMatrix": (
+        "We couldn't extract a complete payoff structure from this scenario. "
+        "Try describing payoffs more explicitly, e.g., "
+        "'If Alice cooperates and Bob defects, Alice gets 0 and Bob gets 5.'"
+    ),
+    "No equilibrium found": (
+        "The solver couldn't find a stable equilibrium for this scenario. "
+        "This may mean the game structure is unusual — try simplifying the scenario."
+    ),
+    "No solver registered": (
+        "This scenario mapped to a game type we don't have a solver for yet. "
+        "Try rephrasing to fit a more standard game structure."
+    ),
+    "LLM returned invalid": (
+        "The AI model returned an unexpected response. "
+        "Please try again — results may vary between attempts."
+    ),
+    "Inference timeout": (
+        "The AI model took too long to respond. "
+        "Please try again in a moment."
+    ),
+}
+
+
+def _humanize_error(raw: str) -> str:
+    """Map internal error messages to user-friendly descriptions."""
+    for key, friendly in _USER_FRIENDLY_ERRORS.items():
+        if key in raw:
+            return friendly
+    if len(raw) > 200:
+        return "Analysis encountered an internal error. Please try rephrasing your scenario."
+    return raw
+
+
 def _format_response(result: AnalysisResult) -> AnalysisResponse:
     """Convert internal AnalysisResult to external AnalysisResponse."""
 
     if not result.success and result.error_message:
         from fastapi import HTTPException
-        raise HTTPException(status_code=500, detail=result.error_message)
+        raise HTTPException(
+            status_code=500,
+            detail=_humanize_error(result.error_message),
+        )
 
     classification_response = Classification(
         primary_classification=result.classification.primary_classification

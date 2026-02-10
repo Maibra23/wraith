@@ -5,6 +5,7 @@ Constructs appropriate visualization payloads based on game type,
 game context, and solver results so every game type has meaningful visuals.
 """
 
+import logging
 from typing import Any, Dict, List, Optional
 
 from backend.src.game_theory.definitions import (
@@ -22,9 +23,29 @@ from backend.src.models.game import (
 )
 from backend.src.models.responses import Visualization
 from backend.src.solvers.base import SolverResult
+from backend.src.solvers.payoff_matrix import PayoffMatrix, build_canonical_matrix
+
+logger = logging.getLogger(__name__)
 
 
 # ---- helpers ----------------------------------------------------------------
+
+def _get_payoff_matrix_for_viz(
+    classification_name: str,
+    context: GameContext,
+) -> Optional[PayoffMatrix]:
+    """
+    Build the same PayoffMatrix the solver uses: from_game_context first,
+    then canonical fallback. Use this to populate matrix visualization cells
+    so they match the solver and work when context.payoffs is empty or descriptive.
+    """
+    if len(context.players) != 2:
+        return None
+    try:
+        return PayoffMatrix.from_game_context(context)
+    except ValueError:
+        return build_canonical_matrix(classification_name, context)
+
 
 def _game_type_from_str(name: str) -> Optional[GameType]:
     """Resolve a classification string to a GameType enum, or None."""
@@ -41,12 +62,41 @@ def _player_label(players: List[Player], pid: str) -> str:
     return pid
 
 
+def _build_matrix_cells_from_payoff_matrix(
+    matrix: PayoffMatrix,
+    context: Optional[GameContext] = None,
+) -> Dict[str, Any]:
+    """Build matrix viz data from the actual PayoffMatrix (same one the solver used)."""
+    p1_id, p2_id = matrix.player_ids[0], matrix.player_ids[1]
+    rows = list(matrix.action_names.get(p1_id, []))
+    cols = list(matrix.action_names.get(p2_id, []))
+    n0, n1 = matrix.shape
+    cells: List[List[Dict[str, Any]]] = []
+    for i in range(n0):
+        row: List[Dict[str, Any]] = []
+        for j in range(n1):
+            row.append({
+                "p1": float(matrix.payoffs[0][i, j]),
+                "p2": float(matrix.payoffs[1][i, j]),
+            })
+        cells.append(row)
+    player1_label = _player_label(context.players, p1_id) if context else p1_id
+    player2_label = _player_label(context.players, p2_id) if context else p2_id
+    return {
+        "rows": rows,
+        "cols": cols,
+        "cells": cells,
+        "player1_label": player1_label,
+        "player2_label": player2_label,
+    }
+
+
 def _build_matrix_cells(
     context: GameContext,
     p1_id: str,
     p2_id: str,
 ) -> Dict[str, Any]:
-    """Build a payoff matrix from context payoffs for two players."""
+    """Build a payoff matrix from context payoffs (fallback when no PayoffMatrix available)."""
     p1_actions = context.actions.get(p1_id, [])
     p2_actions = context.actions.get(p2_id, [])
 
@@ -98,15 +148,22 @@ def _build_matrix_cells(
 def _build_matrix_viz(
     context: GameContext,
     solution: Optional[SolverResult],
+    classification_name: str = "",
     title: str = "Payoff Matrix",
 ) -> Visualization:
-    """Standard NxM payoff matrix for 2-player simultaneous games."""
+    """Standard NxM payoff matrix for 2-player simultaneous games.
+    Uses the same PayoffMatrix the solver used when available (fixes empty/descriptive payoffs).
+    """
     if len(context.players) < 2:
         return Visualization(type="none", data={})
 
     p1 = context.players[0].id
     p2 = context.players[1].id
-    matrix_data = _build_matrix_cells(context, p1, p2)
+    payoff_matrix = _get_payoff_matrix_for_viz(classification_name, context)
+    if payoff_matrix is not None:
+        matrix_data = _build_matrix_cells_from_payoff_matrix(payoff_matrix, context)
+    else:
+        matrix_data = _build_matrix_cells(context, p1, p2)
 
     # Extra players for slicing (3+ player games)
     if len(context.players) > 2:
@@ -512,7 +569,7 @@ def build_visualizations(
 
     # --- Classic 2×2 ---
     if gt in _CLASSIC_2X2:
-        vizs.append(_build_matrix_viz(context, solution))
+        vizs.append(_build_matrix_viz(context, solution, classification_name))
         simplex = _build_simplex_viz(solution, context)
         if simplex:
             vizs.append(simplex)
@@ -533,7 +590,7 @@ def build_visualizations(
     # --- Sequential ---
     elif gt in _SEQUENTIAL:
         vizs.append(_build_game_tree_viz(context, solution))
-        vizs.append(_build_matrix_viz(context, solution, "Normal Form"))
+        vizs.append(_build_matrix_viz(context, solution, classification_name, "Normal Form"))
         bar = _build_bar_viz(solution, context)
         if bar.type != "none":
             vizs.append(bar)
@@ -541,14 +598,14 @@ def build_visualizations(
     # --- Repeated ---
     elif gt in _REPEATED:
         vizs.append(_build_timeline_viz(context, solution))
-        vizs.append(_build_matrix_viz(context, solution, "Stage Game Matrix"))
+        vizs.append(_build_matrix_viz(context, solution, classification_name, "Stage Game Matrix"))
         bar = _build_bar_viz(solution, context, "Per-Round Payoffs")
         if bar.type != "none":
             vizs.append(bar)
 
     # --- Multi-player ---
     elif gt in _MULTI_PLAYER:
-        vizs.append(_build_matrix_viz(context, solution))
+        vizs.append(_build_matrix_viz(context, solution, classification_name))
         bar = _build_bar_viz(solution, context)
         if bar.type != "none":
             vizs.append(bar)
