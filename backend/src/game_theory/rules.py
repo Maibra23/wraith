@@ -802,6 +802,200 @@ def rule_sequential_leader_follower(context: dict) -> Optional[Tuple[GameType, f
     return None
 
 
+def rule_coalition_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Coalition/partnership/voting structure -> Cooperative game.
+
+    Detects scenarios involving coalitions, joint ventures, cost sharing,
+    or voting power distribution.
+
+    Args:
+        context: Game context dictionary
+
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    scenario = context.get("raw_scenario", "").lower()
+
+    # Voting game patterns
+    voting_keywords = {"vote", "voting", "veto", "majority", "quota", "power index", "ballot"}
+    if any(kw in scenario for kw in voting_keywords):
+        return (
+            GameType.VOTING_GAME,
+            0.85,
+            "Voting/power distribution pattern detected"
+        )
+
+    # Cost sharing patterns
+    cost_keywords = {"cost sharing", "split cost", "share cost", "allocate cost", "fair cost"}
+    if any(kw in scenario for kw in cost_keywords):
+        return (
+            GameType.COST_SHARING_GAME,
+            0.80,
+            "Cost sharing pattern detected"
+        )
+
+    # Coalition formation patterns
+    coalition_keywords = {
+        "coalition", "joint venture", "partnership", "shapley",
+        "fair division", "consortium", "alliance", "merge", "pool"
+    }
+    matched = extract_keywords_from_scenario(scenario).intersection(coalition_keywords)
+    if len(matched) >= 1:
+        return (
+            GameType.COALITION_GAME,
+            0.75,
+            f"Coalition game pattern with: {list(matched)}"
+        )
+
+    return None
+
+
+def rule_centipede_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Take-or-pass with growing pot -> Centipede Game.
+
+    Detects scenarios where players alternate between taking a pot
+    or passing to grow it further.
+
+    Args:
+        context: Game context dictionary
+
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_is_sequential(context):
+        return None
+    if not check_is_two_player(context):
+        return None
+
+    scenario = context.get("raw_scenario", "").lower()
+
+    centipede_patterns = [
+        "take or pass", "take/pass", "growing pot", "pot grows",
+        "continue or stop", "continue/stop", "centipede",
+        "pass and the pot", "take the pot"
+    ]
+
+    for pattern in centipede_patterns:
+        if pattern in scenario:
+            return (
+                GameType.CENTIPEDE,
+                0.85,
+                f"Centipede game pattern detected: '{pattern}'"
+            )
+
+    return None
+
+
+def rule_classic_2x2_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Detect specific 2x2 game patterns (Chicken, Deadlock, Harmony, Matching Pennies).
+
+    These games have binary actions for both players and specific payoff structures.
+
+    Args:
+        context: Game context dictionary
+
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_is_simultaneous(context):
+        return None
+    if not check_is_two_player(context):
+        return None
+    if not check_has_binary_actions(context):
+        return None
+
+    scenario = context.get("raw_scenario", "").lower()
+
+    # Chicken/Hawk-Dove (brinkmanship, collision avoidance)
+    chicken_keywords = {
+        "chicken", "hawk", "dove", "swerve", "dare",
+        "brinkmanship", "collision", "stand firm", "back down"
+    }
+    if any(kw in scenario for kw in chicken_keywords):
+        return (
+            GameType.CHICKEN,
+            0.80,
+            "Chicken/Hawk-Dove brinkmanship pattern detected"
+        )
+
+    # Matching Pennies (zero-sum hide/seek, pure competition)
+    matching_keywords = {
+        "matching pennies", "heads tails", "heads or tails",
+        "hide seek", "hide and seek", "pursue evade",
+        "zero-sum", "zero sum", "pure competition"
+    }
+    if any(kw in scenario for kw in matching_keywords):
+        return (
+            GameType.MATCHING_PENNIES,
+            0.85,
+            "Matching pennies/zero-sum pattern detected"
+        )
+
+    # Deadlock (mutual defection is stable and optimal)
+    deadlock_keywords = {"deadlock", "impasse", "stalemate", "no incentive to cooperate"}
+    if any(kw in scenario for kw in deadlock_keywords):
+        return (
+            GameType.DEADLOCK,
+            0.75,
+            "Deadlock pattern detected"
+        )
+
+    # Harmony (mutual cooperation is dominant for both)
+    harmony_keywords = {
+        "win-win", "harmony", "aligned interests",
+        "both benefit from cooperating", "mutual benefit"
+    }
+    if any(kw in scenario for kw in harmony_keywords):
+        return (
+            GameType.HARMONY,
+            0.70,
+            "Harmony pattern detected"
+        )
+
+    return None
+
+
+def rule_alternating_offers_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Back-and-forth negotiation with time pressure -> Alternating Offers (Rubinstein).
+
+    Distinct from ultimatum (take-it-or-leave-it) by allowing counter-offers
+    and considering delay costs/patience.
+
+    Args:
+        context: Game context dictionary
+
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_is_sequential(context):
+        return None
+    if not check_is_two_player(context):
+        return None
+
+    scenario = context.get("raw_scenario", "").lower()
+
+    alternating_patterns = [
+        "alternating offer", "counter offer", "counter-offer",
+        "back and forth", "rubinstein", "discount factor",
+        "patience", "impatience", "time pressure", "delay cost",
+        "rounds of negotiation", "multiple rounds", "take turns offering"
+    ]
+
+    for pattern in alternating_patterns:
+        if pattern in scenario:
+            return (
+                GameType.ALTERNATING_OFFERS,
+                0.85,
+                f"Alternating offers pattern detected: '{pattern}'"
+            )
+
+    return None
+
+
 # ============================================================================
 # CLASSIFIER CLASS
 # ============================================================================
@@ -831,6 +1025,12 @@ class GameClassifier:
             priority=95,
             check_fn=rule_bargaining_with_batna,
             game_types={GameType.NASH_BARGAINING}
+        ),
+        ClassificationRule(
+            name="alternating_offers_pattern",
+            priority=92,
+            check_fn=rule_alternating_offers_pattern,
+            game_types={GameType.ALTERNATING_OFFERS}
         ),
         ClassificationRule(
             name="auction_pattern",
@@ -869,6 +1069,21 @@ class GameClassifier:
             }
         ),
         ClassificationRule(
+            name="centipede_pattern",
+            priority=73,
+            check_fn=rule_centipede_pattern,
+            game_types={GameType.CENTIPEDE}
+        ),
+        ClassificationRule(
+            name="coalition_pattern",
+            priority=72,
+            check_fn=rule_coalition_pattern,
+            game_types={
+                GameType.COALITION_GAME, GameType.VOTING_GAME,
+                GameType.COST_SHARING_GAME
+            }
+        ),
+        ClassificationRule(
             name="sequential_leader_follower",
             priority=70,
             check_fn=rule_sequential_leader_follower,
@@ -890,6 +1105,15 @@ class GameClassifier:
             game_types={
                 GameType.STAG_HUNT, GameType.BATTLE_OF_SEXES,
                 GameType.COORDINATION
+            }
+        ),
+        ClassificationRule(
+            name="classic_2x2_pattern",
+            priority=55,
+            check_fn=rule_classic_2x2_pattern,
+            game_types={
+                GameType.CHICKEN, GameType.MATCHING_PENNIES,
+                GameType.DEADLOCK, GameType.HARMONY
             }
         ),
     ]

@@ -455,3 +455,122 @@ Verified:
 Visualization tabs:
 - Different views of the same result (matrix, chart, pareto frontier, game tree, etc.).
 
+---
+
+## K. Recent Improvements (System Enhancements)
+
+This section documents improvements made to parsing, classification, solving, and user experience.
+
+### K1) Parsing Improvements
+
+**File:** `backend/src/llm/prompts/parse.py`
+
+Fixes and enhancements:
+- **Consistent outcome format examples:** Fixed few-shot examples to use the required "Action1, Action2" format for outcomes instead of single action names.
+- **Scale guidance for qualitative payoffs:** Added clear ordinal ranking guidance (0-10 scale with meanings: 10=best, 0=worst) to help the LLM maintain consistent relative rankings.
+- **Multi-player payoff guidance:** Added explicit instructions for 2, 3, and 4+ player payoff outcome formats.
+
+Example guidance added:
+```
+* 10 = best possible outcome for that player
+* 7-9 = good outcome
+* 4-6 = neutral/acceptable outcome
+* 1-3 = poor outcome
+* 0 = worst possible outcome
+```
+
+### K2) BATNA (Best Alternative to Negotiated Agreement) Warning System
+
+**What it is:**
+BATNA is your "backup option" if negotiations fail. Previously, invalid BATNA values were silently converted to 0.0. Now the system warns users when this happens.
+
+**Files changed:**
+- `backend/src/models/game.py` - Added `coercion_warnings` field and `detect_coercion_warnings` validator
+- `backend/src/models/responses.py` - Added `warnings` field to `AnalysisResponse`
+- `backend/src/api/routes/analyze.py` - Surfaces warnings in API response
+
+**Example warning:**
+```
+BATNA (best alternative if no deal) for player_1 was 'unknown' (non-numeric);
+defaulted to 0.0 — specify a number for accurate analysis
+```
+
+### K3) Explanation Quality (Concept Definitions)
+
+**File:** `backend/src/llm/prompts/explain.py`
+
+Added a glossary of game theory terms with parenthetical definitions. When the LLM first introduces a concept, it includes a plain-language explanation.
+
+Example definitions:
+- **BATNA:** "(best alternative to negotiated agreement — your backup option if no deal is reached)"
+- **Equilibrium:** "(a stable outcome where no player wants to unilaterally change their strategy)"
+- **Nash equilibrium:** "(where each player's strategy is the best response to what others are doing)"
+- **Dominant strategy:** "(the best choice regardless of what the other party does)"
+- **Pareto optimal:** "(an outcome where no one can be made better off without making someone else worse off)"
+- **Zero-sum:** "(one player's gain equals another's loss — the pie is fixed)"
+- **Mixed strategy:** "(randomly choosing between actions with specific probabilities)"
+
+### K4) Classification Rules Expansion
+
+**File:** `backend/src/game_theory/rules.py`
+
+Added four new classification rules with proper priorities:
+
+| Rule | Priority | Detects |
+|------|----------|---------|
+| `rule_alternating_offers_pattern` | 92 | Back-and-forth negotiation (Rubinstein) |
+| `rule_centipede_pattern` | 73 | Take-or-pass with growing pot |
+| `rule_coalition_pattern` | 72 | Coalition/voting/cost-sharing games |
+| `rule_classic_2x2_pattern` | 55 | Chicken, Matching Pennies, Deadlock, Harmony |
+
+**Keywords added to `definitions.py`:**
+- **Prisoner's Dilemma:** "arms race", "price war", "social dilemma"
+- **Stag Hunt:** "assurance game", "team project", "collective effort"
+- **Auctions:** "bidder", "bidders", "tender", "procurement", "rfp"
+- **Coalition games:** "joint venture", "partnership", "consortium", "alliance", "merger"
+- **Signaling:** "certification", "qualification", "credentials"
+
+### K5) Solver Coverage Expansion
+
+**Extended solvers:**
+
+| Solver | New Game Types |
+|--------|----------------|
+| `ExtensiveFormSolver` | CENTIPEDE, TRUST_GAME |
+| `BargainingSolver` | DIVIDE_DOLLAR, KALAI_SMORODINSKY |
+| `AuctionSolver` | COMMON_VALUE_AUCTION |
+
+**File:** `backend/src/solvers/factory.py`
+
+Added fallback routing for game types without dedicated solvers:
+- Repeated games (Grim Trigger, Tit-for-Tat) → Matrix solver (single-round analysis)
+- Multi-player games (Public Goods, Commons) → Matrix solver (2-player approximation)
+- Signaling games (Beer-Quiche, Job Market) → Extensive form solver
+
+Helpful error messages now include supported game categories when a type cannot be solved.
+
+### K6) User-Friendly Error Messages
+
+**File:** `backend/src/api/routes/analyze.py`
+
+Improved error messages with diagnostic guidance:
+
+| Error Pattern | User-Friendly Message |
+|---------------|----------------------|
+| "No equilibrium found" | Explains this may happen with mixed strategies, incomplete payoffs, or misclassification |
+| "Bargaining requires outside_options" | Explains BATNA concept and how to specify fallback options |
+| "must have at least 2 players" | Notes that game theory requires multiple decision-makers |
+
+### K7) How These Improvements Affect Your Analysis
+
+**Before improvements:**
+- Invalid BATNA values silently became 0.0
+- Game theory terms used without explanation
+- Some game types had no dedicated solver
+
+**After improvements:**
+- Warnings explain when assumptions were made (e.g., "BATNA defaulted to 0.0")
+- Terms like "equilibrium" include plain-language definitions
+- More game types route to appropriate solvers with fallback support
+- Error messages guide users toward fixing their scenario
+

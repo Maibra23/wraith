@@ -2,9 +2,9 @@
 Solver factory for automatic routing by game type.
 """
 
-from typing import List, Optional
+from typing import Dict, List, Optional, Set
 
-from backend.src.game_theory.definitions import GameType
+from backend.src.game_theory.definitions import GameType, Timing, get_game_characteristics
 from backend.src.models.game import GameContext
 from backend.src.solvers.auction import AuctionSolver
 from backend.src.solvers.bargaining import BargainingSolver
@@ -15,6 +15,61 @@ from backend.src.solvers.matrix import MatrixGameSolver
 from backend.src.solvers.zero_sum import ZeroSumSolver
 
 
+# Fallback mappings for game types without dedicated solvers
+# Maps unsupported game types to a suggested solver and explanation
+_FALLBACK_ROUTING: Dict[GameType, tuple] = {
+    # Repeated games can be analyzed as single-round matrix games
+    GameType.REPEATED_PRISONERS_DILEMMA: (
+        "matrix",
+        "Repeated games are analyzed as single-round matrix games. "
+        "For multi-round analysis, specify the number of rounds in your scenario."
+    ),
+    GameType.GRIM_TRIGGER: (
+        "matrix",
+        "Trigger strategies are analyzed using the single-round payoff structure."
+    ),
+    GameType.TIT_FOR_TAT: (
+        "matrix",
+        "Tit-for-tat is analyzed using the underlying stage game payoffs."
+    ),
+    GameType.FORGIVING_TIT_FOR_TAT: (
+        "matrix",
+        "Forgiving tit-for-tat is analyzed using the underlying stage game payoffs."
+    ),
+    # Multi-player games can use matrix solver for 2-player versions
+    GameType.PUBLIC_GOODS: (
+        "matrix",
+        "Public goods games with 2 players are analyzed as matrix games. "
+        "N-player public goods use a simplified 2-player approximation."
+    ),
+    GameType.TRAGEDY_OF_COMMONS: (
+        "matrix",
+        "Commons dilemmas with 2 players are analyzed as matrix games."
+    ),
+    GameType.VOLUNTEER_DILEMMA: (
+        "matrix",
+        "Volunteer dilemmas with 2 players are analyzed as matrix games."
+    ),
+    GameType.MINORITY_GAME: (
+        "matrix",
+        "Minority games with 2 players are analyzed as matrix games."
+    ),
+    # Signaling games can use extensive form
+    GameType.BEER_QUICHE: (
+        "extensive",
+        "Signaling games are analyzed using backward induction in extensive form."
+    ),
+    GameType.JOB_MARKET_SIGNALING: (
+        "extensive",
+        "Job market signaling is analyzed using sequential game structure."
+    ),
+    GameType.CHEAP_TALK: (
+        "extensive",
+        "Cheap talk games are analyzed using sequential game structure."
+    ),
+}
+
+
 class SolverFactory:
     """
     Registry of solvers with routing by game type.
@@ -22,10 +77,14 @@ class SolverFactory:
     get_solver returns the first registered solver whose supported_game_types
     contains the requested game type. solve() and can_solve() delegate to
     the routed solver.
+
+    For game types without dedicated solvers, fallback routing provides
+    approximate analysis using related solvers.
     """
 
     def __init__(self) -> None:
         self._solvers: List[SolverBase] = []
+        self._solver_by_name: Dict[str, SolverBase] = {}
         # Register ZeroSum before Matrix so MATCHING_PENNIES routes to ZeroSumSolver
         self.register(ZeroSumSolver())
         self.register(MatrixGameSolver())
@@ -37,6 +96,9 @@ class SolverFactory:
     def register(self, solver: SolverBase) -> None:
         """Add a solver to the registry (first registered has priority for overlapping types)."""
         self._solvers.append(solver)
+        # Map by simplified name for fallback routing
+        name_key = solver.name.lower().split()[0]  # e.g., "Matrix" from "Matrix Game Solver"
+        self._solver_by_name[name_key] = solver
 
     def get_solver(self, game_type: GameType) -> Optional[SolverBase]:
         """
@@ -47,23 +109,113 @@ class SolverFactory:
                 return solver
         return None
 
+    def _find_fallback_solver(
+        self, game_type: GameType, context: GameContext
+    ) -> tuple:
+        """
+        Find a fallback solver for unsupported game types.
+
+        Returns:
+            (solver, warning_message) or (None, error_message)
+        """
+        # Check explicit fallback mappings
+        if game_type in _FALLBACK_ROUTING:
+            solver_key, explanation = _FALLBACK_ROUTING[game_type]
+            solver = self._solver_by_name.get(solver_key)
+            if solver is not None:
+                return (solver, explanation)
+
+        # Infer fallback from game characteristics
+        try:
+            chars = get_game_characteristics(game_type)
+        except KeyError:
+            return (None, f"Unknown game type: {game_type.value}")
+
+        # Sequential games -> extensive form solver
+        if chars.timing == Timing.SEQUENTIAL:
+            solver = self._solver_by_name.get("extensive")
+            if solver:
+                return (
+                    solver,
+                    f"Sequential game '{game_type.value}' routed to extensive form solver."
+                )
+
+        # Simultaneous 2-player -> matrix solver
+        if chars.timing == Timing.SIMULTANEOUS and chars.num_players == (2, 2):
+            solver = self._solver_by_name.get("matrix")
+            if solver:
+                return (
+                    solver,
+                    f"Simultaneous 2-player game '{game_type.value}' routed to matrix solver."
+                )
+
+        # No fallback available
+        supported_types = self._get_supported_types_summary()
+        return (
+            None,
+            f"No solver registered for game type: {game_type.value}. "
+            f"Supported game categories: {supported_types}"
+        )
+
+    def _get_supported_types_summary(self) -> str:
+        """Get a summary of supported game type categories."""
+        categories = {
+            "matrix games (Prisoner's Dilemma, Coordination, etc.)",
+            "bargaining (Nash, Ultimatum, Alternating Offers)",
+            "sequential games (Stackelberg, Entry Deterrence, Trust)",
+            "auctions (First-Price, Second-Price, All-Pay)",
+            "cooperative games (Coalition, Cost Sharing, Voting)",
+        }
+        return ", ".join(sorted(categories))
+
     def solve(self, context: GameContext, game_type: GameType) -> SolverResult:
         """
         Route to the appropriate solver and return its result.
-        If no solver supports the game type, return a failed SolverResult.
+        If no direct solver supports the game type, attempt fallback routing.
         """
         solver = self.get_solver(game_type)
+        warnings: List[str] = []
+
         if solver is None:
-            return SolverResult(
-                success=False,
-                solver_name="",
-                error_message=f"No solver registered for game type: {game_type.value}",
+            # Try fallback routing
+            fallback_result = self._find_fallback_solver(game_type, context)
+            solver, message = fallback_result
+
+            if solver is None:
+                return SolverResult(
+                    success=False,
+                    solver_name="",
+                    error_message=message,
+                )
+            # Add fallback warning
+            warnings.append(message)
+
+        result = solver.solve(context, game_type)
+
+        # Attach any fallback warnings to the result
+        if warnings and result.success:
+            existing_warnings = getattr(result, 'warnings', []) or []
+            result = SolverResult(
+                success=result.success,
+                equilibrium=result.equilibrium,
+                bargaining_solution=result.bargaining_solution,
+                solver_name=result.solver_name,
+                computation_time_ms=result.computation_time_ms,
+                error_message=result.error_message,
+                warnings=existing_warnings + warnings,
             )
-        return solver.solve(context, game_type)
+
+        return result
 
     def can_solve(self, game_type: GameType) -> bool:
-        """Return True if any registered solver supports the game type."""
-        return self.get_solver(game_type) is not None
+        """Return True if any registered solver supports the game type (including fallbacks)."""
+        if self.get_solver(game_type) is not None:
+            return True
+        # Check if fallback is available via explicit mapping or characteristics
+        if game_type in _FALLBACK_ROUTING:
+            solver_key, _ = _FALLBACK_ROUTING[game_type]
+            return solver_key in self._solver_by_name
+        return False
 
 
 default_factory = SolverFactory()
