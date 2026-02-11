@@ -425,6 +425,10 @@ class EquilibriumResult(BaseModel):
         ...,
         description="Why this equilibrium is stable"
     )
+    edge_beliefs: Optional[Dict[str, float]] = Field(
+        default=None,
+        description="For signaling games: posterior belief per sender action (signal -> probability in [0,1]). Used by game tree visualization."
+    )
 
 
 class BargainingSolution(BaseModel):
