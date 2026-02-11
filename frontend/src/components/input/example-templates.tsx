@@ -1,10 +1,13 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
 import { GlassCard } from "@/components/ui/glass-card";
-import { EXAMPLE_SCENARIOS, type ExampleScenario } from "@/lib/examples";
-import { scale, stagger, hoverLift } from "@/lib/animations";
+import { getShuffledExampleCards, type ExampleScenario } from "@/lib/examples";
+import { stagger, hoverLift } from "@/lib/animations";
 import { cn } from "@/lib/utils";
+
+const CARD_COUNT = 4;
 
 interface ExampleTemplatesProps {
   onSelect: (fullScenario: string) => void;
@@ -14,16 +17,18 @@ interface ExampleTemplatesProps {
 function ExampleCard({
   example,
   onSelect,
+  index,
 }: {
   example: ExampleScenario;
   onSelect: (fullScenario: string) => void;
+  index: number;
 }) {
   const Icon = example.icon;
   return (
     <motion.div
-      initial="hidden"
-      animate="visible"
-      variants={scale}
+      initial={{ opacity: 0, y: 16 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ delay: index * 0.1, duration: 0.35, ease: "easeOut" }}
       {...hoverLift}
       className="cursor-pointer"
       onClick={() => onSelect(example.fullScenario)}
@@ -49,6 +54,27 @@ function ExampleCard({
 }
 
 export function ExampleTemplates({ onSelect, className }: ExampleTemplatesProps) {
+  const [cards, setCards] = useState<ExampleScenario[]>([]);
+
+  useEffect(() => {
+    setCards(getShuffledExampleCards(CARD_COUNT));
+  }, []);
+
+  if (cards.length === 0) {
+    return (
+      <motion.div
+        initial="hidden"
+        animate="visible"
+        variants={stagger}
+        className={cn("grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4", className)}
+      >
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="h-32 rounded-lg bg-zinc-800/30 animate-pulse" />
+        ))}
+      </motion.div>
+    );
+  }
+
   return (
     <motion.div
       initial="hidden"
@@ -56,11 +82,12 @@ export function ExampleTemplates({ onSelect, className }: ExampleTemplatesProps)
       variants={stagger}
       className={cn("grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4", className)}
     >
-      {EXAMPLE_SCENARIOS.map((example) => (
+      {cards.map((example, index) => (
         <ExampleCard
           key={example.id}
           example={example}
           onSelect={onSelect}
+          index={index}
         />
       ))}
     </motion.div>

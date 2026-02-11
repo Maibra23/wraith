@@ -32,6 +32,8 @@ RULES:
 4. Be concise but thorough
 5. Structure your explanation with clear headers
 6. Write in a professional but accessible tone, using "you" to address the reader directly
+7. Include an Opponent's Perspective section: explain why the other party plays their equilibrium strategy and what would tempt them to deviate. This helps the user understand strategic interdependence.
+8. Where it helps, reference the visualizations the user will see: e.g. "As shown in the payoff matrix above, ..." or "The game tree illustrates ..." or "In the chart, your equilibrium payoff is ...". Use one or two such callouts so the explanation ties to the visuals.
 
 CRITICAL: Do NOT recalculate or verify the solution. Just explain the provided results clearly."""
 
@@ -59,6 +61,9 @@ Write an explanation with these sections:
 ## Recommended Action
 What should the user do? Why is this the optimal strategy?
 
+## Opponent's Perspective
+Why does the other party play their equilibrium strategy? What are their incentives? What would tempt them to deviate? (This clarifies strategic interdependence so the user sees both sides.)
+
 ## Expected Outcome
 What happens if they follow this advice? What payoffs can they expect?
 
@@ -67,6 +72,8 @@ What game theory principles apply? What should they watch out for?
 
 ## Important Caveats
 What assumptions affect this analysis? When might the recommendation change?
+
+Where relevant, briefly reference the visualizations (e.g. "The payoff matrix shows ...", "The game tree above ...", "In the chart ...") so the explanation connects to what the user sees on screen.
 
 Write in a professional but accessible tone. Use "you" to address the reader directly."""
 

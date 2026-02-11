@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Container } from "@/components/layout/container";
 import { HeroSection } from "@/components/input/hero-section";
 import { ScenarioInput } from "@/components/input/scenario-input";
+import { QuickExamples } from "@/components/input/quick-examples";
 import { ExampleTemplates } from "@/components/input/example-templates";
 import { AnalysisProgress } from "@/components/input/analysis-progress";
 import { Button } from "@/components/ui/button";
@@ -94,6 +95,7 @@ export default function InputPage() {
                     onSubmit={handleSubmit}
                     disabled={isLoading}
                   />
+                  <QuickExamples onSelect={handleExampleSelect} />
                   <div className="flex flex-col items-center gap-3">
                     <Button
                       onClick={handleSubmit}

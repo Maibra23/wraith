@@ -18,6 +18,7 @@ VisualizationType = Literal[
     "timeline",
     "strategy_simplex",
     "shapley_breakdown",
+    "bid_strategy",
     "none",
 ]
 

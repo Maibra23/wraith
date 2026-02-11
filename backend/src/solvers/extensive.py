@@ -15,6 +15,12 @@ from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext, Payoff
 from backend.src.solvers.base import SolverBase, SolverResult
 
+_SIGNALING_TYPES = {
+    GameType.BEER_QUICHE,
+    GameType.JOB_MARKET_SIGNALING,
+    GameType.CHEAP_TALK,
+}
+
 
 @dataclass
 class GameNode:
@@ -198,6 +204,16 @@ class ExtensiveFormSolver(SolverBase):
                 computation_time_ms=(time.perf_counter() - t0) * 1000.0,
                 error_message="Backward induction produced no strategies.",
             )
+        edge_beliefs: Optional[Dict[str, float]] = None
+        if game_type in _SIGNALING_TYPES and context.players:
+            p1_id = context.players[0].id
+            p1_actions = context.actions.get(p1_id, [])
+            eq_sender_action = strategies.get(p1_id)
+            if p1_actions and eq_sender_action is not None:
+                edge_beliefs = {
+                    a1: 1.0 if a1 == eq_sender_action else 0.5
+                    for a1 in p1_actions
+                }
         equilibrium = EquilibriumResult(
             equilibrium_type="subgame_perfect",
             strategies=strategies,
@@ -205,6 +221,7 @@ class ExtensiveFormSolver(SolverBase):
             is_pure_strategy=True,
             is_pareto_optimal=None,
             stability_explanation="Subgame perfect equilibrium via backward induction.",
+            edge_beliefs=edge_beliefs,
         )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return SolverResult(

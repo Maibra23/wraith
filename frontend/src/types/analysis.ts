@@ -55,6 +55,7 @@ export type VisualizationType =
   | "timeline"
   | "strategy_simplex"
   | "shapley_breakdown"
+  | "bid_strategy"
   | "none";
 
 export type VisualizationPriority = "primary" | "secondary" | "advanced";
