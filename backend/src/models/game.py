@@ -7,7 +7,7 @@ from natural language scenarios and the solutions computed.
 
 from typing import Any, Dict, List, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class Player(BaseModel):
@@ -183,13 +183,19 @@ class GameContext(BaseModel):
         default_factory=list,
         description="Unclear elements that may affect analysis"
     )
+    coercion_warnings: List[str] = Field(
+        default_factory=list,
+        description="Warnings about data coercion during parsing (e.g., invalid BATNA values)"
+    )
 
     @field_validator("outside_options", mode="before")
     @classmethod
     def normalize_outside_options(cls, v: Any) -> Any:
         """
-        Accept LLM output where BATNA values may be null or non-numeric strings;
-        coerce null and non-numeric to 0.0.
+        Accept LLM output where BATNA (best alternative to negotiated agreement) values
+        may be null or non-numeric strings; coerce null and non-numeric to 0.0.
+
+        Note: Coercion warnings are collected separately via model_validator.
         """
         if v is None:
             return None
@@ -261,13 +267,13 @@ class GameContext(BaseModel):
     def validate_information(cls, v: str) -> str:
         """
         Validate information structure is a recognized value.
-        
+
         Args:
             v: Information structure string
-            
+
         Returns:
             Validated information string
-            
+
         Raises:
             ValueError: If information structure is not recognized
         """
@@ -275,6 +281,43 @@ class GameContext(BaseModel):
         if v not in valid_info:
             raise ValueError(f'Information must be one of: {valid_info}')
         return v
+
+    @model_validator(mode='before')
+    @classmethod
+    def detect_coercion_warnings(cls, data: Any) -> Any:
+        """
+        Detect BATNA (best alternative to negotiated agreement) values that will be coerced
+        and add warnings to help users understand assumptions made.
+        """
+        if not isinstance(data, dict):
+            return data
+
+        warnings = list(data.get('coercion_warnings', []))
+        outside_options = data.get('outside_options')
+
+        if outside_options is not None and isinstance(outside_options, dict):
+            for player_id, value in outside_options.items():
+                if value is None:
+                    warnings.append(
+                        f"BATNA (best alternative if no deal) for {player_id} was null; "
+                        "defaulted to 0.0 — this assumes they have no fallback option"
+                    )
+                elif isinstance(value, str):
+                    try:
+                        float(value)
+                    except ValueError:
+                        warnings.append(
+                            f"BATNA (best alternative if no deal) for {player_id} was '{value}' "
+                            "(non-numeric); defaulted to 0.0 — specify a number for accurate analysis"
+                        )
+                elif not isinstance(value, (int, float)):
+                    warnings.append(
+                        f"BATNA (best alternative if no deal) for {player_id} had invalid type; "
+                        "defaulted to 0.0"
+                    )
+
+        data['coercion_warnings'] = warnings
+        return data
 
 
 class GameClassification(BaseModel):

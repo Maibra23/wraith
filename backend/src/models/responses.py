@@ -358,6 +358,10 @@ class AnalysisResponse(BaseModel):
         ...,
         description="Processing metadata"
     )
+    warnings: List[str] = Field(
+        default_factory=list,
+        description="Non-fatal warnings about assumptions, data coercion, or approximations made during analysis"
+    )
 
 
 class ErrorDetail(BaseModel):
