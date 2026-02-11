@@ -58,12 +58,14 @@ class AuctionSolver(SolverBase):
         GameType.FIRST_PRICE_AUCTION,
         GameType.SECOND_PRICE_AUCTION,
         GameType.ALL_PAY_AUCTION,
+        GameType.COMMON_VALUE_AUCTION,
     ]
 
     _TYPE_MAP = {
         GameType.FIRST_PRICE_AUCTION: "first_price",
         GameType.SECOND_PRICE_AUCTION: "second_price",
         GameType.ALL_PAY_AUCTION: "all_pay",
+        GameType.COMMON_VALUE_AUCTION: "common_value",
     }
 
     @property

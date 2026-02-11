@@ -118,7 +118,12 @@ class BargainingSolver(SolverBase):
     Solver for Nash bargaining (surplus division with BATNAs).
     """
 
-    _SUPPORTED = [GameType.NASH_BARGAINING, GameType.ALTERNATING_OFFERS]
+    _SUPPORTED = [
+        GameType.NASH_BARGAINING,
+        GameType.ALTERNATING_OFFERS,
+        GameType.DIVIDE_DOLLAR,
+        GameType.KALAI_SMORODINSKY,
+    ]
 
     @property
     def name(self) -> str:

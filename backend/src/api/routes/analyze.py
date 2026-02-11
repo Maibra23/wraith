@@ -33,16 +33,22 @@ rate_limits = get_rate_limits()
 _USER_FRIENDLY_ERRORS = {
     "Cannot build PayoffMatrix": (
         "We couldn't extract a complete payoff structure from this scenario. "
-        "Try describing payoffs more explicitly, e.g., "
-        "'If Alice cooperates and Bob defects, Alice gets 0 and Bob gets 5.'"
+        "Try describing payoffs more explicitly using the format: "
+        "'If Alice cooperates and Bob defects, Alice gets 0 and Bob gets 5.' "
+        "Make sure to specify payoffs for all combinations of actions."
     ),
     "No equilibrium found": (
-        "The solver couldn't find a stable equilibrium for this scenario. "
-        "This may mean the game structure is unusual — try simplifying the scenario."
+        "The solver couldn't find a stable equilibrium (a point where no player wants to change). "
+        "This may happen when: (1) the game only has mixed-strategy equilibria, "
+        "(2) payoffs are incomplete or inconsistent, or "
+        "(3) the game type was misclassified. "
+        "Try specifying clearer payoffs or simplifying the scenario."
     ),
     "No solver registered": (
-        "This scenario mapped to a game type we don't have a solver for yet. "
-        "Try rephrasing to fit a more standard game structure."
+        "This scenario mapped to a game type that doesn't have a dedicated solver yet. "
+        "Supported game types include: bargaining (salary negotiations), prisoner's dilemma, "
+        "coordination games, auctions, and sequential games (like ultimatum). "
+        "Try rephrasing to match one of these structures."
     ),
     "LLM returned invalid": (
         "The AI model returned an unexpected response. "
@@ -51,6 +57,19 @@ _USER_FRIENDLY_ERRORS = {
     "Inference timeout": (
         "The AI model took too long to respond. "
         "Please try again in a moment."
+    ),
+    "Bargaining requires outside_options": (
+        "This looks like a negotiation but we couldn't identify the fallback options (BATNAs). "
+        "A BATNA (best alternative to negotiated agreement) is what each party gets if no deal is reached. "
+        "Try specifying: 'If no agreement, I keep my current job at $50k.'"
+    ),
+    "must have at least 2 players": (
+        "Game theory analysis requires at least 2 decision-makers (players). "
+        "Make sure your scenario describes multiple parties with different interests."
+    ),
+    "Maximum 5 players supported": (
+        "The analysis currently supports up to 5 players. "
+        "Try focusing on the key decision-makers in your scenario."
     ),
 }
 
@@ -153,6 +172,17 @@ def _format_response(result: AnalysisResult) -> AnalysisResponse:
         verification_passed=result.verification.is_valid if result.verification else False,
     )
 
+    # Collect all warnings from various sources
+    all_warnings: List[str] = []
+
+    # Add warnings from the analysis result itself
+    if result.warnings:
+        all_warnings.extend(result.warnings)
+
+    # Add coercion warnings from game context (e.g., BATNA values that were coerced)
+    if result.game_context and hasattr(result.game_context, 'coercion_warnings'):
+        all_warnings.extend(result.game_context.coercion_warnings)
+
     return AnalysisResponse(
         analysis_id=result.session_id,
         classification=classification_response,
@@ -161,6 +191,7 @@ def _format_response(result: AnalysisResult) -> AnalysisResponse:
         interactive_params=interactive_params_response,
         visualization=visualization_response,
         metadata=metadata_response,
+        warnings=all_warnings,
     )
 
 

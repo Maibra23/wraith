@@ -138,6 +138,8 @@ class ExtensiveFormSolver(SolverBase):
         GameType.STACKELBERG,
         GameType.ENTRY_DETERRENCE,
         GameType.ALTERNATING_OFFERS,
+        GameType.CENTIPEDE,
+        GameType.TRUST_GAME,
     ]
 
     @property

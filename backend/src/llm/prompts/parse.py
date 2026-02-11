@@ -21,7 +21,13 @@ IMPORTANT CONSTRAINTS:
 3. For payoffs:
    - If EXACT numeric values are stated, use them.
    - If the scenario describes RELATIVE outcomes qualitatively (e.g. "both profit", "one gains at the other's expense"),
-     assign reasonable numeric payoff values that capture the described ranking. Use simple integers (e.g. 0-10 scale).
+     assign reasonable numeric payoff values using a 0-10 scale:
+     * 10 = best possible outcome for that player
+     * 7-9 = good outcome
+     * 4-6 = neutral/acceptable outcome
+     * 1-3 = poor outcome
+     * 0 = worst possible outcome for that player
+     IMPORTANT: Ensure numeric values preserve the ordinal ranking described (if outcome A > B, its value must be higher).
    - Only leave payoffs as empty array [] if you truly cannot determine even relative rankings of outcomes.
 4. Do NOT calculate or solve anything - just extract structure
 5. Preserve the original scenario text in raw_scenario
@@ -49,11 +55,13 @@ Extract into JSON with these fields:
 4. payoffs: Array of known payoffs (ONLY if explicitly stated in scenario)
    Each payoff: {{"player": "player_1", "outcome": "action_of_p1, action_of_p2", "value": 50000, "unit": "USD"}}
    CRITICAL RULES FOR THE "outcome" FIELD:
-   - The outcome MUST be exactly two action names separated by a comma: "Action1, Action2"
-   - First action = player_1's action, Second action = player_2's action
+   - For 2 players: "Action1, Action2" (player_1's action, then player_2's action)
+   - For 3 players: "Action1, Action2, Action3" (actions in player_1, player_2, player_3 order)
+   - For 4+ players: Continue pattern with comma-separated action names in player order
    - Use the EXACT action names from the actions field (field 3 above)
-   - Example: if actions are {{"player_1": ["Keep prices high", "Cut prices"], "player_2": ["Keep prices high", "Cut prices"]}}
+   - Example (2 players): if actions are {{"player_1": ["Keep prices high", "Cut prices"], "player_2": ["Keep prices high", "Cut prices"]}}
      then outcomes must be: "Keep prices high, Keep prices high", "Keep prices high, Cut prices", etc.
+   - Example (3 players): "Join coalition, Stay independent, Join coalition"
    - Do NOT use descriptions like "both cooperate" or "mutual defection" — use action names directly
    - Do NOT include player labels in the outcome — only action names
    Leave as empty array [] if no payoffs are explicitly stated.
@@ -90,8 +98,12 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
                     "player_2": ["Increase offer", "Hold firm", "Withdraw offer"],
                 },
                 "payoffs": [
-                    {"player": "player_1", "outcome": "Accept current offer", "value": 55000, "unit": "USD"},
-                    {"player": "player_1", "outcome": "Stay at current job", "value": 50000, "unit": "USD"},
+                    {"player": "player_1", "outcome": "Accept offer, Hold firm", "value": 55000, "unit": "USD"},
+                    {"player": "player_2", "outcome": "Accept offer, Hold firm", "value": -55000, "unit": "USD"},
+                    {"player": "player_1", "outcome": "Accept offer, Increase offer", "value": 60000, "unit": "USD"},
+                    {"player": "player_2", "outcome": "Accept offer, Increase offer", "value": -60000, "unit": "USD"},
+                    {"player": "player_1", "outcome": "Reject and stay, Hold firm", "value": 50000, "unit": "USD"},
+                    {"player": "player_2", "outcome": "Reject and stay, Hold firm", "value": 0, "unit": "USD"},
                 ],
                 "timing": "sequential",
                 "information": "asymmetric",
@@ -148,9 +160,12 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
                     "player_3": ["Join full coalition", "Form partial coalition", "Stay independent"],
                 },
                 "payoffs": [
-                    {"player": "player_1", "outcome": "A alone", "value": 100000, "unit": "USD"},
-                    {"player": "player_2", "outcome": "B alone", "value": 80000, "unit": "USD"},
-                    {"player": "player_3", "outcome": "C alone", "value": 60000, "unit": "USD"},
+                    {"player": "player_1", "outcome": "Stay independent, Stay independent, Stay independent", "value": 100000, "unit": "USD"},
+                    {"player": "player_2", "outcome": "Stay independent, Stay independent, Stay independent", "value": 80000, "unit": "USD"},
+                    {"player": "player_3", "outcome": "Stay independent, Stay independent, Stay independent", "value": 60000, "unit": "USD"},
+                    {"player": "player_1", "outcome": "Join full coalition, Join full coalition, Join full coalition", "value": 160000, "unit": "USD"},
+                    {"player": "player_2", "outcome": "Join full coalition, Join full coalition, Join full coalition", "value": 130000, "unit": "USD"},
+                    {"player": "player_3", "outcome": "Join full coalition, Join full coalition, Join full coalition", "value": 110000, "unit": "USD"},
                 ],
                 "timing": "simultaneous",
                 "information": "complete",
