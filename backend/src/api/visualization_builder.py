@@ -6,7 +6,8 @@ game context, and solver results so every game type has meaningful visuals.
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Tuple
 
 from backend.src.game_theory.definitions import (
     GAME_CHARACTERISTICS,
@@ -61,6 +62,34 @@ def _player_label(players: List[Player], pid: str) -> str:
         if p.id == pid:
             return p.label or pid
     return pid
+
+
+DEFAULT_TIMELINE_ROUNDS = 10
+MIN_TIMELINE_ROUNDS = 1
+MAX_TIMELINE_ROUNDS = 100
+
+
+def _infer_timeline_rounds(context: GameContext) -> int:
+    """Infer number of rounds for repeated-game timeline from context if possible."""
+    text = " ".join(context.constraints) if context.constraints else ""
+    if not text and context.raw_scenario:
+        text = context.raw_scenario
+    if not text:
+        return DEFAULT_TIMELINE_ROUNDS
+    text = text.lower()
+    # Look for patterns like "10 rounds", "20 rounds", "repeated 5 times", "play 12 times"
+    for pattern in [
+        r"(\d+)\s*rounds?",
+        r"repeated\s+(\d+)\s*times?",
+        r"play(?:ed)?\s+(\d+)\s*times?",
+        r"(\d+)\s*times?(\s+repeated)?",
+        r"over\s+(\d+)\s*rounds?",
+    ]:
+        match = re.search(pattern, text, re.IGNORECASE)
+        if match:
+            n = int(match.group(1))
+            return max(MIN_TIMELINE_ROUNDS, min(MAX_TIMELINE_ROUNDS, n))
+    return DEFAULT_TIMELINE_ROUNDS
 
 
 def _build_matrix_cells_from_payoff_matrix(
@@ -229,9 +258,26 @@ def _build_simplex_viz(
     if eq.is_pure_strategy:
         return None
 
-    # For mixed strategies we expose the strategy as a single-action probability
-    # In a full implementation the solver would provide per-action probabilities.
-    # Here we synthesise a plausible display from available data.
+    # Standard format from solvers: "mix(0.60, 0.40)" or "mixed:0.6,0.4". Parse to probabilities.
+    def _parse_mixed_strategy(s: str, num_actions: int) -> Optional[List[float]]:
+        if not s:
+            return None
+        s = s.strip()
+        if s.startswith("mixed:"):
+            parts = s.split(":")[1].split(",")
+        elif s.startswith("mix(") and ")" in s:
+            inner = s[4 : s.rindex(")")].strip()
+            parts = [p.strip() for p in inner.split(",")]
+        else:
+            return None
+        try:
+            probs = [float(x) for x in parts]
+        except ValueError:
+            return None
+        if len(probs) != num_actions or not all(0 <= p <= 1 for p in probs):
+            return None
+        return probs[:num_actions]
+
     mixes = []
     if context:
         for player in context.players:
@@ -240,11 +286,8 @@ def _build_simplex_viz(
             strategy = eq.strategies.get(pid, "")
             if not actions:
                 continue
-            # If solver gives "mixed:0.6,0.4" format
-            if strategy.startswith("mixed:"):
-                probs = [float(x) for x in strategy.split(":")[1].split(",")]
-            else:
-                # Default: highlight the named action with high prob
+            probs = _parse_mixed_strategy(strategy, len(actions))
+            if probs is None:
                 probs = []
                 for a in actions:
                     probs.append(0.7 if a == strategy else 0.3 / max(len(actions) - 1, 1))
@@ -329,7 +372,10 @@ def _build_game_tree_viz(
         }
         if is_signaling:
             edge_data["belief_label"] = f"P(·|{a1})"
-            edge_data["belief_probability"] = 0.5  # Placeholder until solver provides beliefs
+            belief = 0.5
+            if solution and solution.equilibrium and solution.equilibrium.edge_beliefs is not None:
+                belief = solution.equilibrium.edge_beliefs.get(a1, 0.5)
+            edge_data["belief_probability"] = belief
         edges.append(edge_data)
 
         for a2 in p2_actions:
@@ -380,6 +426,50 @@ def _lookup_payoffs(
     return result
 
 
+def _feasible_and_frontier_from_payoffs(
+    context: GameContext,
+    p1_id: str,
+    p2_id: str,
+    d1: float,
+    d2: float,
+) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+    """
+    Build feasible points and Pareto frontier from context.payoffs when available.
+    Returns (feasible_pts, frontier_pts). If no usable payoffs, returns ([], []).
+    """
+    if not context.payoffs or len(context.players) < 2:
+        return [], []
+    by_outcome: Dict[str, Dict[str, float]] = {}
+    for pf in context.payoffs:
+        if pf.player not in (p1_id, p2_id):
+            continue
+        if pf.outcome not in by_outcome:
+            by_outcome[pf.outcome] = {p1_id: 0.0, p2_id: 0.0}
+        by_outcome[pf.outcome][pf.player] = pf.value
+    feasible_pts: List[Dict[str, Any]] = []
+    for vals in by_outcome.values():
+        u1 = vals.get(p1_id, 0.0)
+        u2 = vals.get(p2_id, 0.0)
+        if u1 >= d1 and u2 >= d2:
+            feasible_pts.append({"x": round(u1, 2), "y": round(u2, 2)})
+    if len(feasible_pts) < 2:
+        return feasible_pts, []
+    # Pareto frontier: points not dominated by any other (no point has both >= and one >)
+    frontier_pts: List[Dict[str, Any]] = []
+    for p in feasible_pts:
+        dominated = False
+        for q in feasible_pts:
+            if q is p:
+                continue
+            if q["x"] >= p["x"] and q["y"] >= p["y"] and (q["x"] > p["x"] or q["y"] > p["y"]):
+                dominated = True
+                break
+        if not dominated:
+            frontier_pts.append(p)
+    frontier_pts.sort(key=lambda pt: pt["x"])
+    return feasible_pts, frontier_pts
+
+
 def _build_pareto_viz(
     context: GameContext,
     solution: Optional[SolverResult],
@@ -410,21 +500,27 @@ def _build_pareto_viz(
         solution_pt = {"x": s1, "y": s2, "label": "Nash Bargaining Solution"}
 
         total = bs.total_surplus
-        # Generate frontier: linear trade-off on the surplus
-        steps = 10
-        for i in range(steps + 1):
-            frac = i / steps
-            x = d1 + frac * (total - d1 - d2)
-            y = d2 + (1 - frac) * (total - d1 - d2)
-            frontier_pts.append({"x": round(x, 2), "y": round(y, 2)})
-
-        # Some feasible interior points
-        for frac1 in [0.2, 0.4, 0.5, 0.6, 0.8]:
-            for frac2 in [0.2, 0.4, 0.5, 0.6, 0.8]:
-                fx = d1 + frac1 * (total - d1 - d2) * 0.8
-                fy = d2 + frac2 * (total - d1 - d2) * 0.8
-                if fx + fy <= total:
-                    feasible_pts.append({"x": round(fx, 2), "y": round(fy, 2)})
+        # Use actual feasible set from context payoffs when available
+        feasible_from_ctx, frontier_from_ctx = _feasible_and_frontier_from_payoffs(
+            context, p1_id, p2_id, d1, d2
+        )
+        if feasible_from_ctx and frontier_from_ctx:
+            feasible_pts = feasible_from_ctx
+            frontier_pts = frontier_from_ctx
+        else:
+            # Fallback: linear trade-off on the surplus
+            steps = 10
+            for i in range(steps + 1):
+                frac = i / steps
+                x = d1 + frac * (total - d1 - d2)
+                y = d2 + (1 - frac) * (total - d1 - d2)
+                frontier_pts.append({"x": round(x, 2), "y": round(y, 2)})
+            for frac1 in [0.2, 0.4, 0.5, 0.6, 0.8]:
+                for frac2 in [0.2, 0.4, 0.5, 0.6, 0.8]:
+                    fx = d1 + frac1 * (total - d1 - d2) * 0.8
+                    fy = d2 + frac2 * (total - d1 - d2) * 0.8
+                    if fx + fy <= total:
+                        feasible_pts.append({"x": round(fx, 2), "y": round(fy, 2)})
 
     return Visualization(
         type="pareto_frontier",
@@ -444,20 +540,24 @@ def _build_pareto_viz(
 def _build_timeline_viz(
     context: GameContext,
     solution: Optional[SolverResult],
+    num_rounds: Optional[int] = None,
 ) -> Visualization:
-    """Build round-by-round timeline for repeated games."""
+    """Build round-by-round timeline for repeated games. num_rounds: use this many rounds; if None, infer from context or use default."""
     players = context.players
     if not players:
         return Visualization(type="none", data={})
 
+    if num_rounds is None:
+        num_rounds = _infer_timeline_rounds(context)
+    num_rounds = max(MIN_TIMELINE_ROUNDS, min(MAX_TIMELINE_ROUNDS, num_rounds))
+
     player_names = [p.label or p.id for p in players]
     eq = solution.equilibrium if solution else None
 
-    # Simulate 10 rounds of repeated play
     rounds_data: List[Dict[str, Any]] = []
     cumulative = {name: 0.0 for name in player_names}
 
-    for r in range(1, 11):
+    for r in range(1, num_rounds + 1):
         entry: Dict[str, Any] = {"round": r}
         for i, p in enumerate(players):
             per_round = eq.payoffs.get(p.id, 0.0) if eq else 0.0
@@ -506,6 +606,70 @@ def _build_shapley_viz(
         data={
             "players": player_data,
             "grand_coalition_value": round(total, 2),
+        },
+    )
+
+
+def _build_bid_strategy_viz(
+    context: GameContext,
+    solution: Optional[SolverResult],
+    classification_name: str = "",
+) -> Optional[Visualization]:
+    """Build bid strategy curve visualization for auction games (value vs optimal bid)."""
+    gt = _game_type_from_str(classification_name)
+    if gt not in _AUCTION or not solution or not solution.equilibrium:
+        return None
+    players = context.players
+    if not players:
+        return None
+    # Valuations: same logic as auction solver (payoffs / outside_options)
+    valuations: Dict[str, float] = {}
+    for pay in context.payoffs or []:
+        valuations[pay.player] = pay.value
+    for p in players:
+        if p.id not in valuations and context.outside_options and p.id in context.outside_options:
+            valuations[p.id] = context.outside_options[p.id]
+    if not valuations:
+        return None
+    n = max(1, len(players))
+    eq = solution.equilibrium
+    bids = eq.payoffs  # auction solver stores optimal bid per bidder here
+    is_second_price = gt == GameType.SECOND_PRICE_AUCTION
+    max_val = max(valuations.values()) if valuations else 10.0
+    max_val = max(max_val, 1.0)
+    # Curve: sample 20 points from 0 to max_val
+    curve_points: List[Dict[str, Any]] = []
+    steps = 20
+    for i in range(steps + 1):
+        v = (i / steps) * max_val
+        if is_second_price:
+            b = v
+        else:
+            b = v * (n - 1) / n
+        curve_points.append({"value": round(v, 2), "bid": round(b, 2)})
+    bidder_points: List[Dict[str, Any]] = []
+    for p in players:
+        val = valuations.get(p.id)
+        bid = bids.get(p.id) if bids else None
+        if val is not None and bid is not None:
+            bidder_points.append({
+                "label": p.label or p.id,
+                "value": round(val, 2),
+                "bid": round(bid, 2),
+            })
+    if not bidder_points:
+        return None
+    return Visualization(
+        type="bid_strategy",
+        title="Equilibrium Bidding Strategy",
+        description="Optimal bid as a function of value: "
+        + ("bid your value (second-price)" if is_second_price else f"shade to (n-1)/n × value (n={n})"),
+        data={
+            "curve_points": curve_points,
+            "bidder_points": bidder_points,
+            "x_label": "Value",
+            "y_label": "Optimal bid",
+            "curve_type": "second_price" if is_second_price else "first_price",
         },
     )
 
@@ -565,6 +729,7 @@ def build_visualizations(
     classification_name: str,
     context: Optional[GameContext],
     solution: Optional[SolverResult],
+    timeline_rounds: Optional[int] = None,
 ) -> List[Visualization]:
     """
     Build a list of visualizations appropriate for the classified game type.
@@ -572,6 +737,9 @@ def build_visualizations(
     Always returns at least one visualization (a bar chart of payoffs as fallback).
     Each visualization has a priority: primary (always visible), secondary (collapsible),
     or advanced (hidden by default, for teaching/deep-dive).
+
+    timeline_rounds: For repeated games, number of rounds to show in the timeline.
+                     If None, inferred from context (e.g. "10 rounds") or default 10.
     """
     gt = _game_type_from_str(classification_name)
     vizs: List[Visualization] = []
@@ -611,7 +779,7 @@ def build_visualizations(
 
     # --- Repeated: Timeline primary, Stage Matrix secondary; Bar removed (redundant) ---
     elif gt in _REPEATED:
-        vizs.append(_with_priority(_build_timeline_viz(context, solution), "primary"))
+        vizs.append(_with_priority(_build_timeline_viz(context, solution, timeline_rounds), "primary"))
         vizs.append(_with_priority(_build_matrix_viz(context, solution, classification_name, "Stage Game Matrix"), "secondary"))
 
     # --- Multi-player: Matrix primary, Bar secondary, Simplex advanced ---
@@ -631,11 +799,14 @@ def build_visualizations(
         if bar.type != "none":
             vizs.append(_with_priority(bar, "secondary"))
 
-    # --- Auction: Bar primary, Simplex advanced ---
+    # --- Auction: Bar primary, Bid strategy curve secondary, Simplex advanced ---
     elif gt in _AUCTION:
         bar = _build_bar_viz(solution, context, "Bidder Payoffs")
         if bar.type != "none":
             vizs.append(_with_priority(bar, "primary"))
+        bid_strategy_viz = _build_bid_strategy_viz(context, solution, classification_name)
+        if bid_strategy_viz:
+            vizs.append(_with_priority(bid_strategy_viz, "secondary"))
         simplex = _build_simplex_viz(solution, context)
         if simplex:
             vizs.append(_with_priority(simplex, "advanced"))

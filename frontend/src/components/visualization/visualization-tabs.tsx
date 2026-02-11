@@ -8,6 +8,7 @@ import { ParetoFrontier } from "@/components/visualization/pareto-frontier";
 import { StrategyTimeline } from "@/components/visualization/strategy-timeline";
 import { StrategySimplex } from "@/components/visualization/strategy-simplex";
 import { ShapleyBreakdown } from "@/components/visualization/shapley-breakdown";
+import { BidStrategyChart } from "@/components/visualization/bid-strategy-chart";
 import { cn } from "@/lib/utils";
 import type {
   VisualizationData,
@@ -35,6 +36,7 @@ const TYPE_LABELS: Record<VisualizationType, string> = {
   timeline: "Timeline",
   strategy_simplex: "Probability Distribution (Advanced)",
   shapley_breakdown: "Shapley Values",
+  bid_strategy: "Bidding Strategy",
   none: "None",
 };
 
@@ -200,6 +202,27 @@ function renderVisualization(
         <ShapleyBreakdown
           players={players as Array<{ player: string; value: number; percentage: number }>}
           grandCoalitionValue={(d.grand_coalition_value ?? 0) as number}
+        />
+      );
+    }
+
+    case "bid_strategy": {
+      const curvePoints = (d.curve_points ?? []) as Array<{ value: number; bid: number }>;
+      const bidderPoints = (d.bidder_points ?? []) as Array<{
+        label: string;
+        value: number;
+        bid: number;
+      }>;
+      if (curvePoints.length === 0 && bidderPoints.length === 0) {
+        return <EmptyState message="No bid strategy data for this analysis." />;
+      }
+      return (
+        <BidStrategyChart
+          curvePoints={curvePoints}
+          bidderPoints={bidderPoints}
+          xLabel={(d.x_label as string) ?? "Value"}
+          yLabel={(d.y_label as string) ?? "Optimal bid"}
+          curveType={d.curve_type as string}
         />
       );
     }

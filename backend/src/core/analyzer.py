@@ -165,16 +165,14 @@ class Analyzer:
                 if solver_result.equilibrium
                 else solver_result.bargaining_solution
             )
-            assumptions_list = self._extract_assumptions(context, solver_result)
             step_start = time.perf_counter()
-            explanation, assumptions_data = await asyncio.gather(
-                self.llm.explain_solution(
-                    context,
-                    game_type,
-                    solution_for_explain,
-                    assumptions_list,
-                ),
-                self.llm.surface_assumptions(context, solver_result),
+            assumptions_data = await self.llm.surface_assumptions(context, solver_result)
+            assumptions_list = self._extract_assumptions(context, solver_result) + self._format_surfaced_assumptions(assumptions_data)
+            explanation = await self.llm.explain_solution(
+                context,
+                game_type,
+                solution_for_explain,
+                assumptions_list,
             )
             result.explanation = explanation
             result.assumptions = assumptions_data.get("critical_assumptions", [])
@@ -253,17 +251,14 @@ class Analyzer:
                 if solver_result.equilibrium
                 else solver_result.bargaining_solution
             )
-            assumptions_list = self._extract_assumptions(context, solver_result)
-            explanation, assumptions_data = await asyncio.gather(
-                self.llm.explain_solution(
-                    context,
-                    game_type,
-                    solution_for_explain,
-                    assumptions_list,
-                ),
-                self.llm.surface_assumptions(context, solver_result),
+            assumptions_data = await self.llm.surface_assumptions(context, solver_result)
+            assumptions_list = self._extract_assumptions(context, solver_result) + self._format_surfaced_assumptions(assumptions_data)
+            result.explanation = await self.llm.explain_solution(
+                context,
+                game_type,
+                solution_for_explain,
+                assumptions_list,
             )
-            result.explanation = explanation
             result.assumptions = assumptions_data.get("critical_assumptions", [])
             result.adjustable_parameters = assumptions_data.get("adjustable_parameters", [])
 
@@ -303,3 +298,20 @@ class Analyzer:
             for player, batna in context.outside_options.items():
                 assumptions.append(f"{player} BATNA = {batna}")
         return assumptions
+
+    def _format_surfaced_assumptions(self, assumptions_data: Dict[str, Any]) -> List[str]:
+        """Format LLM-surfaced assumptions for inclusion in the explanation prompt."""
+        lines: List[str] = []
+        for item in assumptions_data.get("critical_assumptions", []):
+            if isinstance(item, dict):
+                parts = [item.get("assumption", ""), item.get("impact", ""), item.get("if_wrong", "")]
+                lines.append("Critical: " + " | ".join(p for p in parts if p))
+        for item in assumptions_data.get("adjustable_parameters", []):
+            if isinstance(item, dict):
+                parts = [
+                    item.get("parameter", ""),
+                    str(item.get("current_value", "")),
+                    item.get("sensitivity", ""),
+                ]
+                lines.append("Parameter: " + " | ".join(p for p in parts if p))
+        return lines
