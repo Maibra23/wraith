@@ -174,6 +174,13 @@ class CooperativeSolver(SolverBase):
             )
         grand = frozenset(players)
         total_v = char_func[grand]
+        warnings: List[str] = []
+        if total_v == 0 and len(char_func.values) <= 1:
+            warnings.append(
+                "No coalition values were found in the scenario. "
+                "For cost sharing / coalition games, add payoffs with outcomes like "
+                "'player_1,player_2' or 'Maya,James' and the coalition value."
+            )
         strategies = {p: "Shapley allocation" for p in players}
         equilibrium = EquilibriumResult(
             equilibrium_type="shapley_value",
@@ -184,7 +191,6 @@ class CooperativeSolver(SolverBase):
             stability_explanation="Shapley value: fair allocation by marginal contributions.",
         )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
-        warnings: List[str] = []
         if abs(sum(allocation.values()) - total_v) > 1e-9:
             warnings.append(
                 f"Shapley sum {sum(allocation.values()):.4f} != v(N) {total_v:.4f}"

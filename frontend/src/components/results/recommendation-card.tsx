@@ -17,26 +17,24 @@ interface RecommendationCardProps {
   className?: string;
 }
 
-/** Parse expected_outcome when it looks like "Expected payoffs: {'p1': 4.0, 'p2': 4.0}" */
+/** Parse expected_outcome when it looks like "Expected payoffs: {'p1': 4.0, 'p2': 4.0}" (Python-style) */
 function formatExpectedOutcome(outcome: string): React.ReactNode {
   const match = outcome.match(/Expected payoffs:\s*\{([^}]+)\}/i);
   if (match) {
     try {
       const inner = match[1].replace(/'/g, '"').trim();
       const parsed = JSON.parse(`{${inner}}`) as Record<string, number>;
-      const parts = Object.entries(parsed).map(([k, v]) => (
-        <span key={k}>
-          <span className="text-foreground-muted">{k}: </span>
-          <span className="font-medium tabular-nums text-foreground">{v}</span>
-        </span>
-      ));
+      const entries = Object.entries(parsed);
+      if (entries.length === 0) return outcome;
       return (
-        <span className="inline-flex flex-wrap gap-x-4 gap-y-1">
-          {parts.reduce<React.ReactNode[]>((acc, el, i) => {
-            if (i > 0) acc.push(<span key={`sep-${i}`} className="text-foreground-muted/50">·</span>);
-            acc.push(<span key={i}>{el}</span>);
-            return acc;
-          }, [])}
+        <span className="inline-flex flex-wrap gap-x-4 gap-y-1 items-baseline">
+          {entries.map(([k, v], i) => (
+            <span key={k}>
+              {i > 0 && <span className="text-foreground-muted/50 mr-2">·</span>}
+              <span className="text-foreground-muted">{k}: </span>
+              <span className="font-medium tabular-nums text-foreground">{v}</span>
+            </span>
+          ))}
         </span>
       );
     } catch {
@@ -51,6 +49,41 @@ function EquilibriumRow({ eq }: { eq: EquilibriumResult }) {
   const payoffs = eq.payoffs ?? {};
 
   if (entries.length === 0) return null;
+
+  const allSameStrategy =
+    eq.type === "shapley_value" ||
+    (entries.length > 1 &&
+      entries.every(([, a]) => a === entries[0][1]));
+
+  if (allSameStrategy && entries.length > 1) {
+    const strategy = entries[0][1];
+    return (
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="rounded-md border border-primary/30 bg-primary/5 px-2 py-0.5 font-medium text-primary">
+          {strategy}
+        </span>
+        {Object.keys(payoffs).length > 0 && (
+          <span className="text-foreground-muted text-xs">
+            →
+          </span>
+        )}
+        {Object.entries(payoffs).map(([player, value]) => (
+          <span
+            key={player}
+            className="inline-flex items-baseline gap-1 rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2 py-0.5"
+          >
+            <span className="text-foreground-muted text-xs">{player}</span>
+            <span className="tabular-nums text-foreground">{value}</span>
+          </span>
+        ))}
+        {eq.type && (
+          <span className="rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2 py-0.5 text-xs text-foreground-muted capitalize">
+            {eq.type.replace(/_/g, " ")}
+          </span>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-wrap items-center gap-2 text-sm">

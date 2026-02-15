@@ -293,6 +293,9 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
             variants={fadeIn}
           >
             <Container className="py-8 max-w-4xl mx-auto space-y-10 pt-14">
+              <h1 className="text-xl font-semibold text-foreground mb-2">
+                Analysis Results
+              </h1>
 
               {/* Section 1: Recommendation (full-width hero) */}
               <RevealSection>
