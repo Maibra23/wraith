@@ -216,6 +216,7 @@ export function ExplanationPanel({
   };
 
   const safeAssumptions = assumptions ?? [];
+  const [openAssumptions, setOpenAssumptions] = React.useState(true);
   // Always show all 6 sections so the explanation is clearly divided into 6 parts; use placeholder when empty
   const sectionsToShow = SECTIONS.map((config) => ({
     config,
@@ -260,26 +261,40 @@ export function ExplanationPanel({
 
         {safeAssumptions.length > 0 && (
           <div className="border-b border-zinc-800/50 last:border-0">
-            <div className="flex w-full items-center gap-3 py-3">
-              <div className="w-4" /> {/* spacer for chevron alignment */}
+            <motion.button
+              type="button"
+              onClick={() => setOpenAssumptions((o) => !o)}
+              whileTap={{ scale: 0.98 }}
+              className="flex w-full items-center gap-3 py-3 text-left group"
+            >
+              {openAssumptions ? (
+                <ChevronDown className="h-4 w-4 shrink-0 text-foreground-muted" />
+              ) : (
+                <ChevronRight className="h-4 w-4 shrink-0 text-foreground-muted" />
+              )}
               <span className="inline-flex items-center justify-center w-6 h-6 rounded-md shrink-0 bg-zinc-500/10 text-zinc-400">
                 <ListChecks className="h-3.5 w-3.5" />
               </span>
-              <span className="text-sm font-medium text-foreground">
+              <span className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">
                 Assumptions
               </span>
-            </div>
-            <ul className="pb-4 pl-[3.25rem] pr-10 space-y-1.5">
-              {safeAssumptions.map((a, i) => (
-                <li
-                  key={i}
-                  className="text-sm text-foreground-muted leading-relaxed flex items-start gap-2 min-w-0 break-words"
-                >
-                  <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full bg-foreground-muted/40" />
-                  <span className="min-w-0 break-words">{a}</span>
-                </li>
-              ))}
-            </ul>
+              <span className="text-xs text-foreground-muted">
+                ({safeAssumptions.length})
+              </span>
+            </motion.button>
+            {openAssumptions && (
+              <ul className="pb-4 pl-[3.25rem] pr-10 space-y-1.5">
+                {safeAssumptions.map((a, i) => (
+                  <li
+                    key={i}
+                    className="text-sm text-foreground-muted leading-relaxed flex items-start gap-2 min-w-0 break-words"
+                  >
+                    <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full bg-foreground-muted/40" />
+                    <span className="min-w-0 break-words">{a}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
           </div>
         )}
       </div>
