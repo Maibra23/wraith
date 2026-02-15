@@ -123,8 +123,8 @@ async def test_model(model_name: str, config: LocalLLMConfig):
 
 async def main():
     model_dir = Path(r"C:\wraith-llm\models")
-    primary = "Qwen3-8B-Q8_0.gguf"
-    fallback = "Qwen3-4B-Instruct-2507-F16.gguf"
+    primary = "Qwen3-4B-Instruct-2507-F16.gguf"
+    fallback = "Qwen3-8B-Q8_0.gguf"
 
     # Test PRIMARY model
     config_primary = LocalLLMConfig(

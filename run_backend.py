@@ -18,8 +18,8 @@ if __name__ == "__main__":
     print("Wraith API - Local LLM Mode")
     print("=" * 60)
     print(f"Model directory: {os.getenv('WRAITH_MODEL_DIR', r'C:\wraith-llm\models')}")
-    print(f"Primary model: {os.getenv('WRAITH_PRIMARY_MODEL', 'Qwen3-8B-Q8_0.gguf')}")
-    print(f"Fallback model: {os.getenv('WRAITH_FALLBACK_MODEL', 'Qwen3-4B-Instruct-2507-F16.gguf')}")
+    print(f"Primary model: {os.getenv('WRAITH_PRIMARY_MODEL', 'Qwen3-4B-Instruct-2507-F16.gguf')}")
+    print(f"Fallback model: {os.getenv('WRAITH_FALLBACK_MODEL', 'Qwen3-8B-Q8_0.gguf')}")
     print("=" * 60)
 
     uvicorn.run(
