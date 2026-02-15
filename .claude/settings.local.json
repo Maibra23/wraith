@@ -16,7 +16,10 @@
       "Bash(tasklist:*)",
       "Bash(findstr:*)",
       "Bash(taskkill:*)",
-      "Bash(netstat:*)"
+      "Bash(netstat:*)",
+      "Bash(more:*)",
+      "Bash(npx tsc:*)",
+      "Bash(npx playwright test:*)"
     ]
   }
 }

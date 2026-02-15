@@ -13,6 +13,7 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from backend.src.models.game import GameContext
+from backend.src.utils.warning_collector import emit_warning
 
 logger = logging.getLogger(__name__)
 
@@ -216,20 +217,20 @@ class PayoffMatrix:
             if i0 is not None and j0 is not None:
                 return (i0, j0)
 
-        # --- Method 5: Fuzzy word matching ---
+        # --- Method 5: Fuzzy word matching (word-boundary aware) ---
         best_i, best_j, best_score = None, None, 0
         for ii, a0 in enumerate(actions_0):
             for jj, a1 in enumerate(actions_1):
                 score = 0
                 for word in a0.lower().split():
-                    if len(word) > 2 and word in outcome_lower:
+                    if len(word) > 2 and re.search(r'\b' + re.escape(word) + r'\b', outcome_lower):
                         score += 1
                 for word in a1.lower().split():
-                    if len(word) > 2 and word in outcome_lower:
+                    if len(word) > 2 and re.search(r'\b' + re.escape(word) + r'\b', outcome_lower):
                         score += 1
                 if score > best_score:
                     best_i, best_j, best_score = ii, jj, score
-        if best_score >= 1:
+        if best_score >= 2:
             return (best_i, best_j)
 
         # --- Method 6: Sequence similarity on full outcome ---
@@ -246,7 +247,7 @@ class PayoffMatrix:
                     ratio = SequenceMatcher(None, outcome_lower, cand.lower()).ratio()
                     if ratio > best_ratio:
                         best_i, best_j, best_ratio = ii, jj, ratio
-        if best_ratio >= 0.55:
+        if best_ratio >= 0.65:
             return (best_i, best_j)
 
         return None
@@ -268,6 +269,9 @@ class PayoffMatrix:
         for po in context.payoffs:
             player_idx = 0 if po.player == pids[0] else 1 if po.player == pids[1] else None
             if player_idx is None:
+                msg = f"Payoff for unknown player '{po.player}' dropped (known: {pids})"
+                logger.warning("PayoffMatrix: %s", msg)
+                emit_warning(msg, stage="solving")
                 continue
             result = cls._outcome_to_indices(
                 po.outcome, actions_0, actions_1, n0, n1
@@ -279,11 +283,9 @@ class PayoffMatrix:
                 unmatched_outcomes.append(po.outcome)
 
         if unmatched_outcomes:
-            logger.warning(
-                "PayoffMatrix: %d outcome(s) could not be matched to action indices: %s",
-                len(unmatched_outcomes),
-                unmatched_outcomes[:5],
-            )
+            msg = f"{len(unmatched_outcomes)} outcome(s) could not be matched to action indices: {unmatched_outcomes[:5]}"
+            logger.warning("PayoffMatrix: %s", msg)
+            emit_warning(msg, stage="solving")
 
         # --- Partial recovery: fill missing cells ---
         missing_0 = np.isnan(payoffs[0])
@@ -309,19 +311,19 @@ class PayoffMatrix:
             filled_1 = total_cells - int(np.sum(missing_1))
             coverage = (filled_0 + filled_1) / (2 * total_cells) if total_cells > 0 else 0
 
-            if coverage >= 0.5:
+            if coverage >= 0.75:
                 if np.any(missing_0):
+                    n_missing = int(np.sum(missing_0))
                     payoffs[0] = np.nan_to_num(payoffs[0], nan=0.0)
-                    logger.warning(
-                        "PayoffMatrix: filled %d missing player_0 cells with 0.0",
-                        int(np.sum(missing_0)),
-                    )
+                    msg = f"Filled {n_missing} missing {pids[0]} payoff cells with 0.0"
+                    logger.warning("PayoffMatrix: %s", msg)
+                    emit_warning(msg, stage="solving")
                 if np.any(missing_1):
+                    n_missing = int(np.sum(missing_1))
                     payoffs[1] = np.nan_to_num(payoffs[1], nan=0.0)
-                    logger.warning(
-                        "PayoffMatrix: filled %d missing player_1 cells with 0.0",
-                        int(np.sum(missing_1)),
-                    )
+                    msg = f"Filled {n_missing} missing {pids[1]} payoff cells with 0.0"
+                    logger.warning("PayoffMatrix: %s", msg)
+                    emit_warning(msg, stage="solving")
             else:
                 # Build diagnostic message
                 diag_parts = [

@@ -30,8 +30,12 @@ export interface SolutionResult {
 }
 
 export interface ExplanationResult {
-  reasoning: string;
-  tradeoffs: string;
+  summary: string;
+  action: string;
+  opponent_perspective: string;
+  outcome: string;
+  insights: string;
+  caveats: string;
   assumptions: string[];
 }
 
@@ -181,10 +185,15 @@ export interface VisualizationData {
   priority?: VisualizationPriority;
 }
 
+export type VerificationStatus = "verified" | "skipped" | "failed" | "unknown";
+
 export interface MetadataResult {
   processing_time_ms: number;
   model_used: string;
   verification_passed: boolean;
+  verification_status: VerificationStatus;
+  verification_scope: string;
+  verification_was_checked: boolean;
 }
 
 export interface AnalysisResult {
@@ -195,4 +204,5 @@ export interface AnalysisResult {
   interactive_params: Record<string, InteractiveParam>;
   visualization: VisualizationData[];
   metadata: MetadataResult;
+  warnings: string[];
 }

@@ -137,14 +137,6 @@ class SecretsManager:
             description="PostgreSQL database connection string",
         )
 
-        self.register_secret(
-            name="REDIS_URL",
-            secret_type=SecretType.DATABASE_URL,
-            required=False,
-            pattern=r"^redis://.*",
-            description="Redis connection string for caching",
-        )
-
         # Encryption & Security
         self.register_secret(
             name="SECRET_KEY",

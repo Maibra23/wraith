@@ -14,6 +14,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext, Payoff
 from backend.src.solvers.base import SolverBase, SolverResult
+from backend.src.solvers.beliefs import compute_bayesian_beliefs
 
 _SIGNALING_TYPES = {
     GameType.BEER_QUICHE,
@@ -210,10 +211,10 @@ class ExtensiveFormSolver(SolverBase):
             p1_actions = context.actions.get(p1_id, [])
             eq_sender_action = strategies.get(p1_id)
             if p1_actions and eq_sender_action is not None:
-                edge_beliefs = {
-                    a1: 1.0 if a1 == eq_sender_action else 0.5
-                    for a1 in p1_actions
-                }
+                edge_beliefs = compute_bayesian_beliefs(
+                    actions=p1_actions,
+                    eq_action=eq_sender_action,
+                )
         equilibrium = EquilibriumResult(
             equilibrium_type="subgame_perfect",
             strategies=strategies,

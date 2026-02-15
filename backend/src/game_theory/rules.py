@@ -8,6 +8,7 @@ This module contains:
 - Priority-based classification logic
 """
 
+import re
 from dataclasses import dataclass
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
@@ -308,8 +309,17 @@ def extract_keywords_from_scenario(scenario: str) -> Set[str]:
     found = set()
     
     for keyword in all_keywords.keys():
-        if keyword in scenario_lower:
-            found.add(keyword)
+        # Use word boundaries for single-word keywords to avoid substring false positives
+        # (e.g., "coordinate" should not match inside "incoordinate")
+        if ' ' in keyword:
+            # Multi-word keyword: use simple substring match
+            if keyword in scenario_lower:
+                found.add(keyword)
+        else:
+            # Single-word keyword: use word-start boundary + optional plural/verb suffix
+            # This matches "coalition" in "coalitions", "cooperate" in "cooperating", etc.
+            if re.search(r'\b' + re.escape(keyword) + r'(?:s|ed|ing|er|es)?\b', scenario_lower):
+                found.add(keyword)
     
     return found
 
@@ -537,13 +547,15 @@ def rule_coordination_pattern(context: dict) -> Optional[Tuple[GameType, float, 
     
     scenario = context.get("raw_scenario", "").lower()
     
-    # Check for stag hunt (risky coordination)
+    # Check for stag hunt (risky coordination) — require 2+ keywords to avoid
+    # shadowing generic coordination when only "risky" appears
     stag_keywords = {"stag", "hare", "hunt", "risky", "safe choice"}
-    if any(kw in scenario for kw in stag_keywords):
+    stag_matched = [kw for kw in stag_keywords if kw in scenario]
+    if len(stag_matched) >= 2:
         return (
             GameType.STAG_HUNT,
             0.85,
-            "Risky coordination (stag hunt) pattern detected"
+            f"Risky coordination (stag hunt) pattern detected: {stag_matched}"
         )
     
     # Check for battle of sexes (asymmetric preferences)
@@ -604,11 +616,20 @@ def rule_repeated_game_pattern(context: dict) -> Optional[Tuple[GameType, float,
             "Tit-for-tat strategy detected"
         )
     
-    # Default to repeated PD
+    # Default to repeated PD only if cooperation/defection language is present
+    pd_indicators = {"cooperate", "defect", "betray", "trust", "cheat", "confess", "silent"}
+    if any(kw in scenario for kw in pd_indicators):
+        return (
+            GameType.REPEATED_PRISONERS_DILEMMA,
+            0.60,
+            "Repeated interaction with cooperation/defection language"
+        )
+
+    # Generic repeated game — still default to repeated PD but at lower confidence
     return (
         GameType.REPEATED_PRISONERS_DILEMMA,
-        0.60,
-        "Repeated interaction pattern - defaulting to repeated PD"
+        0.45,
+        "Repeated interaction pattern - defaulting to repeated PD (low confidence)"
     )
 
 
@@ -623,10 +644,15 @@ def rule_auction_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]
         Classification result or None if rule doesn't match
     """
     scenario = context.get("raw_scenario", "").lower()
-    
+
     if "auction" not in scenario and "bid" not in scenario:
         return None
-    
+
+    # Auctions are typically simultaneous (sealed-bid); reject if timing is sequential
+    # unless the scenario explicitly mentions "auction" (ascending/descending are sequential)
+    if check_is_sequential(context) and "auction" not in scenario:
+        return None
+
     # Check for specific auction types
     if "second price" in scenario or "vickrey" in scenario:
         return (
@@ -723,7 +749,16 @@ def rule_public_goods_pattern(context: dict) -> Optional[Tuple[GameType, float, 
         Classification result or None if rule doesn't match
     """
     scenario = context.get("raw_scenario", "").lower()
-    
+
+    # Public goods / commons typically involve 3+ players
+    # (2-player shared resource is better modeled as PD or bargaining)
+    players = context.get("players", [])
+    if len(players) < 3:
+        # Allow only if scenario explicitly names the game type
+        explicit = any(kw in scenario for kw in ["public good", "public goods", "commons", "volunteer"])
+        if not explicit:
+            return None
+
     # Tragedy of commons
     commons_keywords = {"commons", "shared resource", "overuse", "deplete", "fishing", "grazing"}
     if any(kw in scenario for kw in commons_keywords):
@@ -841,7 +876,7 @@ def rule_coalition_pattern(context: dict) -> Optional[Tuple[GameType, float, str
         "fair division", "consortium", "alliance", "merge", "pool"
     }
     matched = extract_keywords_from_scenario(scenario).intersection(coalition_keywords)
-    if len(matched) >= 1:
+    if len(matched) >= 2:
         return (
             GameType.COALITION_GAME,
             0.75,

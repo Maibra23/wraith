@@ -28,7 +28,8 @@ import {
 import { toast } from "@/hooks/use-toast";
 import type { AnalysisResult, EquilibriumResult } from "@/types/analysis";
 import { sectionReveal } from "@/lib/animations";
-import { ArrowLeft } from "lucide-react";
+import { GlassCard } from "@/components/ui/glass-card";
+import { ArrowLeft, AlertTriangle } from "lucide-react";
 
 interface ResultsPageContentProps {
   sessionId: string;
@@ -186,14 +187,32 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
 
   if (!data) return null;
 
-  const {
-    classification,
-    solution,
-    explanation,
-    interactive_params,
-    visualization,
-    metadata,
-  } = data;
+  const classification = data.classification ?? { primary_classification: "unknown", confidence: 0, reasoning: "" };
+  const solution = data.solution ?? {
+    recommended_strategy: "No recommendation available",
+    expected_outcome: "Unknown",
+    equilibrium: { strategies: {}, payoffs: {}, type: "none" },
+  };
+  const explanation = data.explanation ?? {
+    summary: "",
+    action: "",
+    opponent_perspective: "",
+    outcome: "",
+    insights: "",
+    caveats: "",
+    assumptions: [],
+  };
+  const interactive_params = data.interactive_params ?? {};
+  const visualization = data.visualization ?? [];
+  const metadata = data.metadata ?? {
+    processing_time_ms: 0,
+    model_used: "",
+    verification_passed: false,
+    verification_status: "unknown" as const,
+    verification_scope: "",
+    verification_was_checked: false,
+  };
+  const warnings = data.warnings ?? [];
 
   return (
     <div className="min-h-screen bg-background">
@@ -225,6 +244,8 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
               outcome={solution.expected_outcome}
               confidence={classification.confidence}
               isVerified={metadata.verification_passed}
+              verificationStatus={metadata.verification_status}
+              verificationScope={metadata.verification_scope}
               equilibrium={solution.equilibrium}
             />
           </RevealSection>
@@ -256,8 +277,12 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
               Analysis
             </h2>
             <ExplanationPanel
-              reasoning={explanation.reasoning}
-              tradeoffs={explanation.tradeoffs}
+              summary={explanation.summary}
+              action={explanation.action}
+              opponent_perspective={explanation.opponent_perspective}
+              outcome={explanation.outcome}
+              insights={explanation.insights}
+              caveats={explanation.caveats}
               assumptions={explanation.assumptions}
             />
           </RevealSection>
@@ -280,6 +305,31 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
               currentEquilibrium={solution.equilibrium}
             />
           </RevealSection>
+
+          {/* Warnings (shown only when there are pipeline warnings) */}
+          {warnings.length > 0 && (
+            <RevealSection>
+              <GlassCard className="p-5 border-amber-500/30 bg-amber-500/5">
+                <div className="flex items-center gap-2 mb-3">
+                  <AlertTriangle className="h-4 w-4 text-amber-400" />
+                  <h3 className="text-sm font-semibold text-amber-400">
+                    Analysis Warnings
+                  </h3>
+                </div>
+                <ul className="space-y-1.5">
+                  {warnings.map((w, i) => (
+                    <li
+                      key={i}
+                      className="text-sm text-foreground-muted flex items-start gap-2"
+                    >
+                      <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-400/60" />
+                      {w}
+                    </li>
+                  ))}
+                </ul>
+              </GlassCard>
+            </RevealSection>
+          )}
 
         </Container>
       </main>

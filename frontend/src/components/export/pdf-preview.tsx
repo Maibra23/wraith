@@ -57,13 +57,45 @@ export function PdfPreview({ result, className }: PdfPreviewProps) {
         <h2 className="text-xs font-semibold uppercase tracking-wider text-zinc-400 mb-2">
           Explanation
         </h2>
-        <p className="whitespace-pre-wrap">{explanation.reasoning || "—"}</p>
+        {explanation.summary && (
+          <div className="mb-2">
+            <p className="text-xs font-semibold text-zinc-400">Summary</p>
+            <p className="whitespace-pre-wrap">{explanation.summary}</p>
+          </div>
+        )}
+        {explanation.action && (
+          <div className="mb-2">
+            <p className="text-xs font-semibold text-zinc-400">Recommended Action</p>
+            <p className="whitespace-pre-wrap">{explanation.action}</p>
+          </div>
+        )}
+        {explanation.outcome && (
+          <div className="mb-2">
+            <p className="text-xs font-semibold text-zinc-400">Expected Outcome</p>
+            <p className="whitespace-pre-wrap">{explanation.outcome}</p>
+          </div>
+        )}
+        {explanation.insights && (
+          <div className="mb-2">
+            <p className="text-xs font-semibold text-zinc-400">Key Insights</p>
+            <p className="whitespace-pre-wrap">{explanation.insights}</p>
+          </div>
+        )}
+        {explanation.caveats && (
+          <div className="mb-2">
+            <p className="text-xs font-semibold text-zinc-400">Caveats</p>
+            <p className="whitespace-pre-wrap">{explanation.caveats}</p>
+          </div>
+        )}
         {explanation.assumptions?.length ? (
-          <ul className="list-disc list-inside mt-2 text-zinc-400">
-            {explanation.assumptions.map((a, i) => (
-              <li key={i}>{a}</li>
-            ))}
-          </ul>
+          <div>
+            <p className="text-xs font-semibold text-zinc-400 mb-1">Assumptions</p>
+            <ul className="list-disc list-inside text-zinc-400">
+              {explanation.assumptions.map((a, i) => (
+                <li key={i}>{a}</li>
+              ))}
+            </ul>
+          </div>
         ) : null}
       </section>
 

@@ -91,14 +91,13 @@ def get_rate_limits() -> dict[str, str]:
         RATE_LIMIT_DEFAULT: Default rate limit (default: "100/minute")
         RATE_LIMIT_ANALYZE: Rate limit for /analyze endpoints (default: "10/minute")
         RATE_LIMIT_HEALTH: Rate limit for /health endpoint (default: "60/minute")
-        RATE_LIMIT_STORAGE: Storage backend (default: "memory://")
-                           For production: "redis://localhost:6379"
+        RATE_LIMIT_STORAGE: Storage backend (default: "memory://", in-memory only)
 
     Examples:
         RATE_LIMIT_DEFAULT="100/minute"
         RATE_LIMIT_ANALYZE="10/minute"
         RATE_LIMIT_HEALTH="60/minute"
-        RATE_LIMIT_STORAGE="redis://localhost:6379"
+        RATE_LIMIT_STORAGE="memory://"
     """
     return {
         "default": os.getenv("RATE_LIMIT_DEFAULT", "100/minute"),

@@ -26,6 +26,13 @@ from backend.src.models.game import (
 )
 from backend.src.solvers.base import SolverResult
 from backend.src.verifiers.equilibrium import VerificationResult
+from backend.src.verifiers.status import VerificationStatus
+from backend.src.utils.warning_collector import (
+    WarningCollector,
+    warning_collector_var,
+    emit_warning,
+)
+from backend.src.core.pipeline_context import PipelineContext
 
 
 class AnalysisStep(Enum):
@@ -98,12 +105,23 @@ class Analyzer:
         result = AnalysisResult(session_id=session_id, success=False)
         step_start = start_time
 
+        # Install per-request warning collector
+        collector = WarningCollector()
+        token = warning_collector_var.set(collector)
+
+        # Pipeline context carries upstream results to downstream stages
+        pipe_ctx = PipelineContext()
+
         try:
             result.current_step = AnalysisStep.PARSING
             context = await self.llm.parse_scenario(scenario)
             result.game_context = context
             elapsed = (time.perf_counter() - step_start) * 1000
             logger.info("parse_scenario completed", extra={"duration_ms": round(elapsed, 2), "step": "parse"})
+            pipe_ctx.record_stage("parse", {
+                "num_players": len(context.players),
+                "num_payoffs": len(context.payoffs),
+            }, duration_ms=elapsed)
 
             result.current_step = AnalysisStep.CLASSIFICATION
             step_start = time.perf_counter()
@@ -137,6 +155,11 @@ class Analyzer:
                 alternative_classifications=[],
                 key_features=getattr(cr, "matched_features", []),
             )
+            pipe_ctx.record_stage("classify", {
+                "game_type": game_type.value,
+                "confidence": confidence,
+                "reasoning": reasoning,
+            }, duration_ms=class_elapsed)
 
             result.current_step = AnalysisStep.SOLVING
             step_start = time.perf_counter()
@@ -148,6 +171,9 @@ class Analyzer:
                 result.total_time_ms = (time.perf_counter() - start_time) * 1000
                 return result
             result.solution = solver_result
+            pipe_ctx.record_stage("solve", {
+                "solver_name": getattr(solver_result, "solver_name", "unknown"),
+            }, duration_ms=elapsed)
 
             result.current_step = AnalysisStep.VERIFICATION
             step_start = time.perf_counter()
@@ -155,6 +181,10 @@ class Analyzer:
             result.verification = verification
             elapsed = (time.perf_counter() - step_start) * 1000
             logger.info("verify completed", extra={"duration_ms": round(elapsed, 2), "step": "verification"})
+            pipe_ctx.record_stage("verify", {
+                "status": getattr(verification, "status", None).value if hasattr(getattr(verification, "status", None), "value") else "unknown",
+                "scope": getattr(verification, "scope", ""),
+            }, duration_ms=elapsed)
             if not verification.is_valid:
                 result.warnings = list(result.warnings)
                 result.warnings.append(f"Verification warning: {verification.reason}")
@@ -173,6 +203,7 @@ class Analyzer:
                 game_type,
                 solution_for_explain,
                 assumptions_list,
+                pipeline_summary=pipe_ctx.summary_for_explanation(),
             )
             result.explanation = explanation
             result.assumptions = assumptions_data.get("critical_assumptions", [])
@@ -190,6 +221,12 @@ class Analyzer:
                 e,
                 exc_info=True,
             )
+
+        # Drain collected warnings into result
+        warning_collector_var.reset(token)
+        collected = collector.get_messages()
+        if collected:
+            result.warnings = list(result.warnings) + collected
 
         result.total_time_ms = (time.perf_counter() - start_time) * 1000
         logger.info("analyze pipeline completed", extra={"duration_ms": round(result.total_time_ms, 2), "step": "total", "success": result.success})
@@ -285,7 +322,12 @@ class Analyzer:
             return self.verifier.verify_equilibrium(solver_result.equilibrium, context)
         if solver_result.bargaining_solution:
             return self.verifier.verify_bargaining(solver_result.bargaining_solution)
-        return VerificationResult(is_valid=True)
+        return VerificationResult(
+            is_valid=True,
+            reason="No equilibrium or bargaining solution to verify.",
+            status=VerificationStatus.SKIPPED,
+            scope="no_solution",
+        )
 
     def _extract_assumptions(self, context: GameContext, result: SolverResult) -> List[str]:
         """Extract assumptions made during analysis."""

@@ -5,9 +5,14 @@ These models represent the structured game elements extracted
 from natural language scenarios and the solutions computed.
 """
 
+import logging
 from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+from backend.src.utils.warning_collector import emit_warning
+
+logger = logging.getLogger(__name__)
 
 
 class Player(BaseModel):
@@ -88,6 +93,9 @@ class Payoff(BaseModel):
     def coerce_value_to_float(cls, v: Any) -> float:
         """Accept LLM output where value may be null; coerce to 0.0."""
         if v is None:
+            msg = "Payoff value was null; coerced to 0.0 — this may distort analysis"
+            logger.warning(msg)
+            emit_warning(msg, stage="parsing")
             return 0.0
         return float(v)
 

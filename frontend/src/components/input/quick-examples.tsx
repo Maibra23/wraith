@@ -14,12 +14,19 @@ interface QuickExamplesProps {
 
 export function QuickExamples({ onSelect, className }: QuickExamplesProps) {
   const [shuffled, setShuffled] = useState<ScenarioExample[]>([]);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setShuffled(getShuffledExamples(QUICK_CHIP_COUNT));
+    setMounted(true);
   }, []);
 
-  if (shuffled.length === 0) {
+  useEffect(() => {
+    if (mounted) {
+      setShuffled(getShuffledExamples(QUICK_CHIP_COUNT));
+    }
+  }, [mounted]);
+
+  if (!mounted || shuffled.length === 0) {
     return (
       <div className={cn("space-y-2", className)}>
         <p className="text-sm text-foreground-muted">Quick start:</p>
