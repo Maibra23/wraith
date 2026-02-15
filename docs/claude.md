@@ -14,11 +14,160 @@
 
 | Component | LLM Does | LLM Does NOT |
 |-----------|----------|--------------|
-| **Parsing** | Extract structure from text | Invent payoff values |
-| **Classification** | Disambiguate close candidates | Override rule-based results |
-| **Solving** | Nothing | Calculate equilibria |
-| **Explanation** | Generate readable output | Verify solutions |
-| **Verification** | Nothing | Check mathematical correctness |
+| **Parsing** | Extract structure from text (players, actions, payoffs, timing, BATNAs) | Invent payoff values or guess missing data |
+| **Classification** | Disambiguate close candidates when confidence < 0.6 | Override rule-based results; classification is rule-first |
+| **Solving** | Nothing | All equilibria, Nash splits, bargaining solutions are computed by solvers |
+| **Explanation** | Generate readable markdown (summary, action, outcome, caveats) | Verify solutions or compute math |
+| **Verification** | Nothing | Nash conditions, bargaining feasibility are checked by verifiers |
+
+**Why:** LLMs are strong at language understanding but unreliable at arithmetic and formal logic. Math errors in equilibria would undermine trust. Keeping solving and verification deterministic ensures correctness.
+
+---
+
+## End-to-End Workflow (User to Displayed Result)
+
+### 1. User Input (Frontend)
+
+- **Page:** `frontend/src/app/page.tsx`
+- **Components:** HeroSection, ScenarioInput, QuickExamples, ExampleTemplates, AnalysisProgress
+- **Flow:** User types scenario (min 10 chars) → clicks "Analyze scenario" → `analyzeScenario(scenario)` from `frontend/src/lib/api.ts`
+- **API call:** POST `/analyze/` with `{ scenario }` body. Timeout: 300s.
+
+### 2. Backend Receives Request
+
+- **Entry:** `backend/src/api/main.py` → `analyze_router` from `backend/src/api/routes/analyze.py`
+- **Middleware order:** Request ID → GZip → Security headers → API key auth (if API_KEYS set) → CORS
+- **Route:** POST `/analyze/` → `analyze_scenario()` → Depends on `get_analyzer`, `get_session_store`, `get_provider`
+- **Dependencies:** `backend/src/api/dependencies.py` wires Analyzer (LLM + SolverFactory + EquilibriumVerifier + SessionStore)
+
+### 3. Analysis Pipeline (Analyzer)
+
+- **File:** `backend/src/core/analyzer.py`
+- **PipelineContext:** `backend/src/core/pipeline_context.py` — carries upstream results (parse stats, classification, solver name, verification status) so the explanation LLM can reference them.
+
+**Step 1 — Parse (LLM):**
+- `LLMService.parse_scenario(scenario)` → `LocalLLMProvider.complete_json()` with `ParsePrompt`
+- Output: JSON matching `GameContext` (players, actions, payoffs, timing, information, outside_options, etc.)
+- PipelineContext records: num_players, num_payoffs
+
+**Step 2 — Classify (Rule-based + optional LLM):**
+- `GameClassifier.classify(context)` in `backend/src/game_theory/rules.py`
+- Rule-based: checks player count, timing, keywords, structure → returns GameType + confidence + reasoning
+- If confidence < 0.6: `LLMService.disambiguate_classification(context, candidates)` picks among top candidates
+- PipelineContext records: game_type, confidence, reasoning
+
+**Step 3 — Solve (Deterministic):**
+- `SolverFactory.solve(context, game_type)` in `backend/src/solvers/factory.py`
+- Factory routes by GameType to: ZeroSumSolver, MatrixGameSolver, BargainingSolver, ExtensiveFormSolver, CooperativeSolver, AuctionSolver
+- Fallbacks: repeated games → matrix; signaling → extensive; multi-player → matrix
+- Returns `SolverResult` with equilibrium or bargaining_solution
+- PipelineContext records: solver_name
+
+**Step 4 — Verify (Deterministic):**
+- `EquilibriumVerifier.verify_equilibrium()` or `verify_bargaining()` in `backend/src/verifiers/equilibrium_verifier.py`
+- Nash: checks no profitable unilateral deviation (pure) or indifference (mixed)
+- Bargaining: checks feasibility and constraints
+- PipelineContext records: status, scope
+
+**Step 5 — Explain + Assumptions (LLM):**
+- `LLMService.surface_assumptions()` → returns critical_assumptions, adjustable_parameters (sliders)
+- `LLMService.explain_solution()` → receives context, solution, assumptions, and `pipeline_summary=pipe_ctx.summary_for_explanation()` for richer output
+- Output: markdown with ## headers parsed into summary, action, opponent_perspective, outcome, insights, caveats
+
+### 4. Visualization Builder
+
+- **File:** `backend/src/api/visualization_builder.py`
+- **Function:** `build_visualizations(context, solution, classification_name)`
+- **Logic:** Routes by game type category (classic 2×2, bargaining, sequential, repeated, multi-player, signaling, auction, cooperative)
+- **Output:** List of `Visualization` objects with type, title, description, data, priority (primary/secondary/advanced)
+- **Viz types:** matrix, bar, game_tree, pareto_frontier, timeline, strategy_simplex, shapley_breakdown, bid_strategy, none
+
+### 5. Response Formatting
+
+- **Function:** `_format_response(analysis_result)` in `backend/src/api/routes/analyze.py`
+- **Converts:** Internal `AnalysisResult` → `AnalysisResponse` (Pydantic)
+- **Sections:** classification, solution (recommended_strategy, expected_outcome, equilibrium), explanation (parsed sections), interactive_params, visualization, metadata, warnings
+- **Stores:** `session_store.save(analysis_result)` for GET and refine
+
+### 6. Frontend Receives and Caches
+
+- **API:** `analyzeScenario()` returns full `AnalysisResult`; `cacheAnalysis(data)` writes to sessionStorage under `wraith:analysis:{analysis_id}`
+- **Navigation:** `router.push(/results/${analysis_id})` — avoids second GET because cache is checked first
+
+### 7. Results Page Display
+
+- **Page:** `frontend/src/app/results/[sessionId]/page.tsx` → renders `ResultsPageContent`
+- **File:** `frontend/src/components/results/results-page-content.tsx`
+- **Data source:** `getCachedAnalysis(sessionId)` first; if miss, `getAnalysis(sessionId)` (GET `/analyze/{id}`)
+
+**Display order (4 main sections):**
+
+1. **Recommendation** — GameTypeBadge (game type, confidence, tooltip reasoning) + RecommendationCard (strategy, outcome, verified badge, equilibrium)
+2. **Visualizations** — VisualizationTabs: primary/secondary/advanced tabs; each tab routes by `type` to PayoffMatrix, LazyPayoffChart, GameTree, ParetoFrontier, StrategyTimeline, StrategySimplex, ShapleyBreakdown, BidStrategyChart
+3. **Explanation** — ExplanationPanel: 6 collapsible sections (Situation Summary, Recommended Action, Opponent's Perspective, Expected Outcome, Key Insights, Important Caveats) + Assumptions list
+4. **What-if Explorer** — AssumptionSliders: sliders from interactive_params; on change, calls refine → POST `/analyze/{id}/refine` → updates data and cache
+
+**Warnings:** Shown in a separate card when `response.warnings` is non-empty (e.g., BATNA coercion, verification skipped).
+
+---
+
+## Component Reference
+
+### Backend Components
+
+| Component | Location | Purpose | Interactions |
+|-----------|----------|---------|--------------|
+| **main.py** | api/main.py | FastAPI app, lifespan, middleware, routers | Loads .env, initializes LLM on startup, mounts analyze + health routers |
+| **dependencies.py** | api/dependencies.py | DI: SolverFactory, EquilibriumVerifier, SessionStore, LLMService, Analyzer | lru_cache singletons; Analyzer gets llm_service, solver_factory, verifier, session_store |
+| **analyze routes** | api/routes/analyze.py | POST /, GET /{id}, POST /{id}/refine | Uses get_analyzer, get_session_store; _format_response converts internal result to AnalysisResponse |
+| **visualization_builder** | api/visualization_builder.py | build_visualizations() | Called after pipeline; routes by GameType category; returns Visualization[] |
+| **Analyzer** | core/analyzer.py | Orchestrates parse→classify→solve→verify→explain | Uses LLMService, SolverFactory, EquilibriumVerifier; PipelineContext for explanation |
+| **PipelineContext** | core/pipeline_context.py | Carries stage results through pipeline | record_stage(), get_stage(), summary_for_explanation() |
+| **LLMService** | llm/service.py | parse_scenario, disambiguate_classification, explain_solution, surface_assumptions | Uses LocalLLMProvider + ParsePrompt, ClassifyPrompt, ExplainPrompt, AssumptionPrompt |
+| **LocalLLMProvider** | llm/local_provider.py | llama-cpp-python, Qwen3 GGUF | complete_json() with schema; GPU/CPU fallback; 90% VRAM cap; Qwen3 thinking tag handling |
+| **SolverFactory** | solvers/factory.py | solve(context, game_type) | Routes to ZeroSum, Matrix, Bargaining, Extensive, Cooperative, Auction; fallbacks for repeated/signaling/multi-player |
+| **EquilibriumVerifier** | verifiers/equilibrium_verifier.py | verify_equilibrium, verify_bargaining | Nash (pure/mixed), bargaining feasibility |
+| **GameClassifier** | game_theory/rules.py | classify(context) | Rule-based; returns ClassificationResult (game_type, confidence, reasoning) |
+| **SessionStore** | utils/session.py | save(), get() | In-memory; TTL 60 min; stores AnalysisResult by session_id |
+| **Cache** | utils/cache.py | get/set/delete | In-memory; 1h TTL for GET analysis responses; invalidated on refine |
+
+### Frontend Components
+
+| Component | Location | Purpose | Data Source |
+|-----------|----------|---------|-------------|
+| **page (input)** | src/app/page.tsx | Home: scenario input, analyze button | ScenarioInput value; analyzeScenario() |
+| **results page** | src/app/results/[sessionId]/page.tsx | Wrapper for ResultsPageContent | sessionId from URL |
+| **ResultsPageContent** | components/results/results-page-content.tsx | Main results layout | getCachedAnalysis / getAnalysis |
+| **GameTypeBadge** | components/results/game-type-badge.tsx | Game type + confidence + tooltip | classification |
+| **RecommendationCard** | components/results/recommendation-card.tsx | Strategy, outcome, verified | solution, metadata |
+| **VisualizationTabs** | components/visualization/visualization-tabs.tsx | Tabs by priority; routes by type | visualization[] |
+| **PayoffMatrix, GameTree, etc.** | components/visualization/*.tsx | Render viz by type | visualization[].data |
+| **ExplanationPanel** | components/results/explanation-panel.tsx | 6 sections + assumptions | explanation |
+| **AssumptionSliders** | components/results/assumption-sliders.tsx | Sliders; refine on change | interactive_params; refineAnalysis() |
+| **InlineExportMenu** | components/export/inline-export-menu.tsx | Export PDF/JSON/Markdown | sessionId, data |
+| **api.ts** | lib/api.ts | analyzeScenario, getAnalysis, refineAnalysis, cache helpers | API_URL from constants |
+
+### Data Models
+
+**GameContext** (backend/src/models/game.py):
+- raw_scenario, players, actions, payoffs, timing, information, outside_options, power_dynamics, constraints, confidence, ambiguities, coercion_warnings
+
+**AnalysisResponse** (backend/src/models/responses.py):
+- analysis_id, classification, solution, explanation, interactive_params, visualization, metadata, warnings
+
+**Frontend AnalysisResult** (src/types/analysis.ts): Mirrors AnalysisResponse; used for API responses and component props.
+
+---
+
+## Why Results Display This Way
+
+- **Recommendation first:** The main answer (strategy + outcome) is the primary value; placed at top as hero.
+- **Verified badge:** Builds trust; users see that the math was checked (Nash, bargaining).
+- **Visualizations by priority:** Primary = most informative for game type; secondary/advanced reduce cognitive load.
+- **Explanation in sections:** Structured (summary, action, outcome, caveats) makes scanning easier than one blob.
+- **What-if Explorer:** Enables sensitivity analysis without re-typing the scenario.
+- **Session cache:** POST returns full response; results page reads from cache first → no redundant GET, faster navigation.
+- **Warnings card:** Surfaces coercion or verification issues without blocking the result.
 
 ---
 
@@ -28,125 +177,43 @@
 |-------|------------|
 | Backend | Python 3.10+, FastAPI, Pydantic |
 | LLM | llama-cpp-python with Qwen3 GGUF models (local inference, GPU/CPU fallback) |
-| Database | Redis optional (rate limit, session); PostgreSQL future |
-| Frontend | Next.js 14 (App Router), React, TypeScript, Tailwind |
-| Testing | pytest (unit + integration), Playwright (e2e) |
+| Storage | In-memory (SessionStore, cache); Redis optional via RATE_LIMIT_STORAGE |
+| Frontend | Next.js 16 (App Router), React 19, TypeScript, Tailwind |
+| Charts | Recharts (lazy-loaded) |
+| Animations | Framer Motion |
+| Testing | pytest (backend), Playwright (e2e) |
 | Container | Docker, docker-compose |
 
 ---
 
-## Key Directories
+## Directory Structure
 
 ```
 wraith/
-├── specs/                          # Specifications
-│   ├── 00-foundation/
-│   ├── 01-backend/ (llm, engine, solvers, verification)
-│   ├── 02-frontend/
-│   ├── 03-game-theory/
-│   └── 04-integration/
-│
 ├── backend/
 │   ├── src/
-│   │   ├── api/
-│   │   │   ├── main.py
-│   │   │   ├── dependencies.py
-│   │   │   ├── routes/ (analyze.py: analyze, get, refine; refine.py is stub)
-│   │   │   ├── middleware/ (auth, rate_limit, security_headers, error_handler)
-│   │   │   └── visualization_builder.py
-│   │   ├── core/
-│   │   │   └── analyzer.py
-│   │   ├── llm/
-│   │   │   ├── __init__.py        # LLM provider factory
-│   │   │   ├── base.py            # Base LLM interface
-│   │   │   ├── service.py         # LLMService (parse, classify, explain)
-│   │   │   ├── local_provider.py  # LocalLLMProvider (llama-cpp-python, Qwen3 GGUF)
-│   │   │   ├── config.py          # LLM configuration (WRAITH_* env vars)
-│   │   │   └── prompts/ (parse.py, classify.py, explain.py)
-│   │   ├── solvers/ (matrix, zero_sum, bargaining, extensive, cooperative, auction, fallback)
-│   │   ├── verifiers/ (equilibrium_verifier, nash, bargaining)
-│   │   ├── game_theory/ (definitions.py, rules.py)
-│   │   ├── models/ (requests, responses, game, session, verification)
-│   │   └── utils/ (cache, session, secrets, sanitize, validation, logging_config)
-│   ├── scripts/
-│   │   └── run_e2e_timing.py      # E2E timing and performance tests
-│   ├── test_llm_direct.py, test_real_llm.py, test_api.ps1
-│   └── tests/ (unit/, integration/)
-│
+│   │   ├── api/           main, dependencies, routes/analyze, health, middleware, visualization_builder
+│   │   ├── core/          analyzer, pipeline_context
+│   │   ├── llm/           service, local_provider, config, prompts/ (parse, classify, explain)
+│   │   ├── solvers/       factory, matrix, zero_sum, bargaining, extensive, cooperative, auction, fallback
+│   │   ├── verifiers/     equilibrium_verifier, nash, bargaining, equilibrium, format_bridge, status
+│   │   ├── game_theory/   definitions (GameType), rules (GameClassifier)
+│   │   ├── models/        requests, responses, game, session, verification
+│   │   └── utils/         cache, session, secrets, sanitize, validation, logging_config, warning_collector
+│   ├── scripts/           benchmark_llm_models, run_e2e_timing
+│   └── tests/             unit, integration (e.g. test_results_integration_contract)
 ├── frontend/
-│   ├── src/app/ (page, results/[sessionId], export, analyze)
-│   ├── src/components/ (results, visualization, input, etc.)
-│   ├── src/lib/ (api, constants), src/types/
-│   └── e2e/ (Playwright specs)
-│
-├── docs/
-│   ├── README.md, QUICKSTART.md, ARCHITECTURE.md, API.md, claude.md
-│   ├── END_TO_END_USER_JOURNEYS.md
-│   ├── VISUALIZATION_COVERAGE.md
-│   ├── LOCAL_LLM_ISSUES_AND_FIXES.md
-│   └── SECURITY.md (consolidated security guide)
-│
-├── scripts/ (verify_hf_token.py, validate-security.py, kill_dev_ports.py)
-├── .env.example, Makefile, docker-compose.yml
-└── docs/claude.md (this file)
-```
-
----
-
-## Completed Work
-
-- **Foundations:** Data models (requests, responses, game), game theory definitions (GameType, rules, classifier), solver router.
-- **LLM:** Base interface, LocalLLMProvider (llama-cpp-python with Qwen3 GGUF models, GPU/CPU fallback, 90% VRAM cap, Qwen3 thinking tag handling); config (WRAITH_* env vars); prompts (parse, classify, explain); LLMService (parse_scenario, disambiguate_classification, explain_solution, surface_assumptions).
-- **Solvers:** Matrix, zero-sum, bargaining, extensive, cooperative, auction, fallback.
-- **Verifiers:** Equilibrium verifier, Nash and bargaining verifiers.
-- **Core engine:** Analyzer (parse → classify → [disambiguate] → solve → verify → explain → assumptions).
-- **API:** FastAPI app; POST /analyze, GET /analyze/{id}, POST /analyze/{id}/refine; /health, /health/llm; rate limiting, optional API key (X-API-Key), CORS, security headers, error handlers; session store and response cache.
-- **Frontend:** Next.js app with input page, results (recommendation, tabs, visualizations), export; API client with retries.
-- **Security:** Input sanitization, rate limits, secret management framework, security docs.
-- **Docs:** QUICKSTART, ARCHITECTURE, API, END_TO_END_USER_JOURNEYS, MODEL_REGISTRY, security guides; HF API and E2E reports.
-
----
-
-## Key Models
-
-### GameContext (from models/game.py)
-- raw_scenario, players, actions, payoffs, timing, information, outside_options, power_dynamics, constraints, confidence, ambiguities.
-
-### GameType (from game_theory/definitions.py)
-Many types including prisoners_dilemma, coordination_game, nash_bargaining, zero_sum_game, first_price_auction, etc. SolverRouter maps game types to solvers.
-
-### LLM Provider
-- **LocalLLMProvider** (default): Local inference with llama-cpp-python + Qwen3 GGUF models
-  - GPU/CPU fallback based on VRAM availability
-  - 90% VRAM cap (`max_gpu_usage` config)
-  - Qwen3 thinking tag handling (`<think>...</think>`)
-  - Config: `backend/src/llm/config.py` (env vars with `WRAITH_` prefix)
-  - Provider: `backend/src/llm/local_provider.py`
-
----
-
-## Analysis Pipeline
-
-```
-User Scenario (text)
-        │
-        ▼
-  1. LLM PARSE (scenario → GameContext)
-        │
-        ▼
-  2. CLASSIFY (rule-based + optional LLM disambiguation if confidence < 0.6)
-        │
-        ▼
-  3. SOLVE (deterministic solver by game type)
-        │
-        ▼
-  4. VERIFY (deterministic)
-        │
-        ▼
-  5. EXPLAIN + SURFACE ASSUMPTIONS (LLM)
-        │
-        ▼
-  Session store + cache → Response (analysis_id, classification, solution, explanation, visualization, metadata)
+│   ├── src/
+│   │   ├── app/           page, results/[sessionId], export/[sessionId], layout, error, not-found
+│   │   ├── components/    results, visualization, input, export, layout, ui
+│   │   ├── lib/           api, constants, animations, utils
+│   │   ├── types/         analysis
+│   │   └── hooks/         use-toast
+│   └── app/               Legacy/alternate; primary app lives in src/app
+├── docs/                  README, QUICKSTART, ARCHITECTURE, API, END_TO_END_USER_JOURNEYS, etc.
+├── specs/                 Technical specs (00-foundation through 04-integration)
+├── scripts/               validate-security, kill_dev_ports, verify_hf_token
+├── .env.example, Makefile, docker-compose.yml, run_backend.py
 ```
 
 ---
@@ -154,14 +221,14 @@ User Scenario (text)
 ## Environment Variables
 
 ```bash
-# LLM Configuration (WRAITH_ prefix)
-WRAITH_MODEL_DIR=C:\wraith-llm\models                # Model directory (Windows default)
-WRAITH_PRIMARY_MODEL=Qwen3-4B-Instruct-2507-F16.gguf # Primary model filename
-WRAITH_FALLBACK_MODEL=Qwen3-8B-Q8_0.gguf             # Fallback model
-WRAITH_CTX_SIZE=8192                                 # Context window size
-WRAITH_GPU_LAYERS=-1                                 # GPU layers (-1 = all)
-WRAITH_TEMPERATURE=0.7                               # Sampling temperature
-WRAITH_MAX_TOKENS=2048                               # Max output tokens
+# LLM (WRAITH_ prefix)
+WRAITH_MODEL_DIR=C:\wraith-llm\models
+WRAITH_PRIMARY_MODEL=Qwen3-4B-Instruct-2507-F16.gguf
+WRAITH_FALLBACK_MODEL=Qwen3-8B-Q8_0.gguf
+WRAITH_CTX_SIZE=8192
+WRAITH_GPU_LAYERS=-1
+WRAITH_TEMPERATURE=0.7
+WRAITH_MAX_TOKENS=2048
 
 # API
 API_HOST=0.0.0.0
@@ -169,74 +236,45 @@ API_PORT=8000
 FRONTEND_URL=http://localhost:3000
 NEXT_PUBLIC_API_URL=http://localhost:8000   # Frontend
 
-# Rate limiting
-RATE_LIMIT_STORAGE=memory://       # or redis://localhost:6379
+# Rate limiting (RATE_LIMIT_STORAGE=memory:// or redis://...)
+RATE_LIMIT_STORAGE=memory://
 RATE_LIMIT_DEFAULT=100/minute
 RATE_LIMIT_ANALYZE=10/minute
 RATE_LIMIT_HEALTH=60/minute
 
 # Auth (optional)
-API_KEYS=key1,key2                 # When set, X-API-Key required
-
-# Optional
-REDIS_URL=redis://localhost:6379
-SECRETS_BACKEND=env
+API_KEYS=key1,key2   # When set, X-API-Key required
 ```
 
 ---
 
 ## Testing
 
-- **Unit/Integration:** `python -m pytest backend/tests/ -v` (tests/ contains unit and integration modules)
-- **E2E (Playwright):** from frontend: `npx playwright test`
-- **LLM verification:** `cd backend && python test_llm_direct.py` or `python test_real_llm.py`
-- **API test:** `.\test_api.ps1` (Windows) or equivalent curl commands
+- **Backend:** `python -m pytest backend/tests/ -v` (from repo root)
+- **E2E:** `cd frontend && npx playwright test`
+- **LLM:** `cd backend && python test_llm_direct.py` or `python test_real_llm.py`
 
 ---
 
 ## Common Commands
 
 ```bash
-# From repo root
 # Backend
-cd backend && pip install -r requirements.txt
-python run_backend.py                                     # Development server
+python run_backend.py   # or: uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000
 
 # Frontend
-cd frontend && npm install
-npm run dev                                               # Development server
-
-# Testing
-python -m pytest backend/tests/ -v                        # All tests
-python test_llm_direct.py                                 # Test LLM directly
+cd frontend && npm run dev
 ```
-
-Backend: `python run_backend.py` (repo root) or `uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000`
-Frontend: `cd frontend && npm run dev`
 
 ---
 
-## Quick Reference
+## Key Docs
 
-### Import Paths
-```python
-from backend.src.models.game import GameContext, Player, Payoff
-from backend.src.models.requests import AnalyzeRequest, RefineRequest
-from backend.src.models.responses import AnalysisResponse
-from backend.src.game_theory.definitions import GameType, GAME_CHARACTERISTICS
-from backend.src.game_theory.rules import GameClassifier
-from backend.src.llm import LLMService
-from backend.src.llm.local_provider import LocalLLMProvider
-from backend.src.llm.config import get_llm_config
-from backend.src.core.analyzer import Analyzer
-from backend.src.api.dependencies import get_analyzer, get_llm_service
-```
-
-### Key Docs
-- **QUICKSTART.md** – Run backend and frontend locally or with Docker.
-- **ARCHITECTURE.md** – System diagram, components, data flow.
-- **API.md** – Endpoints, request/response shapes, errors.
-- **END_TO_END_USER_JOURNEYS.md** – User flows and file references.
-- **VISUALIZATION_COVERAGE.md** – Complete visualization system (all 35 game types, 7 viz types).
-- **LOCAL_LLM_ISSUES_AND_FIXES.md** – Troubleshooting local LLM setup.
-- **SECURITY.md** – Consolidated security guide (prompt injection, rate limiting, deployment).
+- **QUICKSTART.md** — Run locally or Docker
+- **ARCHITECTURE.md** — System diagram, components, data flow
+- **API.md** — Endpoints, request/response shapes, errors
+- **END_TO_END_USER_JOURNEYS.md** — User flows and file references
+- **RESULTS_FLOW_AND_INTEGRATION.md** — How results are presented, frontend-backend contract
+- **VISUALIZATION_COVERAGE.md** — All 35 game types, 7 viz types
+- **LOCAL_LLM_ISSUES_AND_FIXES.md** — Troubleshooting local LLM
+- **SECURITY.md** — Security guide
