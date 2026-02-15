@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, Depends, Request, Response
 from fastapi.responses import JSONResponse
 
-from backend.src.api.dependencies import get_analyzer, get_session_store
+from backend.src.api.dependencies import get_analyzer, get_provider, get_session_store
 from backend.src.api.middleware import SessionNotFoundError, limiter, get_rate_limits
 from backend.src.utils.cache import TTL_ANALYSIS_RESULT, get_analysis_cache
 from backend.src.core.analyzer import AnalysisResult
@@ -141,8 +141,8 @@ def _parse_explanation_sections(text: str) -> Dict[str, str]:
     return sections
 
 
-def _format_response(result: AnalysisResult) -> AnalysisResponse:
-    """Convert internal AnalysisResult to external AnalysisResponse."""
+def _format_response(result: AnalysisResult, provider: Any = None) -> AnalysisResponse:
+    """Convert internal AnalysisResult to external AnalysisResponse. provider is used for model_used in metadata."""
 
     if not result.success and result.error_message:
         from fastapi import HTTPException
@@ -253,9 +253,10 @@ def _format_response(result: AnalysisResult) -> AnalysisResponse:
         solution=result.solution,
     )
 
+    model_used = provider.active_model if (provider is not None and hasattr(provider, "active_model")) else "Qwen3-4B-Instruct-2507-F16.gguf"
     metadata_response = Metadata(
         processing_time_ms=int(result.total_time_ms),
-        model_used="qwen2.5:8b",  # Placeholder, ideally from LLMService config
+        model_used=model_used,
         verification_passed=result.verification.is_valid if result.verification else False,
         verification_status=getattr(result.verification, "status", None).value if hasattr(getattr(result.verification, "status", None), "value") else "unknown",
         verification_scope=getattr(result.verification, "scope", "") if result.verification else "",
@@ -297,11 +298,12 @@ async def analyze_scenario(
     analyze_request: AnalyzeRequest,
     analyzer: Any = Depends(get_analyzer),
     session_store: Any = Depends(get_session_store),
+    provider: Any = Depends(get_provider),
 ) -> JSONResponse:
     """Analyze a game theory scenario."""
     analysis_result = await analyzer.analyze(analyze_request.scenario)
     session_store.save(analysis_result)
-    formatted = _format_response(analysis_result)
+    formatted = _format_response(analysis_result, provider)
     return JSONResponse(content=formatted.model_dump(mode="json"))
 
 
@@ -353,6 +355,7 @@ async def refine_analysis(
     analyzer: Any = Depends(get_analyzer),
     session_store: Any = Depends(get_session_store),
     cache: Any = Depends(get_analysis_cache),
+    provider: Any = Depends(get_provider),
 ) -> JSONResponse:
     """
     Refine an analysis with updated parameters.
@@ -366,5 +369,5 @@ async def refine_analysis(
     refined_result = await analyzer.refine(session_id, refine_request.param_adjustments)
     session_store.save(refined_result)
     cache.delete(_cache_key(session_id))
-    formatted = _format_response(refined_result)
+    formatted = _format_response(refined_result, provider)
     return JSONResponse(content=formatted.model_dump(mode="json"))
