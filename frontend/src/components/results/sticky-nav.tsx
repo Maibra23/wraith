@@ -21,8 +21,8 @@ const SECTIONS = [
 export function StickyNav({ classification, confidence, onSectionClick }: StickyNavProps) {
   const [activeSection, setActiveSection] = React.useState(1);
   const { scrollY } = useScroll();
-  const headerOpacity = useTransform(scrollY, [50, 150], [0, 1]);
-  const headerY = useTransform(scrollY, [50, 150], [-20, 0]);
+  const headerOpacity = useTransform(scrollY, [0, 100], [1, 1]);
+  const headerY = useTransform(scrollY, [0, 1], [0, 0]);
 
   // Intersection observer to track active section
   React.useEffect(() => {

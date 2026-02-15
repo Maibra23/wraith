@@ -50,9 +50,13 @@ function normaliseViz(
   const arr = Array.isArray(raw) ? raw : [raw];
   let filtered = arr.filter((v) => v.type !== "none");
 
+  const payoffValues = equilibrium?.payoffs ? Object.values(equilibrium.payoffs) : [];
+  const hasNonZeroPayoffs =
+    payoffValues.length > 0 && payoffValues.some((v) => Number(v) !== 0);
   if (
     equilibrium?.payoffs &&
     Object.keys(equilibrium.payoffs).length > 0 &&
+    hasNonZeroPayoffs &&
     !filtered.some((v) => v.type === "bar")
   ) {
     filtered.push({

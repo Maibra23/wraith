@@ -35,10 +35,30 @@ export function ShapleyBreakdown({
   grandCoalitionValue,
   className,
 }: ShapleyBreakdownProps) {
+  const allZeros =
+    players.length === 0 ||
+    (grandCoalitionValue === 0 && players.every((p) => p.value === 0));
+
   if (players.length === 0) {
     return (
       <GlassCard className={cn("p-8 text-center text-sm text-foreground-muted", className)}>
         No Shapley value data available.
+      </GlassCard>
+    );
+  }
+
+  if (allZeros) {
+    return (
+      <GlassCard className={cn("p-8 text-center space-y-2", className)}>
+        <p className="text-sm font-medium text-foreground">
+          No coalition value data was extracted
+        </p>
+        <p className="text-sm text-foreground-muted max-w-md mx-auto">
+          For cost sharing and coalition games, describe coalition values in your scenario,
+          e.g. &ldquo;If all three cooperate, total value is 100&rdquo; or
+          &ldquo;Maya and James together get 60, grand coalition gets 100&rdquo;.
+          Use player names or IDs (player_1, player_2) in the outcome.
+        </p>
       </GlassCard>
     );
   }
