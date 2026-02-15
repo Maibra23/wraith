@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { motion, useInView } from "framer-motion";
+import { motion, useInView, AnimatePresence } from "framer-motion";
 import { Container } from "@/components/layout/container";
 import { RecommendationCard } from "@/components/results/recommendation-card";
 import { GameTypeBadge } from "@/components/results/game-type-badge";
@@ -27,7 +27,7 @@ import {
 } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 import type { AnalysisResult, EquilibriumResult } from "@/types/analysis";
-import { sectionReveal } from "@/lib/animations";
+import { sectionReveal, fadeIn } from "@/lib/animations";
 import { GlassCard } from "@/components/ui/glass-card";
 import { ArrowLeft, AlertTriangle } from "lucide-react";
 
@@ -65,6 +65,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
   const [error, setError] = React.useState<string | null>(null);
   const [refining, setRefining] = React.useState(false);
   const [vizCount, setVizCount] = React.useState<{ visible: number; total: number } | null>(null);
+  const [highlightRecommendation, setHighlightRecommendation] = React.useState(false);
 
   // Track previous equilibrium for comparison overlay
   const [previousEquilibrium, setPreviousEquilibrium] =
@@ -123,6 +124,9 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
       invalidateCache(sessionId);
       cacheAnalysis(json);
       setData(json);
+      // Trigger highlight animation
+      setHighlightRecommendation(true);
+      setTimeout(() => setHighlightRecommendation(false), 2000);
     } catch {
       // Keep previous results visible — show inline toast instead of replacing view
       toast({
@@ -228,10 +232,18 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
         <div className="pointer-events-auto">{exportButton}</div>
       </div>
       <main className="pt-12">
-        <Container className="py-8 max-w-4xl mx-auto space-y-10 pt-14">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key="content"
+            initial="hidden"
+            animate="visible"
+            exit="exit"
+            variants={fadeIn}
+          >
+            <Container className="py-8 max-w-4xl mx-auto space-y-10 pt-14">
 
-          {/* Section 1: Recommendation (full-width hero) */}
-          <RevealSection>
+              {/* Section 1: Recommendation (full-width hero) */}
+              <RevealSection>
             <div className="flex items-center gap-3 mb-4">
               <GameTypeBadge
                 gameType={classification.primary_classification}
@@ -247,6 +259,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
               verificationStatus={metadata.verification_status}
               verificationScope={metadata.verification_scope}
               equilibrium={solution.equilibrium}
+              highlight={highlightRecommendation}
             />
           </RevealSection>
 
@@ -331,7 +344,9 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
             </RevealSection>
           )}
 
-        </Container>
+            </Container>
+          </motion.div>
+        </AnimatePresence>
       </main>
     </div>
   );

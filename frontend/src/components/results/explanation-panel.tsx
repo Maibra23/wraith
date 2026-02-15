@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { motion } from "framer-motion";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,8 @@ import {
   Lightbulb,
   AlertTriangle,
   ListChecks,
+  ChevronsDown,
+  ChevronsUp,
 } from "lucide-react";
 
 /* ------------------------------------------------------------------ */
@@ -95,13 +98,13 @@ const SECTIONS: SectionConfig[] = [
 interface SectionProps {
   config: SectionConfig;
   content: string | undefined;
-  defaultOpen?: boolean;
+  open: boolean;
+  onToggle: () => void;
 }
 
 const EMPTY_PLACEHOLDER = "No content for this section.";
 
-function Section({ config, content, defaultOpen = true }: SectionProps) {
-  const [open, setOpen] = React.useState(defaultOpen);
+function Section({ config, content, open, onToggle }: SectionProps) {
   const [copied, setCopied] = React.useState(false);
   const Icon = config.icon;
   const hasContent = (content ?? "").trim().length > 0;
@@ -117,9 +120,10 @@ function Section({ config, content, defaultOpen = true }: SectionProps) {
   return (
     <div className="border-b border-zinc-800/50 last:border-0">
       <div className="flex w-full items-center justify-between gap-2 py-3">
-        <button
+        <motion.button
           type="button"
-          onClick={() => setOpen((o) => !o)}
+          onClick={onToggle}
+          whileTap={{ scale: 0.98 }}
           className="flex flex-1 items-center gap-3 text-left group"
         >
           {open ? (
@@ -133,7 +137,7 @@ function Section({ config, content, defaultOpen = true }: SectionProps) {
           <span className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">
             {config.title}
           </span>
-        </button>
+        </motion.button>
         {hasContent && (
           <Button
             variant="ghost"
@@ -192,6 +196,26 @@ export function ExplanationPanel({
     caveats: caveats ?? "",
   };
 
+  // State for each section: default first two open, rest closed
+  const [openSections, setOpenSections] = React.useState<Record<string, boolean>>(() =>
+    Object.fromEntries(SECTIONS.map((s, i) => [s.key, i < 2]))
+  );
+
+  const allOpen = SECTIONS.every((s) => openSections[s.key]);
+  const allClosed = SECTIONS.every((s) => !openSections[s.key]);
+
+  const handleExpandAll = () => {
+    setOpenSections(Object.fromEntries(SECTIONS.map((s) => [s.key, true])));
+  };
+
+  const handleCollapseAll = () => {
+    setOpenSections(Object.fromEntries(SECTIONS.map((s) => [s.key, false])));
+  };
+
+  const handleToggle = (key: string) => {
+    setOpenSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
+
   const safeAssumptions = assumptions ?? [];
   // Always show all 6 sections so the explanation is clearly divided into 6 parts; use placeholder when empty
   const sectionsToShow = SECTIONS.map((config) => ({
@@ -201,16 +225,39 @@ export function ExplanationPanel({
 
   return (
     <GlassCard className={cn("p-6", className)} aria-labelledby="section-explanation">
-      <h3 className="text-base font-semibold text-foreground mb-4">
-        Details
-      </h3>
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="text-base font-semibold text-foreground">
+          Details
+        </h3>
+        <div className="flex gap-2">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={allOpen ? handleCollapseAll : handleExpandAll}
+            className="h-7 text-xs"
+          >
+            {allOpen ? (
+              <>
+                <ChevronsUp className="h-3 w-3 mr-1" />
+                Collapse all
+              </>
+            ) : (
+              <>
+                <ChevronsDown className="h-3 w-3 mr-1" />
+                Expand all
+              </>
+            )}
+          </Button>
+        </div>
+      </div>
       <div className="space-y-0">
         {sectionsToShow.map(({ config, content }) => (
           <Section
             key={config.key}
             config={config}
             content={content}
-            defaultOpen={true}
+            open={openSections[config.key] ?? false}
+            onToggle={() => handleToggle(config.key)}
           />
         ))}
 

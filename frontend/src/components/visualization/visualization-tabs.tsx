@@ -40,6 +40,18 @@ const TYPE_LABELS: Record<VisualizationType, string> = {
   none: "None",
 };
 
+const TYPE_DESCRIPTIONS: Record<VisualizationType, string> = {
+  matrix: "Payoff matrix showing outcomes for all strategy combinations",
+  bar: "Bar chart comparing payoffs across players or strategies",
+  game_tree: "Decision tree showing sequential moves and outcomes",
+  pareto_frontier: "Efficient allocation frontier and solution points",
+  timeline: "Strategy evolution over multiple rounds",
+  strategy_simplex: "Mixed strategy probability distributions for each player",
+  shapley_breakdown: "Fair value allocation based on marginal contributions",
+  bid_strategy: "Optimal bidding curve and bidder positions",
+  none: "",
+};
+
 /** Normalise backend response: accept single object (legacy) or array. Preserve priority; assign default when missing. */
 function normaliseViz(
   raw: VisualizationData[] | VisualizationData | null,
@@ -325,8 +337,8 @@ export function VisualizationTabs({
         </div>
       )}
 
-      {/* Secondary: collapsed by default, one-click expand */}
-      {hasSecondary && (
+      {/* Secondary: collapsed by default, one-click expand - only show if items exist */}
+      {hasSecondary && secondary.length > 0 && (
         <div className="rounded-lg border border-zinc-800/50 bg-zinc-900/30 overflow-hidden">
           <button
             type="button"
@@ -365,8 +377,8 @@ export function VisualizationTabs({
         </div>
       )}
 
-      {/* Advanced: hidden behind toggle */}
-      {hasAdvanced && (
+      {/* Advanced: hidden behind toggle - only show if items exist */}
+      {hasAdvanced && advanced.length > 0 && (
         <div className="rounded-lg border border-zinc-800/50 bg-zinc-900/20 overflow-hidden">
           <button
             type="button"

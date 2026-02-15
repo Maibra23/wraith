@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
+import { motion } from "framer-motion";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Slider } from "@/components/ui/slider";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { toast } from "@/hooks/use-toast";
 import type { InteractiveParam, EquilibriumResult } from "@/types/analysis";
 
 interface AssumptionSlidersProps {
@@ -119,6 +121,7 @@ export function AssumptionSliders({
         entries.map(([k, v]) => [k, v.current])
       )
   );
+  const [justRefined, setJustRefined] = React.useState(false);
 
   const paramSnapshot = JSON.stringify(
     Object.fromEntries(
@@ -131,6 +134,21 @@ export function AssumptionSliders({
     );
   }, [paramSnapshot]);
 
+  // Show success toast when refine completes
+  const prevRefining = React.useRef(isRefining);
+  React.useEffect(() => {
+    if (prevRefining.current && !isRefining) {
+      // Just completed refining
+      setJustRefined(true);
+      toast({
+        title: "Analysis updated",
+        description: "Results have been recalculated with your new parameters.",
+      });
+      setTimeout(() => setJustRefined(false), 2000);
+    }
+    prevRefining.current = isRefining;
+  }, [isRefining]);
+
   const handleSliderChange = (key: string, value: number[]) => {
     setLocalValues((prev) => ({ ...prev, [key]: value[0] ?? 0 }));
   };
@@ -139,53 +157,70 @@ export function AssumptionSliders({
     onRefine(localValues);
   };
 
-  if (entries.length === 0) return null;
+  if (entries.length === 0) {
+    return (
+      <GlassCard className={cn("p-6 text-center", className)}>
+        <p className="text-sm text-foreground-muted">
+          No adjustable parameters available for this game type.
+        </p>
+      </GlassCard>
+    );
+  }
 
   return (
-    <GlassCard className={cn("p-6", className)}>
-      <h2 className="text-lg font-semibold text-foreground mb-4">
-        What-if Analysis
-      </h2>
-      <p className="text-xs text-foreground-muted mb-4">
-        Adjust assumptions below and re-analyze to see how results change.
-      </p>
-      <div className="space-y-6">
-        {entries.map(([key, param]) => (
-          <div key={key} className="space-y-2">
-            <div className="flex justify-between items-center">
-              <label className="text-sm font-medium text-foreground">
-                {param.label}
-              </label>
-              <span className="text-sm text-foreground-muted tabular-nums">
-                {localValues[key] ?? param.current}
-              </span>
+    <motion.div
+      animate={justRefined ? {
+        backgroundColor: ["rgba(245, 158, 11, 0.1)", "rgba(245, 158, 11, 0.05)", "rgba(0, 0, 0, 0)"],
+      } : {}}
+      transition={{ duration: 1.5, ease: "easeInOut" }}
+    >
+      <GlassCard className={cn("p-6", className)}>
+        <h2 className="text-lg font-semibold text-foreground mb-4">
+          What-if Analysis
+        </h2>
+        <p className="text-xs text-foreground-muted mb-4">
+          Adjust assumptions below and re-analyze to see how results change.
+        </p>
+        <div className="space-y-6">
+          {entries.map(([key, param]) => (
+            <div key={key} className="space-y-2">
+              <div className="flex justify-between items-center">
+                <label className="text-sm font-medium text-foreground">
+                  {param.label}
+                </label>
+                <span className="text-sm text-foreground-muted tabular-nums">
+                  {localValues[key] ?? param.current}
+                </span>
+              </div>
+              <Slider
+                value={[localValues[key] ?? param.current]}
+                min={param.min}
+                max={param.max}
+                step={param.step}
+                onValueChange={(v) => handleSliderChange(key, v)}
+                disabled={isRefining}
+              />
             </div>
-            <Slider
-              value={[localValues[key] ?? param.current]}
-              min={param.min}
-              max={param.max}
-              step={param.step}
-              onValueChange={(v) => handleSliderChange(key, v)}
+          ))}
+          <motion.div whileTap={{ scale: 0.97 }}>
+            <Button
+              onClick={handleReanalyze}
               disabled={isRefining}
-            />
-          </div>
-        ))}
-        <Button
-          onClick={handleReanalyze}
-          disabled={isRefining}
-          className="w-full sm:w-auto"
-        >
-          {isRefining ? "Re-analyzing…" : "Re-analyze"}
-        </Button>
-      </div>
+              className="w-full sm:w-auto"
+            >
+              {isRefining ? "Re-analyzing…" : "Re-analyze"}
+            </Button>
+          </motion.div>
+        </div>
 
-      {/* Comparison overlay */}
-      {previousEquilibrium && currentEquilibrium && (
-        <PayoffDelta
-          previous={previousEquilibrium}
-          current={currentEquilibrium}
-        />
-      )}
-    </GlassCard>
+        {/* Comparison overlay */}
+        {previousEquilibrium && currentEquilibrium && (
+          <PayoffDelta
+            previous={previousEquilibrium}
+            current={currentEquilibrium}
+          />
+        )}
+      </GlassCard>
+    </motion.div>
   );
 }
