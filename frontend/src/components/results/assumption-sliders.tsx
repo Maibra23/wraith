@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { motion } from "framer-motion";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Slider } from "@/components/ui/slider";
 import { Button } from "@/components/ui/button";
@@ -139,7 +140,18 @@ export function AssumptionSliders({
     onRefine(localValues);
   };
 
-  if (entries.length === 0) return null;
+  if (entries.length === 0) {
+    return (
+      <GlassCard className={cn("p-6 text-center", className)}>
+        <p className="text-sm text-foreground-muted">
+          No adjustable parameters available for this game type.
+        </p>
+        <p className="text-xs text-foreground-muted/70 mt-2">
+          The analysis is based on the scenario you provided.
+        </p>
+      </GlassCard>
+    );
+  }
 
   return (
     <GlassCard className={cn("p-6", className)}>
@@ -170,13 +182,15 @@ export function AssumptionSliders({
             />
           </div>
         ))}
-        <Button
-          onClick={handleReanalyze}
-          disabled={isRefining}
-          className="w-full sm:w-auto"
-        >
-          {isRefining ? "Re-analyzing…" : "Re-analyze"}
-        </Button>
+        <motion.div whileTap={{ scale: 0.97 }}>
+          <Button
+            onClick={handleReanalyze}
+            disabled={isRefining}
+            className="w-full sm:w-auto"
+          >
+            {isRefining ? "Re-analyzing…" : "Re-analyze"}
+          </Button>
+        </motion.div>
       </div>
 
       {/* Comparison overlay */}
