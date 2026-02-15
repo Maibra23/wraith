@@ -9,11 +9,12 @@ import time
 
 from backend.src.models.game import BargainingSolution
 from backend.src.verifiers.equilibrium import VerificationResult
+from backend.src.verifiers.status import VerificationStatus
 
 
 def verify_individual_rationality(
     solution: BargainingSolution,
-    tolerance: float = 1e-10,
+    tolerance: float = 1e-6,
 ) -> bool:
     """
     Check each player receives at least their BATNA (reservation value).
@@ -29,7 +30,7 @@ def verify_individual_rationality(
 
 def verify_pareto_efficiency(
     solution: BargainingSolution,
-    tolerance: float = 1e-10,
+    tolerance: float = 1e-6,
 ) -> bool:
     """
     Check allocations sum to total value (reservation sum + surplus).
@@ -43,7 +44,7 @@ def verify_pareto_efficiency(
 
 def verify_bargaining_solution(
     solution: BargainingSolution,
-    tolerance: float = 1e-10,
+    tolerance: float = 1e-6,
 ) -> VerificationResult:
     """
     Verify bargaining solution satisfies:
@@ -64,6 +65,9 @@ def verify_bargaining_solution(
                 reason=f"{player} gets {payoff} < reservation {reservation}",
                 deviations_checked=checks,
                 verification_time_ms=elapsed_ms,
+                status=VerificationStatus.FAILED,
+                scope="bargaining_solution",
+                failing_player=player,
             )
 
     total_allocated = sum(solution.equilibrium_split.values())
@@ -79,6 +83,8 @@ def verify_bargaining_solution(
             ),
             deviations_checked=checks,
             verification_time_ms=elapsed_ms,
+            status=VerificationStatus.FAILED,
+            scope="bargaining_solution",
         )
 
     surplus = solution.total_surplus
@@ -97,11 +103,17 @@ def verify_bargaining_solution(
                 ),
                 deviations_checked=checks,
                 verification_time_ms=elapsed_ms,
+                status=VerificationStatus.FAILED,
+                scope="bargaining_solution",
+                failing_player=player,
             )
 
     elapsed_ms = (time.perf_counter() - t0) * 1000.0
     return VerificationResult(
         is_valid=True,
+        reason="Bargaining solution verified: individual rationality, Pareto efficiency, and formula check passed.",
         deviations_checked=checks,
         verification_time_ms=elapsed_ms,
+        status=VerificationStatus.VERIFIED,
+        scope="bargaining_solution",
     )

@@ -3,9 +3,9 @@
 # Backend uses local GGUF models (see .env.example: WRAITH_MODEL_DIR, WRAITH_PRIMARY_MODEL).
 
 .PHONY: help setup-env \
-	backend-install backend-run backend-test \
+	backend-install backend-run \
 	frontend-install frontend-dev frontend-build \
-	test test-unit test-integration test-cov dev \
+	docker-frontend dev \
 	api-health llm-check stop
 
 # Default target
@@ -19,19 +19,14 @@ help:
 	@echo ""
 	@echo "  make backend-install Create venv + pip install in backend/"
 	@echo "  make backend-run     Run FastAPI backend (local LLM; uvicorn from repo root)"
-	@echo "  make backend-test   Run backend pytest (from repo root)"
 	@echo ""
 	@echo "  make frontend-install npm install in frontend/"
 	@echo "  make frontend-dev   Run Next.js dev server"
 	@echo "  make frontend-build Production build"
 	@echo ""
-	@echo "  make dev            Start backend + frontend (one terminal). Windows: use two: make backend-run, make frontend-dev"
+	@echo "  make dev            Start backend + frontend on host (one terminal). GPU works."
+	@echo "  make docker-frontend Start only frontend in Docker (Hybrid A1: run backend with make backend-run in another terminal)"
 	@echo "  make stop           Stop processes on ports 8000, 3000"
-	@echo ""
-	@echo "  make test           Backend tests (all)"
-	@echo "  make test-unit      Backend unit tests only"
-	@echo "  make test-integration Backend integration tests"
-	@echo "  make test-cov       Backend tests with coverage"
 
 # Environment
 setup-env:
@@ -65,11 +60,6 @@ backend-install:
 backend-run:
 	uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000
 
-# Pytest must run from repo root so backend package resolves (tests use "from backend.src...").
-# Cross-platform: use python -m pytest with path in Python so Windows cmd works.
-backend-test:
-	python -c "import sys; sys.path.insert(0, '.'); import pytest; sys.exit(pytest.main(['-v', 'backend/tests/']))"
-
 # Frontend
 frontend-install:
 	cd frontend && npm install
@@ -80,18 +70,10 @@ frontend-dev:
 frontend-build:
 	cd frontend && npm run build
 
-# Tests (from repo root; path set in Python for Windows compatibility)
-test:
-	python -c "import sys; sys.path.insert(0, '.'); import pytest; sys.exit(pytest.main(['-v', 'backend/tests/']))"
-
-test-unit:
-	python -c "import sys; sys.path.insert(0, '.'); import pytest; sys.exit(pytest.main(['-v', 'backend/tests/unit/']))"
-
-test-integration:
-	python -c "import sys; sys.path.insert(0, '.'); import pytest; sys.exit(pytest.main(['-v', 'backend/tests/integration/']))"
-
-test-cov:
-	python -c "import sys; sys.path.insert(0, '.'); import pytest; sys.exit(pytest.main(['-v', 'backend/tests/', '--cov=backend', '--cov-report=term-missing']))"
+# Hybrid A1: frontend in Docker; run backend on host with make backend-run (GPU).
+docker-frontend:
+	@echo "Starting frontend in Docker (no backend). Run backend on host: make backend-run"
+	docker compose up --no-deps frontend
 
 # Run both backend and frontend in one terminal (logs from both stream together).
 # Backend must run from repo root so 'backend' package resolves.

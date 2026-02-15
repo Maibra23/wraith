@@ -141,37 +141,47 @@ class Solution(BaseModel):
 
 class Explanation(BaseModel):
     """
-    Plain-language explanation of the analysis.
-    
-    Provides context and reasoning in accessible language.
+    Structured plain-language explanation of the analysis.
+
+    Each field maps to a distinct section rendered in the frontend.
     All text fields support Markdown formatting.
-    
-    Example:
-        {
-            "reasoning": "## Why this works\\n\\nYour BATNA gives you leverage...",
-            "tradeoffs": "**Pros:**\\n- Higher expected value\\n\\n**Cons:**...",
-            "assumptions": ["Employer values your skills", "Market data is accurate"]
-        }
-    
+
     Attributes:
-        reasoning: Markdown explanation of why the strategy works.
-                   Should explain the game theory logic accessibly.
-        tradeoffs: Markdown description of pros and cons.
-                   Helps user understand risks.
+        summary: 2-3 sentence overview of the strategic situation and key players.
+        action: What the user should do and why it's optimal.
+        opponent_perspective: Why the other party plays their strategy; their incentives.
+        outcome: What happens if the user follows this advice; expected payoffs.
+        insights: Game theory principles that apply and things to watch out for.
+        caveats: Assumptions that affect the analysis and when the recommendation might change.
         assumptions: List of key assumptions underlying the analysis.
-                     User should verify these match their situation.
     """
-    
-    reasoning: str = Field(
-        ...,
-        description="Markdown explanation of why strategy works"
+
+    summary: str = Field(
+        default="",
+        description="2-3 sentence situation overview"
     )
-    tradeoffs: str = Field(
-        ...,
-        description="Markdown description of pros and cons"
+    action: str = Field(
+        default="",
+        description="Recommended action and rationale"
+    )
+    opponent_perspective: str = Field(
+        default="",
+        description="Other party's incentives and strategy"
+    )
+    outcome: str = Field(
+        default="",
+        description="Expected results if advice is followed"
+    )
+    insights: str = Field(
+        default="",
+        description="Applicable game theory principles"
+    )
+    caveats: str = Field(
+        default="",
+        description="Key assumptions and when recommendation might change"
     )
     assumptions: List[str] = Field(
-        ...,
+        default_factory=list,
         description="Key assumptions underlying the analysis"
     )
 
@@ -299,6 +309,18 @@ class Metadata(BaseModel):
     verification_passed: bool = Field(
         ...,
         description="Whether mathematical verification passed"
+    )
+    verification_status: str = Field(
+        default="unknown",
+        description="Three-state verification: verified, skipped, or failed"
+    )
+    verification_scope: str = Field(
+        default="",
+        description="What was verified: pure_nash_2player, mixed_nash_2player, bargaining_solution, not_applicable"
+    )
+    verification_was_checked: bool = Field(
+        default=False,
+        description="True only if verification actually ran (not skipped)"
     )
 
 

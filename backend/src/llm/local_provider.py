@@ -7,6 +7,7 @@ import logging
 import re
 import subprocess
 import queue
+import sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, AsyncIterator, Dict, List, Optional
@@ -16,6 +17,18 @@ from .base import LLMBase
 from .config import LocalLLMConfig, get_config
 
 logger = logging.getLogger(__name__)
+
+
+def _rocm_used_total(stdout: str) -> tuple[float, float]:
+    """Parse rocm-smi --showmeminfo vram --csv for used/total MB. Returns (used_mb, total_mb)."""
+    lines = [l.strip() for l in stdout.strip().split("\n") if l.strip()]
+    if len(lines) < 2:
+        raise ValueError("Not enough lines")
+    # First line header, second line values (e.g. "card0, 1234, 8192")
+    parts = lines[1].split(",")
+    if len(parts) >= 3:
+        return float(parts[1].strip()), float(parts[2].strip())
+    raise ValueError("Unexpected rocm-smi format")
 
 
 class LocalLLMProvider(LLMBase):
@@ -66,9 +79,11 @@ class LocalLLMProvider(LLMBase):
     _gpu_total_bytes: Optional[int] = None  # cached total VRAM
 
     def _get_gpu_total_bytes(self) -> Optional[int]:
-        """Get total dedicated GPU VRAM in bytes via Windows registry. Cached after first call."""
+        """Get total dedicated GPU VRAM in bytes. Windows: registry; Linux: nvidia-smi or rocm-smi. Cached after first call."""
         if self._gpu_total_bytes is not None:
             return self._gpu_total_bytes
+        if sys.platform != "win32":
+            return self._get_gpu_total_bytes_linux()
         try:
             ps = (
                 '$p = "HKLM:\\SYSTEM\\ControlSet001\\Control\\Class\\{4d36e968-e325-11ce-bfc1-08002be10318}"; '
@@ -88,8 +103,30 @@ class LocalLLMProvider(LLMBase):
             logger.debug(f"Failed to get GPU total VRAM: {e}")
         return None
 
+    def _get_gpu_total_bytes_linux(self) -> Optional[int]:
+        """Linux: nvidia-smi (NVIDIA) or rocm-smi (AMD ROCm). Used when not on Windows."""
+        for cmd, parse in [
+            (["nvidia-smi", "--query-gpu=memory.total", "--format=csv,noheader,nounits"], lambda s: int(float(s.strip().split("\n")[0].strip()) * 1e6)),
+            (["rocm-smi", "--showmeminfo", "vram", "--csv"], lambda s: int(s.strip().split("\n")[1].split(",")[1].strip()) * 1024 if "\n" in s else None),
+        ]:
+            try:
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+                if result.returncode == 0 and result.stdout.strip():
+                    val = parse(result.stdout)
+                    if val and val > 0:
+                        self._gpu_total_bytes = val
+                        logger.info(f"GPU total VRAM: {val / 1e9:.1f} GB")
+                        return self._gpu_total_bytes
+            except (FileNotFoundError, IndexError, ValueError, TypeError):
+                pass
+            except Exception as e:
+                logger.debug(f"Linux GPU total check failed ({cmd[0]}): {e}")
+        return None
+
     def _get_gpu_usage(self) -> Optional[float]:
-        """Return current GPU VRAM usage as a fraction (0.0-1.0). Supports AMD and NVIDIA on Windows."""
+        """Return current GPU VRAM usage as a fraction (0.0-1.0). Windows: perf counters; Linux: nvidia-smi or rocm-smi."""
+        if sys.platform != "win32":
+            return self._get_gpu_usage_linux()
         # Windows GPU performance counters (works for AMD Radeon + NVIDIA)
         try:
             ps = (
@@ -125,6 +162,24 @@ class LocalLLMProvider(LLMBase):
         except Exception as e:
             logger.debug(f"nvidia-smi check failed: {e}")
 
+        return None
+
+    def _get_gpu_usage_linux(self) -> Optional[float]:
+        """Linux: nvidia-smi or rocm-smi to get used/total VRAM ratio."""
+        for cmd, parse in [
+            (["nvidia-smi", "--query-gpu=memory.used,memory.total", "--format=csv,noheader,nounits"], lambda s: tuple(float(x.strip()) for x in s.strip().split("\n")[0].split(","))),
+            (["rocm-smi", "--showmeminfo", "vram", "--csv"], _rocm_used_total),
+        ]:
+            try:
+                result = subprocess.run(cmd, capture_output=True, text=True, timeout=5)
+                if result.returncode == 0 and result.stdout.strip():
+                    used, total = parse(result.stdout)
+                    if total and total > 0:
+                        return used / total
+            except (FileNotFoundError, ValueError, TypeError):
+                pass
+            except Exception as e:
+                logger.debug(f"Linux GPU usage check failed: {e}")
         return None
 
     def _safe_gpu_layers(self) -> int:
@@ -217,7 +272,7 @@ class LocalLLMProvider(LLMBase):
                 loop.run_in_executor(self._executor, _generate),
                 timeout=self.config.inference_timeout_seconds
             )
-            return result.strip() if result else ""
+            return self._strip_think_tags(result.strip()) if result else ""
         except asyncio.TimeoutError:
             raise RuntimeError("Inference timeout")
 
@@ -329,6 +384,26 @@ class LocalLLMProvider(LLMBase):
                 "max_tokens": self.config.max_tokens,
             }
         }
+
+    @staticmethod
+    def _strip_think_tags(text: str) -> str:
+        """Remove Qwen3 <think>...</think> reasoning traces from output."""
+        if not text:
+            return text
+        # Remove complete thinking blocks
+        cleaned = re.sub(r"<think>[\s\S]*?</think>\s*", "", text).strip()
+        # Handle unclosed <think> tag (model cut off mid-thought)
+        if cleaned.startswith("<think>"):
+            # Find the first non-think content
+            for marker in ("\n## ", "\n# ", "\n**"):
+                idx = cleaned.find(marker)
+                if idx >= 0:
+                    cleaned = cleaned[idx:].strip()
+                    break
+            else:
+                # No recognizable content start, just strip the tag
+                cleaned = re.sub(r"^<think>[^<]*", "", cleaned).strip()
+        return cleaned
 
     def _extract_json(self, text: str) -> Dict[str, Any]:
         """Extract JSON from model output, handling Qwen3 thinking tags."""

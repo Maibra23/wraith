@@ -55,12 +55,19 @@ function ExampleCard({
 
 export function ExampleTemplates({ onSelect, className }: ExampleTemplatesProps) {
   const [cards, setCards] = useState<ExampleScenario[]>([]);
+  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setCards(getShuffledExampleCards(CARD_COUNT));
+    setMounted(true);
   }, []);
 
-  if (cards.length === 0) {
+  useEffect(() => {
+    if (mounted) {
+      setCards(getShuffledExampleCards(CARD_COUNT));
+    }
+  }, [mounted]);
+
+  if (!mounted || cards.length === 0) {
     return (
       <motion.div
         initial="hidden"
