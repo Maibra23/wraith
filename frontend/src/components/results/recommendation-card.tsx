@@ -1,5 +1,6 @@
 "use client";
 
+import { motion } from "framer-motion";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
 import { CheckCircle2, AlertTriangle, MinusCircle } from "lucide-react";
@@ -80,29 +81,42 @@ function EquilibriumRow({ eq }: { eq: EquilibriumResult }) {
 function VerificationBadge({ status, scope }: { status?: VerificationStatus; scope?: string }) {
   if (status === "verified") {
     return (
-      <span
+      <motion.span
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.3, delay: 0.2 }}
         className="inline-flex items-center gap-1.5 rounded-md border border-success/50 bg-success/10 px-2 py-0.5 text-xs font-medium text-success"
         title={scope ? `Scope: ${scope.replace(/_/g, " ")}` : undefined}
       >
         <CheckCircle2 className="h-3.5 w-3.5" />
         Verified
-      </span>
+      </motion.span>
     );
   }
   if (status === "failed") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-destructive/50 bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+      <motion.span
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.3, delay: 0.2 }}
+        className="inline-flex items-center gap-1.5 rounded-md border border-destructive/50 bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive"
+      >
         <AlertTriangle className="h-3.5 w-3.5" />
         Failed
-      </span>
+      </motion.span>
     );
   }
   if (status === "skipped") {
     return (
-      <span className="inline-flex items-center gap-1.5 rounded-md border border-zinc-500/50 bg-zinc-500/10 px-2 py-0.5 text-xs font-medium text-foreground-muted">
+      <motion.span
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        transition={{ duration: 0.3, delay: 0.2 }}
+        className="inline-flex items-center gap-1.5 rounded-md border border-zinc-500/50 bg-zinc-500/10 px-2 py-0.5 text-xs font-medium text-foreground-muted"
+      >
         <MinusCircle className="h-3.5 w-3.5" />
         Not verified
-      </span>
+      </motion.span>
     );
   }
   return null;
@@ -159,9 +173,11 @@ export function RecommendationCard({
           </span>
         </div>
         <div className="h-2 w-full rounded-full bg-background-elevated overflow-hidden">
-          <div
-            className="h-full rounded-full bg-gradient-to-r from-primary to-blue-400 transition-all duration-700 ease-out"
-            style={{ width: `${confidencePct}%` }}
+          <motion.div
+            initial={{ width: 0 }}
+            animate={{ width: `${confidencePct}%` }}
+            transition={{ duration: 0.8, ease: "easeOut", delay: 0.4 }}
+            className="h-full rounded-full bg-gradient-to-r from-primary to-blue-400"
           />
         </div>
       </div>
