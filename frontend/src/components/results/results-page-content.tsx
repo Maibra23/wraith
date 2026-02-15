@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { motion, useInView } from "framer-motion";
+import { motion, useInView, AnimatePresence } from "framer-motion";
 import { Container } from "@/components/layout/container";
 import { RecommendationCard } from "@/components/results/recommendation-card";
 import { GameTypeBadge } from "@/components/results/game-type-badge";
@@ -10,6 +10,7 @@ import { ExplanationPanel } from "@/components/results/explanation-panel";
 import { AssumptionSliders } from "@/components/results/assumption-sliders";
 import { VisualizationTabs } from "@/components/visualization/visualization-tabs";
 import { InlineExportMenu } from "@/components/export/inline-export-menu";
+import { StickyNav } from "@/components/results/sticky-nav";
 import {
   Tooltip,
   TooltipContent,
@@ -27,9 +28,9 @@ import {
 } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 import type { AnalysisResult, EquilibriumResult } from "@/types/analysis";
-import { sectionReveal } from "@/lib/animations";
+import { sectionReveal, fadeIn, heroEntrance, highlightPulse } from "@/lib/animations";
 import { GlassCard } from "@/components/ui/glass-card";
-import { ArrowLeft, AlertTriangle } from "lucide-react";
+import { ArrowLeft, AlertTriangle, X } from "lucide-react";
 
 interface ResultsPageContentProps {
   sessionId: string;
@@ -65,6 +66,8 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
   const [error, setError] = React.useState<string | null>(null);
   const [refining, setRefining] = React.useState(false);
   const [vizCount, setVizCount] = React.useState<{ visible: number; total: number } | null>(null);
+  const [highlightRecommendation, setHighlightRecommendation] = React.useState(false);
+  const [warningsDismissed, setWarningsDismissed] = React.useState(false);
 
   // Track previous equilibrium for comparison overlay
   const [previousEquilibrium, setPreviousEquilibrium] =
@@ -123,6 +126,13 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
       invalidateCache(sessionId);
       cacheAnalysis(json);
       setData(json);
+      // Trigger highlight animation and success toast
+      setHighlightRecommendation(true);
+      setTimeout(() => setHighlightRecommendation(false), 2000);
+      toast({
+        title: "Analysis updated",
+        description: "Results have been recalculated with your new parameters.",
+      });
     } catch {
       // Keep previous results visible — show inline toast instead of replacing view
       toast({
@@ -216,7 +226,13 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Floating controls: back + export — landing-page style, no header */}
+      {/* Sticky navigation header */}
+      <StickyNav
+        classification={classification}
+        confidence={classification.confidence}
+      />
+
+      {/* Floating controls: back + export */}
       <div className="fixed top-4 left-4 right-4 z-50 flex items-center justify-between pointer-events-none">
         <div className="pointer-events-auto">
           <Button variant="ghost" size="icon" asChild>
@@ -227,111 +243,149 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
         </div>
         <div className="pointer-events-auto">{exportButton}</div>
       </div>
-      <main className="pt-12">
-        <Container className="py-8 max-w-4xl mx-auto space-y-10 pt-14">
 
-          {/* Section 1: Recommendation (full-width hero) */}
-          <RevealSection>
-            <div className="flex items-center gap-3 mb-4">
-              <GameTypeBadge
-                gameType={classification.primary_classification}
-                confidence={classification.confidence}
-                description={classification.reasoning}
-              />
-            </div>
-            <RecommendationCard
-              recommendation={solution.recommended_strategy}
-              outcome={solution.expected_outcome}
-              confidence={classification.confidence}
-              isVerified={metadata.verification_passed}
-              verificationStatus={metadata.verification_status}
-              verificationScope={metadata.verification_scope}
-              equilibrium={solution.equilibrium}
-            />
-          </RevealSection>
-
-          {/* Section 2: Visualizations (full-width) */}
-          <RevealSection>
-            <h2 id="section-visualizations" className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>2</span>
-              Visualizations
-              {vizCount != null && vizCount.total > 1 && (
-                <span className="text-sm font-normal text-foreground-muted">
-                  ({vizCount.visible} of {vizCount.total})
-                </span>
-              )}
-            </h2>
-            <section aria-labelledby="section-visualizations">
-            <VisualizationTabs
-              data={visualization}
-              equilibrium={solution.equilibrium}
-              onCountChange={handleVizCountChange}
-            />
-            </section>
-          </RevealSection>
-
-          {/* Section 3: Explanation (6 parts + Assumptions) */}
-          <RevealSection>
-            <h2 id="section-explanation" className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>3</span>
-              Explanation
-            </h2>
-            <ExplanationPanel
-              summary={explanation.summary}
-              action={explanation.action}
-              opponent_perspective={explanation.opponent_perspective}
-              outcome={explanation.outcome}
-              insights={explanation.insights}
-              caveats={explanation.caveats}
-              assumptions={explanation.assumptions}
-            />
-          </RevealSection>
-
-          {/* Section 4: What-if Explorer */}
-          <RevealSection>
-            <h2 className="text-lg font-semibold text-foreground mb-2 flex items-center gap-2">
-              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold">4</span>
-              What-if Explorer
-            </h2>
-            <p className="text-sm text-foreground-muted mb-4">
-              Change an assumption and see how the outcome shifts.
-            </p>
-            <AssumptionSliders
-              key={data.analysis_id}
-              parameters={interactive_params}
-              onRefine={handleRefine}
-              isRefining={refining}
-              previousEquilibrium={previousEquilibrium}
-              currentEquilibrium={solution.equilibrium}
-            />
-          </RevealSection>
-
-          {/* Warnings (shown only when there are pipeline warnings) */}
-          {warnings.length > 0 && (
-            <RevealSection>
-              <GlassCard className="p-5 border-amber-500/30 bg-amber-500/5">
-                <div className="flex items-center gap-2 mb-3">
-                  <AlertTriangle className="h-4 w-4 text-amber-400" />
-                  <h3 className="text-sm font-semibold text-amber-400">
-                    Analysis Warnings
-                  </h3>
-                </div>
-                <ul className="space-y-1.5">
-                  {warnings.map((w, i) => (
-                    <li
-                      key={i}
-                      className="text-sm text-foreground-muted flex items-start gap-2"
-                    >
-                      <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full bg-amber-400/60" />
+      {/* Dismissible warnings banner at top */}
+      {warnings.length > 0 && !warningsDismissed && (
+        <motion.div
+          initial={{ opacity: 0, y: -20 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -20 }}
+          className="fixed top-16 left-4 right-4 z-30 max-w-4xl mx-auto"
+        >
+          <div className="bg-amber-500/10 backdrop-blur-xl border border-amber-500/30 rounded-lg p-4 shadow-lg">
+            <div className="flex items-start gap-3">
+              <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+              <div className="flex-1 min-w-0">
+                <h3 className="text-sm font-semibold text-amber-400 mb-1">
+                  Analysis Warnings
+                </h3>
+                <ul className="space-y-1">
+                  {warnings.slice(0, 2).map((w, i) => (
+                    <li key={i} className="text-xs text-foreground-muted">
                       {w}
                     </li>
                   ))}
+                  {warnings.length > 2 && (
+                    <li className="text-xs text-amber-400/70">
+                      +{warnings.length - 2} more
+                    </li>
+                  )}
                 </ul>
-              </GlassCard>
-            </RevealSection>
-          )}
+              </div>
+              <button
+                onClick={() => setWarningsDismissed(true)}
+                className="shrink-0 p-1 hover:bg-amber-500/20 rounded transition-colors"
+                aria-label="Dismiss warnings"
+              >
+                <X className="h-4 w-4 text-amber-400" />
+              </button>
+            </div>
+          </div>
+        </motion.div>
+      )}
 
-        </Container>
+      <main className="pt-12">
+        <AnimatePresence mode="wait">
+          <motion.div
+            key="content"
+            initial="hidden"
+            animate="visible"
+            variants={fadeIn}
+          >
+            <Container className="py-8 max-w-4xl mx-auto space-y-10 pt-14">
+
+              {/* Section 1: Recommendation (full-width hero) */}
+              <RevealSection>
+                <div id="section-1">
+                  <div className="flex items-center gap-3 mb-4">
+                    <GameTypeBadge
+                      gameType={classification.primary_classification}
+                      confidence={classification.confidence}
+                      description={classification.reasoning}
+                    />
+                  </div>
+                  <motion.div
+                    animate={highlightRecommendation ? "highlight" : "initial"}
+                    variants={highlightPulse}
+                  >
+                    <RecommendationCard
+                      recommendation={solution.recommended_strategy}
+                      outcome={solution.expected_outcome}
+                      confidence={classification.confidence}
+                      isVerified={metadata.verification_passed}
+                      verificationStatus={metadata.verification_status}
+                      verificationScope={metadata.verification_scope}
+                      equilibrium={solution.equilibrium}
+                    />
+                  </motion.div>
+                </div>
+              </RevealSection>
+
+              {/* Section 2: Visualizations (full-width) */}
+              <RevealSection>
+                <div id="section-2">
+                  <h2 id="section-visualizations" className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
+                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>2</span>
+                    Visualizations
+                    {vizCount != null && vizCount.total > 1 && (
+                      <span className="text-sm font-normal text-foreground-muted">
+                        ({vizCount.visible} of {vizCount.total})
+                      </span>
+                    )}
+                  </h2>
+                  <section aria-labelledby="section-visualizations">
+                    <VisualizationTabs
+                      data={visualization}
+                      equilibrium={solution.equilibrium}
+                      onCountChange={handleVizCountChange}
+                    />
+                  </section>
+                </div>
+              </RevealSection>
+
+              {/* Section 3: Explanation (6 parts + Assumptions) */}
+              <RevealSection>
+                <div id="section-3">
+                  <h2 id="section-explanation" className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
+                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>3</span>
+                    Explanation
+                  </h2>
+                  <ExplanationPanel
+                    summary={explanation.summary}
+                    action={explanation.action}
+                    opponent_perspective={explanation.opponent_perspective}
+                    outcome={explanation.outcome}
+                    insights={explanation.insights}
+                    caveats={explanation.caveats}
+                    assumptions={explanation.assumptions}
+                  />
+                </div>
+              </RevealSection>
+
+              {/* Section 4: What-if Explorer */}
+              <RevealSection>
+                <div id="section-4">
+                  <h2 className="text-lg font-semibold text-foreground mb-2 flex items-center gap-2">
+                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold">4</span>
+                    What-if Explorer
+                  </h2>
+                  <p className="text-sm text-foreground-muted mb-4">
+                    Change an assumption and see how the outcome shifts.
+                  </p>
+                  <AssumptionSliders
+                    key={data.analysis_id}
+                    parameters={interactive_params}
+                    onRefine={handleRefine}
+                    isRefining={refining}
+                    previousEquilibrium={previousEquilibrium}
+                    currentEquilibrium={solution.equilibrium}
+                  />
+                </div>
+              </RevealSection>
+
+            </Container>
+          </motion.div>
+        </AnimatePresence>
       </main>
     </div>
   );
