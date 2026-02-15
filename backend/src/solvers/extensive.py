@@ -147,6 +147,9 @@ class ExtensiveFormSolver(SolverBase):
         GameType.ALTERNATING_OFFERS,
         GameType.CENTIPEDE,
         GameType.TRUST_GAME,
+        GameType.CHEAP_TALK,
+        GameType.BEER_QUICHE,
+        GameType.JOB_MARKET_SIGNALING,
     ]
 
     @property
@@ -166,6 +169,9 @@ class ExtensiveFormSolver(SolverBase):
             return False
         if len(context.players) != 2:
             return False
+        # Signaling games are inherently sequential (sender → receiver)
+        if game_type in _SIGNALING_TYPES:
+            return True
         timing = (context.timing or "").lower()
         if timing != "sequential":
             return False
