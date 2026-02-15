@@ -7,8 +7,8 @@ from pathlib import Path
 from typing import Optional
 
 DEFAULT_MODEL_DIR = Path(os.getenv("WRAITH_MODEL_DIR", r"C:\wraith-llm\models"))
-PRIMARY_MODEL = "Qwen3-8B-Q8_0.gguf"
-FALLBACK_MODEL = "Qwen3-4B-Instruct-2507-F16.gguf"
+PRIMARY_MODEL = "Qwen3-4B-Instruct-2507-F16.gguf"
+FALLBACK_MODEL = "Qwen3-8B-Q8_0.gguf"
 
 
 @dataclass

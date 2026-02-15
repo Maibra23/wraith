@@ -200,10 +200,10 @@ export function ExplanationPanel({
   }));
 
   return (
-    <GlassCard className={cn("p-6", className)}>
-      <h2 className="text-lg font-semibold text-foreground mb-4">
-        Explanation
-      </h2>
+    <GlassCard className={cn("p-6", className)} aria-labelledby="section-explanation">
+      <h3 className="text-base font-semibold text-foreground mb-4">
+        Details
+      </h3>
       <div className="space-y-0">
         {sectionsToShow.map(({ config, content }) => (
           <Section
@@ -229,10 +229,10 @@ export function ExplanationPanel({
               {safeAssumptions.map((a, i) => (
                 <li
                   key={i}
-                  className="text-sm text-foreground-muted leading-relaxed flex items-start gap-2"
+                  className="text-sm text-foreground-muted leading-relaxed flex items-start gap-2 min-w-0 break-words"
                 >
                   <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full bg-foreground-muted/40" />
-                  {a}
+                  <span className="min-w-0 break-words">{a}</span>
                 </li>
               ))}
             </ul>

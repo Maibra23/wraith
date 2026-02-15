@@ -270,11 +270,11 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
             </section>
           </RevealSection>
 
-          {/* Section 3: Explanation (all sections expanded) */}
+          {/* Section 3: Explanation (6 parts + Assumptions) */}
           <RevealSection>
-            <h2 className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold">3</span>
-              Analysis
+            <h2 id="section-explanation" className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
+              <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>3</span>
+              Explanation
             </h2>
             <ExplanationPanel
               summary={explanation.summary}
