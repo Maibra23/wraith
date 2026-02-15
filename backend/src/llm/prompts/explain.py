@@ -53,6 +53,9 @@ SOLUTION:
 KEY ASSUMPTIONS:
 {assumptions}
 
+PIPELINE CONTEXT:
+{pipeline_summary}
+
 Write an explanation with these sections:
 
 ## Situation Summary
@@ -90,6 +93,7 @@ Write in a professional but accessible tone. Use "you" to address the reader dir
             game_type_description=kwargs.get("game_type_description", ""),
             solution_formatted=kwargs.get("solution_formatted", ""),
             assumptions=kwargs.get("assumptions", ""),
+            pipeline_summary=kwargs.get("pipeline_summary", ""),
         )
 
     @property

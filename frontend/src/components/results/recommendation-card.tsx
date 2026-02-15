@@ -2,14 +2,16 @@
 
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
-import { CheckCircle2 } from "lucide-react";
-import type { EquilibriumResult } from "@/types/analysis";
+import { CheckCircle2, AlertTriangle, MinusCircle } from "lucide-react";
+import type { EquilibriumResult, VerificationStatus } from "@/types/analysis";
 
 interface RecommendationCardProps {
   recommendation: string;
   outcome: string;
   confidence: number;
   isVerified: boolean;
+  verificationStatus?: VerificationStatus;
+  verificationScope?: string;
   equilibrium?: EquilibriumResult | null;
   className?: string;
 }
@@ -75,26 +77,56 @@ function EquilibriumRow({ eq }: { eq: EquilibriumResult }) {
   );
 }
 
+function VerificationBadge({ status, scope }: { status?: VerificationStatus; scope?: string }) {
+  if (status === "verified") {
+    return (
+      <span
+        className="inline-flex items-center gap-1.5 rounded-md border border-success/50 bg-success/10 px-2 py-0.5 text-xs font-medium text-success"
+        title={scope ? `Scope: ${scope.replace(/_/g, " ")}` : undefined}
+      >
+        <CheckCircle2 className="h-3.5 w-3.5" />
+        Verified
+      </span>
+    );
+  }
+  if (status === "failed") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-destructive/50 bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
+        <AlertTriangle className="h-3.5 w-3.5" />
+        Failed
+      </span>
+    );
+  }
+  if (status === "skipped") {
+    return (
+      <span className="inline-flex items-center gap-1.5 rounded-md border border-zinc-500/50 bg-zinc-500/10 px-2 py-0.5 text-xs font-medium text-foreground-muted">
+        <MinusCircle className="h-3.5 w-3.5" />
+        Not verified
+      </span>
+    );
+  }
+  return null;
+}
+
 export function RecommendationCard({
   recommendation,
   outcome,
   confidence,
   isVerified,
+  verificationStatus,
+  verificationScope,
   equilibrium,
   className,
 }: RecommendationCardProps) {
   const confidencePct = Math.round(confidence * 100);
+  // Use 3-state status if available, fall back to boolean
+  const effectiveStatus = verificationStatus ?? (isVerified ? "verified" : undefined);
 
   return (
     <GlassCard className={cn("p-6 space-y-5", className)}>
       <div className="flex items-start justify-between gap-3">
         <h2 className="text-lg font-semibold text-foreground">Recommendation</h2>
-        {isVerified && (
-          <span className="inline-flex items-center gap-1.5 rounded-md border border-success/50 bg-success/10 px-2 py-0.5 text-xs font-medium text-success">
-            <CheckCircle2 className="h-3.5 w-3.5" />
-            Verified
-          </span>
-        )}
+        <VerificationBadge status={effectiveStatus} scope={verificationScope} />
       </div>
 
       <p className="text-base sm:text-lg font-medium text-foreground leading-snug">

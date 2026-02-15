@@ -141,6 +141,7 @@ class LLMService:
         game_type: Any,
         solution: Union[Any, Any],
         assumptions: List[str],
+        pipeline_summary: str = "",
     ) -> str:
         """
         Generate markdown explanation of the solution for a business reader.
@@ -172,6 +173,7 @@ class LLMService:
             game_type_description=description,
             solution_formatted=solution_formatted,
             assumptions=assumptions_text,
+            pipeline_summary=pipeline_summary,
         )
         provider = await self._get_provider()
         try:

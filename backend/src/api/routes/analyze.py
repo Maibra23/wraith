@@ -2,6 +2,7 @@
 API routes for game theory analysis.
 """
 
+import re
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Request, Response
@@ -84,6 +85,62 @@ def _humanize_error(raw: str) -> str:
     return raw
 
 
+_SECTION_MAP: Dict[str, str] = {
+    "situation summary": "summary",
+    "situation overview": "summary",
+    "summary": "summary",
+    "recommended action": "action",
+    "recommended actions": "action",
+    "action": "action",
+    "what you should do": "action",
+    "opponent's perspective": "opponent_perspective",
+    "opponent perspective": "opponent_perspective",
+    "opponents perspective": "opponent_perspective",
+    "the other party": "opponent_perspective",
+    "expected outcome": "outcome",
+    "outcome": "outcome",
+    "expected result": "outcome",
+    "key insights": "insights",
+    "insights": "insights",
+    "important caveats": "caveats",
+    "caveats": "caveats",
+    "caveats and assumptions": "caveats",
+}
+
+
+def _parse_explanation_sections(text: str) -> Dict[str, str]:
+    """Parse markdown explanation with ## headers into a structured dict.
+
+    Maps headers like '## Situation Summary' to keys like 'summary'.
+    Unrecognised sections are appended to the last known key.
+    """
+    sections: Dict[str, str] = {}
+    current_key: Optional[str] = None
+    buf: list[str] = []
+
+    for line in (text or "").splitlines():
+        header_match = re.match(r"^##\s+(.+)$", line)
+        if header_match:
+            # Flush previous section
+            if current_key is not None:
+                sections[current_key] = "\n".join(buf).strip()
+            heading = header_match.group(1).strip().lower()
+            current_key = _SECTION_MAP.get(heading, current_key)
+            buf = []
+        else:
+            buf.append(line)
+
+    # Flush last section
+    if current_key is not None:
+        sections[current_key] = "\n".join(buf).strip()
+
+    # If no sections were parsed (LLM didn't use ## headers), put everything in summary
+    if not sections and text and text.strip():
+        sections["summary"] = text.strip()
+
+    return sections
+
+
 def _format_response(result: AnalysisResult) -> AnalysisResponse:
     """Convert internal AnalysisResult to external AnalysisResponse."""
 
@@ -141,23 +198,53 @@ def _format_response(result: AnalysisResult) -> AnalysisResponse:
 
     # Extract assumption strings from the assumption objects
     # Each assumption may be a dict with 'assumption' key or a plain string
+    # Preserve impact/if_wrong info when available for richer explanations
     assumptions_list = []
     for item in (result.assumptions or []):
         if isinstance(item, dict) and "assumption" in item:
-            assumptions_list.append(item["assumption"])
+            text = item["assumption"]
+            if item.get("impact"):
+                text += f" (Impact: {item['impact']})"
+            if item.get("if_wrong"):
+                text += f" (If wrong: {item['if_wrong']})"
+            assumptions_list.append(text)
         elif isinstance(item, str):
             assumptions_list.append(item)
     
+    sections = _parse_explanation_sections(result.explanation or "")
     explanation_response = Explanation(
-        reasoning=result.explanation if result.explanation else "",
-        tradeoffs="",  # Analyzer currently does not generate tradeoffs
+        summary=sections.get("summary", ""),
+        action=sections.get("action", ""),
+        opponent_perspective=sections.get("opponent_perspective", ""),
+        outcome=sections.get("outcome", ""),
+        insights=sections.get("insights", ""),
+        caveats=sections.get("caveats", ""),
         assumptions=assumptions_list,
     )
 
     interactive_params_response: Dict[str, InteractiveParam] = {}
     for param_dict in result.adjustable_parameters:
-        if isinstance(param_dict, dict) and all(k in param_dict for k in ["current", "min", "max", "step", "label"]):
+        if not isinstance(param_dict, dict):
+            continue
+        # Accept both canonical keys and LLM-emitted keys
+        if all(k in param_dict for k in ["current", "min", "max", "step", "label"]):
             interactive_params_response[param_dict["label"]] = InteractiveParam(**param_dict)
+        elif "parameter" in param_dict and "current_value" in param_dict:
+            # Map LLM-emitted schema to InteractiveParam schema
+            reasonable_range = param_dict.get("reasonable_range", {})
+            label = param_dict["parameter"]
+            current = param_dict["current_value"]
+            if isinstance(current, (int, float)):
+                min_val = reasonable_range.get("min", current * 0.5) if isinstance(reasonable_range, dict) else current * 0.5
+                max_val = reasonable_range.get("max", current * 1.5) if isinstance(reasonable_range, dict) else current * 1.5
+                step_val = reasonable_range.get("step", (max_val - min_val) / 10) if isinstance(reasonable_range, dict) else (max_val - min_val) / 10
+                interactive_params_response[label] = InteractiveParam(
+                    current=float(current),
+                    min=float(min_val),
+                    max=float(max_val),
+                    step=float(step_val),
+                    label=label,
+                )
 
     visualization_response = build_visualizations(
         classification_name=result.classification.primary_classification
@@ -170,6 +257,9 @@ def _format_response(result: AnalysisResult) -> AnalysisResponse:
         processing_time_ms=int(result.total_time_ms),
         model_used="qwen2.5:8b",  # Placeholder, ideally from LLMService config
         verification_passed=result.verification.is_valid if result.verification else False,
+        verification_status=getattr(result.verification, "status", None).value if hasattr(getattr(result.verification, "status", None), "value") else "unknown",
+        verification_scope=getattr(result.verification, "scope", "") if result.verification else "",
+        verification_was_checked=getattr(result.verification, "was_actually_checked", False) if result.verification else False,
     )
 
     # Collect all warnings from various sources
