@@ -117,7 +117,8 @@ class Analyzer:
             context = await self.llm.parse_scenario(scenario)
             result.game_context = context
             elapsed = (time.perf_counter() - step_start) * 1000
-            logger.info("parse_scenario completed", extra={"duration_ms": round(elapsed, 2), "step": "parse"})
+            logger.info("[PARSE] completed in %.1fms (players=%d, payoffs=%d)",
+                       elapsed, len(context.players), len(context.payoffs))
             pipe_ctx.record_stage("parse", {
                 "num_players": len(context.players),
                 "num_payoffs": len(context.payoffs),
@@ -143,10 +144,11 @@ class Analyzer:
                     context, candidates
                 )
                 elapsed = (time.perf_counter() - disamb_start) * 1000
-                logger.info("disambiguate_classification completed", extra={"duration_ms": round(elapsed, 2), "step": "disambiguate"})
+                logger.info("[DISAMBIGUATE] completed in %.1fms", elapsed)
 
             class_elapsed = (time.perf_counter() - step_start) * 1000
-            logger.info("classification completed", extra={"duration_ms": round(class_elapsed, 2), "step": "classification"})
+            logger.info("[CLASSIFY] completed in %.1fms (type=%s, confidence=%.2f)",
+                       class_elapsed, game_type.value, confidence)
 
             result.classification = GameClassification(
                 primary_classification=game_type.value,
@@ -165,7 +167,8 @@ class Analyzer:
             step_start = time.perf_counter()
             solver_result = self.solvers.solve(context, game_type)
             elapsed = (time.perf_counter() - step_start) * 1000
-            logger.info("solve completed", extra={"duration_ms": round(elapsed, 2), "step": "solve", "solver": getattr(solver_result, "solver_name", "unknown")})
+            solver_name = getattr(solver_result, "solver_name", "unknown")
+            logger.info("[SOLVE] completed in %.1fms (solver=%s)", elapsed, solver_name)
             if not solver_result.success:
                 result.error_message = solver_result.error_message
                 result.total_time_ms = (time.perf_counter() - start_time) * 1000
@@ -180,7 +183,9 @@ class Analyzer:
             verification = self._verify(solver_result, context)
             result.verification = verification
             elapsed = (time.perf_counter() - step_start) * 1000
-            logger.info("verify completed", extra={"duration_ms": round(elapsed, 2), "step": "verification"})
+            vstat = getattr(verification, "status", None)
+            vstat_str = vstat.value if hasattr(vstat, "value") else "unknown"
+            logger.info("[VERIFY] completed in %.1fms (status=%s)", elapsed, vstat_str)
             pipe_ctx.record_stage("verify", {
                 "status": getattr(verification, "status", None).value if hasattr(getattr(verification, "status", None), "value") else "unknown",
                 "scope": getattr(verification, "scope", ""),
@@ -209,7 +214,8 @@ class Analyzer:
             result.assumptions = assumptions_data.get("critical_assumptions", [])
             result.adjustable_parameters = assumptions_data.get("adjustable_parameters", [])
             elapsed = (time.perf_counter() - step_start) * 1000
-            logger.info("explain_solution and surface_assumptions (parallel) completed", extra={"duration_ms": round(elapsed, 2), "step": "explain_and_assumptions"})
+            logger.info("[EXPLAIN] completed in %.1fms (assumptions=%d)",
+                       elapsed, len(result.assumptions))
 
             result.success = True
 
@@ -229,7 +235,8 @@ class Analyzer:
             result.warnings = list(result.warnings) + collected
 
         result.total_time_ms = (time.perf_counter() - start_time) * 1000
-        logger.info("analyze pipeline completed", extra={"duration_ms": round(result.total_time_ms, 2), "step": "total", "success": result.success})
+        logger.info("[TOTAL] analysis pipeline completed in %.1fms (success=%s)",
+                   result.total_time_ms, result.success)
         return result
 
     async def refine(

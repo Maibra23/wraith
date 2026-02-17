@@ -103,11 +103,13 @@ export function ShapleyBreakdown({
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#18181b",
-                  border: "1px solid #27272a",
+                  backgroundColor: "#27272a",
+                  border: "1px solid #3f3f46",
                   borderRadius: "8px",
                   fontSize: 12,
                 }}
+                labelStyle={{ color: "#fafafa" }}
+                itemStyle={{ color: "#e4e4e7" }}
                 formatter={(value: number | undefined, name: string | undefined) => [
                   value != null ? value.toFixed(2) : "",
                   "Shapley Value",
@@ -146,11 +148,13 @@ export function ShapleyBreakdown({
               </Pie>
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#18181b",
-                  border: "1px solid #27272a",
+                  backgroundColor: "#27272a",
+                  border: "1px solid #3f3f46",
                   borderRadius: "8px",
                   fontSize: 12,
                 }}
+                labelStyle={{ color: "#fafafa" }}
+                itemStyle={{ color: "#e4e4e7" }}
                 formatter={(value: number | undefined) => [value != null ? value.toFixed(2) : "", "Value"]}
               />
             </PieChart>
