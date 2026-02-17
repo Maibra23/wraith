@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "framer-motion";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { cn, normalizeDisplayText } from "@/lib/utils";
@@ -121,11 +120,12 @@ function Section({ config, content, open, onToggle }: SectionProps) {
   return (
     <div className="border-b border-zinc-800/50 last:border-0">
       <div className="flex w-full items-center justify-between gap-2 py-3">
-        <motion.button
+        <button
           type="button"
           onClick={onToggle}
-          whileTap={{ scale: 0.98 }}
-          className="flex flex-1 items-center gap-3 text-left group"
+          className="flex flex-1 items-center gap-3 text-left group cursor-pointer min-w-0 border-0 bg-transparent p-0 text-inherit"
+          aria-expanded={open}
+          aria-controls={`section-content-${config.key}`}
         >
           {open ? (
             <ChevronDown className="h-4 w-4 shrink-0 text-foreground-muted" />
@@ -138,13 +138,16 @@ function Section({ config, content, open, onToggle }: SectionProps) {
           <span className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">
             {config.title}
           </span>
-        </motion.button>
+        </button>
         {hasContent && (
           <Button
             variant="ghost"
             size="icon"
             className="h-8 w-8 shrink-0 opacity-0 group-hover:opacity-100 hover:opacity-100 focus:opacity-100 transition-opacity"
-            onClick={handleCopy}
+            onClick={(e) => {
+              e.stopPropagation();
+              handleCopy();
+            }}
           >
             {copied ? (
               <Check className="h-4 w-4 text-success" />
@@ -155,7 +158,10 @@ function Section({ config, content, open, onToggle }: SectionProps) {
         )}
       </div>
       {open && (
-        <div className={cn("pb-4 pl-[3.25rem] pr-10", !hasContent && "text-foreground-muted italic text-sm")}>
+        <div
+          id={`section-content-${config.key}`}
+          className={cn("pb-4 pl-[3.25rem] pr-10", !hasContent && "text-foreground-muted italic text-sm")}
+        >
           {renderMarkdown(displayContent)}
         </div>
       )}
@@ -225,7 +231,7 @@ export function ExplanationPanel({
   }));
 
   return (
-    <GlassCard className={cn("p-6", className)} aria-labelledby="section-explanation">
+    <GlassCard className={cn("p-6", className)} aria-labelledby="section-explanation" enableHover={false}>
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-base font-semibold text-foreground">
           Details
@@ -262,11 +268,11 @@ export function ExplanationPanel({
 
         {safeAssumptions.length > 0 && (
           <div className="border-b border-zinc-800/50 last:border-0">
-            <motion.button
+            <button
               type="button"
               onClick={() => setOpenAssumptions((o) => !o)}
-              whileTap={{ scale: 0.98 }}
-              className="flex w-full items-center gap-3 py-3 text-left group"
+              className="flex w-full items-center gap-3 py-3 text-left group cursor-pointer min-w-0 border-0 bg-transparent p-0 text-inherit"
+              aria-expanded={openAssumptions}
             >
               {openAssumptions ? (
                 <ChevronDown className="h-4 w-4 shrink-0 text-foreground-muted" />
@@ -282,7 +288,7 @@ export function ExplanationPanel({
               <span className="text-xs text-foreground-muted">
                 ({safeAssumptions.length})
               </span>
-            </motion.button>
+            </button>
             {openAssumptions && (
               <ul className="pb-4 pl-[3.25rem] pr-10 space-y-1.5">
                 {safeAssumptions.map((a, i) => (
@@ -291,7 +297,7 @@ export function ExplanationPanel({
                     className="text-sm text-foreground-muted leading-relaxed flex items-start gap-2 min-w-0 break-words"
                   >
                     <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full bg-foreground-muted/40" />
-                    <span className="min-w-0 break-words">{a}</span>
+                    <span className="min-w-0 break-words">{normalizeDisplayText(a)}</span>
                   </li>
                 ))}
               </ul>
