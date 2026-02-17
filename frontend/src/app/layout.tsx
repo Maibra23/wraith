@@ -4,7 +4,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { ErrorBoundary } from "@/components/error-boundary";
 
 export const metadata: Metadata = {
-  title: "Wraith – Strategic Decision Intelligence",
+  title: "Wraith Strategic Decision Intelligence",
   description: "Game theory analysis for competitive scenarios",
 };
 
