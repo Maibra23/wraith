@@ -40,6 +40,27 @@ const TYPE_LABELS: Record<VisualizationType, string> = {
   none: "None",
 };
 
+/** User-centric explanations for each visualization type. Shown below the chart to help users interpret results. */
+const TYPE_EXPLANATIONS: Record<VisualizationType, string> = {
+  matrix:
+    "This matrix shows payoffs for each combination of choices. Your best response depends on what the other player does. Highlighted cells indicate equilibrium (stable outcomes).",
+  bar:
+    "This chart compares payoffs across players at the recommended outcome. Higher bars mean better results for that player.",
+  game_tree:
+    "This tree shows the sequence of decisions. Follow the highlighted path to see the optimal play. Terminal nodes show final payoffs.",
+  pareto_frontier:
+    "The green line represents efficient outcomes where no one can gain without someone losing. The star marks the fair solution; the diamond is the fallback if no deal is reached.",
+  timeline:
+    "This graph tracks cumulative payoffs over multiple rounds. Steeper lines indicate faster value accumulation.",
+  strategy_simplex:
+    "This shows the optimal mix of actions when randomizing. Higher bars mean you should choose that action more often.",
+  shapley_breakdown:
+    "This shows each player's fair share of the total value, based on their contribution to the coalition.",
+  bid_strategy:
+    "This curve shows the optimal bid for any given valuation. Points mark where each bidder falls on the strategy curve.",
+  none: "",
+};
+
 /** Normalise backend response: accept single object (legacy) or array. Preserve priority; assign default when missing. */
 function normaliseViz(
   raw: VisualizationData[] | VisualizationData | null,
@@ -255,6 +276,7 @@ function VizBlock({
   title?: string;
   description?: string;
 }) {
+  const userExplanation = TYPE_EXPLANATIONS[viz.type] || "";
   return (
     <div className="space-y-2">
       {(title ?? viz.title) && (
@@ -268,6 +290,11 @@ function VizBlock({
         </p>
       )}
       {renderVisualization(viz, equilibrium)}
+      {userExplanation && (
+        <p className="text-xs text-foreground-muted/80 italic mt-2 leading-relaxed">
+          {userExplanation}
+        </p>
+      )}
     </div>
   );
 }

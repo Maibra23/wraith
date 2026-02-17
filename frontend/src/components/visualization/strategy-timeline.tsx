@@ -59,12 +59,13 @@ export function StrategyTimeline({
           />
           <Tooltip
             contentStyle={{
-              backgroundColor: "#18181b",
-              border: "1px solid #27272a",
+              backgroundColor: "#27272a",
+              border: "1px solid #3f3f46",
               borderRadius: "8px",
               fontSize: 12,
             }}
             labelStyle={{ color: "#fafafa" }}
+            itemStyle={{ color: "#e4e4e7" }}
             labelFormatter={(v) => `Round ${v}`}
           />
           <Legend

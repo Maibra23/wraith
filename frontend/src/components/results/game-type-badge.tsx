@@ -24,6 +24,13 @@ function formatGameType(value: string): string {
     .join(" ");
 }
 
+/** Confidence explanation for users */
+const CONFIDENCE_EXPLANATION =
+  "Confidence indicates how certain the system is about this game type classification. " +
+  "Higher values (80%+) mean the scenario strongly matches this game type. " +
+  "Lower values suggest the scenario could fit multiple game types or has ambiguous features. " +
+  "The analysis and recommendation are still valid, but you may want to consider alternative interpretations.";
+
 export function GameTypeBadge({
   gameType,
   confidence,
@@ -32,7 +39,10 @@ export function GameTypeBadge({
 }: GameTypeBadgeProps) {
   const label = formatGameType(gameType);
   const confidencePct = Math.round(confidence * 100);
-  const tooltipContent = description ?? `Classified as ${label} with ${confidencePct}% confidence.`;
+  const confidenceLevel =
+    confidence >= 0.8 ? "high" : confidence >= 0.6 ? "medium" : "low";
+  const reasoningText = description ?? `Classified as ${label}.`;
+  const tooltipContent = `${reasoningText}\n\nConfidence: ${confidencePct}% (${confidenceLevel})\n\n${CONFIDENCE_EXPLANATION}`;
 
   return (
     <TooltipProvider>
@@ -47,11 +57,20 @@ export function GameTypeBadge({
             <Badge variant="secondary" className="font-medium">
               {label}
             </Badge>
-            <span className="text-sm text-foreground-muted">{confidencePct}%</span>
+            <span
+              className={cn(
+                "text-sm",
+                confidenceLevel === "high" && "text-emerald-400",
+                confidenceLevel === "medium" && "text-amber-400",
+                confidenceLevel === "low" && "text-rose-400"
+              )}
+            >
+              {confidencePct}%
+            </span>
             <Info className="h-3.5 w-3.5 text-foreground-muted" />
           </div>
         </TooltipTrigger>
-        <TooltipContent side="bottom" className="max-w-xs">
+        <TooltipContent side="bottom" className="max-w-sm whitespace-pre-line">
           <p className="text-xs">{tooltipContent}</p>
         </TooltipContent>
       </Tooltip>
