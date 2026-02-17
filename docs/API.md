@@ -63,7 +63,7 @@ Submit a scenario for analysis. Returns a full analysis result and an `analysis_
   "visualization": [],
   "metadata": {
     "processing_time_ms": 12000,
-    "model_used": "qwen3:8b",
+    "model_used": "Qwen3-4B-Instruct-2507-F16.gguf",
     "verification_passed": true
   }
 }

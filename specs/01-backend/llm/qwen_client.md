@@ -23,7 +23,7 @@ Critical Constraint: The LLM NEVER performs mathematical calculations. All equil
                               ▼
                     ┌─────────────────┐
                     │     Ollama      │
-                    │   (qwen3:8b)  │
+                    │ (qwen3:4b)   │
                     └─────────────────┘
 
 
@@ -105,7 +105,7 @@ pythonfrom dataclasses import dataclass
 class LLMConfig:
     """Configuration for LLM client."""
     base_url: str = "http://localhost:11434"
-    model: str = "qwen3:8b"
+    model: str = "qwen3:4b"
     timeout: float = 60.0
     max_retries: int = 3
     retry_delay: float = 1.0
@@ -114,7 +114,7 @@ class LLMConfig:
 Endpoint: POST /api/generate
 Request:
 json{
-    "model": "qwen3:8b",
+    "model": "qwen3:4b",
     "prompt": "...",
     "system": "...",
     "stream": false,
@@ -125,14 +125,14 @@ json{
 }
 Response:
 json{
-    "model": "qwen3:8b",
+    "model": "qwen3:4b",
     "response": "...",
     "done": true
 }
 Streaming Response: (when stream=true)
 Each line is a JSON object:
-json{"model": "qwen3:8b", "response": "token", "done": false}
-{"model": "qwen3:8b", "response": "", "done": true}
+json{"model": "qwen3:4b", "response": "token", "done": false}
+{"model": "qwen3:4b", "response": "", "done": true}
 
 5. Error Handling
 ErrorHandlingConnection refusedRetry with exponential backoffTimeoutRetry up to max_retriesInvalid JSON responseAttempt to extract JSON, then retryModel not foundRaise clear error with instructions
@@ -202,7 +202,7 @@ pythonasync def health_check(self) -> bool:
 
 8. Environment Variables
 bashOLLAMA_BASE_URL=http://localhost:11434
-OLLAMA_MODEL=qwen3:8b
+OLLAMA_MODEL=qwen3:4b
 LLM_TIMEOUT=60
 LLM_MAX_RETRIES=3
 

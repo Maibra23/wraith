@@ -46,7 +46,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class LLMConfig:
     base_url: str = "http://localhost:11434"
-    model: str = "qwen2.5:8b"
+    model: str = "Qwen3-4B-Instruct-2507-F16.gguf"
     timeout: float = 60.0
     max_retries: int = 3
     retry_delay: float = 1.0

@@ -142,7 +142,7 @@ class Visualization(BaseModel):
 class Metadata(BaseModel):
     """Analysis metadata"""
     processing_time_ms: int
-    model_used: str  # "qwen3:8b" or "claude-sonnet-4"
+    model_used: str  # e.g. "Qwen3-4B-Instruct-2507-F16.gguf" or "claude-sonnet-4"
     verification_passed: bool
 
 class AnalysisResponse(BaseModel):
@@ -305,7 +305,7 @@ class LLMResponse(BaseModel):
     Returned by QwenClient.call()
     """
     text: str  # Raw response text
-    model: str  # "qwen3:8b"
+    model: str  # e.g. "Qwen3-4B-Instruct-2507-F16.gguf"
     tokens_used: int
     latency_ms: int
     success: bool

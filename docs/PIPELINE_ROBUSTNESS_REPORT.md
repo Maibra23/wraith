@@ -297,7 +297,7 @@ Added 13 new test cases (8 for parsing + 5 for canonical fallback):
 
 - **Rate limit in integration tests**: 3 parametrized integration tests hit the rate limiter because they share a TestClient. This is a test infrastructure issue, not a pipeline issue.
 - **`fallback.py` is empty**: The TODO placeholder for fallback solvers has not been implemented. This is an enhancement, not a bug.
-- **Metadata `model_used` is hardcoded**: `_format_response` uses `"qwen2.5:8b"` instead of the actual active model name.
+- **Metadata `model_used`**: Now taken from the active LLM provider (e.g. `Qwen3-4B-Instruct-2507-F16.gguf`); fallback default if provider unavailable.
 
 ---
 
