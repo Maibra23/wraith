@@ -61,7 +61,7 @@ This defines the exact HTTP API interface between frontend and backend.
   },
   "metadata": {
     "processing_time_ms": "integer",
-    "model_used": "string (qwen3:8b or claude-sonnet-4)",
+    "model_used": "string (e.g. Qwen3-4B-Instruct-2507-F16.gguf or claude-sonnet-4)",
     "verification_passed": "boolean"
   }
 }
