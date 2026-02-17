@@ -349,10 +349,17 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
               {/* Section 3: Explanation (6 parts + Assumptions) */}
               <RevealSection>
                 <div id="section-3">
-                  <h2 id="section-explanation" className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>3</span>
-                    Explanation
-                  </h2>
+                  <div className="flex items-center justify-between gap-2 mb-4 flex-wrap">
+                    <h2 id="section-explanation" className="text-lg font-semibold text-foreground flex items-center gap-2">
+                      <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>3</span>
+                      Explanation
+                    </h2>
+                    {metadata.model_used ? (
+                      <span className="text-xs text-foreground-muted" title="Model used for this analysis">
+                        Model: {metadata.model_used}
+                      </span>
+                    ) : null}
+                  </div>
                   <ExplanationPanel
                     summary={explanation.summary}
                     action={explanation.action}

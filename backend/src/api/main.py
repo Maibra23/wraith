@@ -37,6 +37,7 @@ from backend.src.api.middleware import (
 )
 from backend.src.api.middleware.error_handler import SessionNotFoundError
 from backend.src.llm import get_llm_provider
+from backend.src.llm.config import LocalLLMConfig
 from backend.src.llm.exceptions import LLMError
 from backend.src.api.routes.analyze import router as analyze_router
 from backend.src.api.routes.health import router as health_router
@@ -54,10 +55,17 @@ logger.info(f"Rate limiting configured: {rate_limits}")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting Wraith API...")
+    llm_cfg = LocalLLMConfig.from_env()
+    logger.info(
+        "LLM config: model_dir=%s primary=%s fallback=%s",
+        llm_cfg.model_dir,
+        llm_cfg.primary_model,
+        llm_cfg.fallback_model,
+    )
     provider = get_llm_provider()
     success = await provider.initialize()
     if success:
-        logger.info(f"LLM initialized: {provider.active_model}")
+        logger.info("LLM initialized: active_model=%s", provider.active_model)
     else:
         logger.warning("LLM failed to initialize - degraded mode")
     app.state.start_time = time.time()
