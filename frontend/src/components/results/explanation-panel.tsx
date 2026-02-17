@@ -4,7 +4,7 @@ import * as React from "react";
 import { motion } from "framer-motion";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
+import { cn, normalizeDisplayText } from "@/lib/utils";
 import {
   ChevronDown,
   ChevronRight,
@@ -42,10 +42,11 @@ function renderMarkdown(text: string | null | undefined): React.ReactNode {
           {line.slice(4)}
         </h4>
       );
-    } else if (line.startsWith("- ")) {
+    } else if (line.startsWith("- ") || line.startsWith("* ")) {
+      const bulletContent = line.startsWith("- ") ? line.slice(2) : line.slice(2);
       out.push(
         <li key={key++} className="text-sm text-foreground-muted leading-relaxed ml-4 list-disc">
-          {renderInline(line.slice(2))}
+          {renderInline(bulletContent)}
         </li>
       );
     } else if (line.trim()) {
@@ -108,11 +109,11 @@ function Section({ config, content, open, onToggle }: SectionProps) {
   const [copied, setCopied] = React.useState(false);
   const Icon = config.icon;
   const hasContent = (content ?? "").trim().length > 0;
-  const displayContent = hasContent ? content! : EMPTY_PLACEHOLDER;
+  const displayContent = hasContent ? normalizeDisplayText(content) : EMPTY_PLACEHOLDER;
 
   const handleCopy = async () => {
     if (!hasContent) return;
-    await navigator.clipboard.writeText(content!);
+    await navigator.clipboard.writeText(normalizeDisplayText(content));
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };

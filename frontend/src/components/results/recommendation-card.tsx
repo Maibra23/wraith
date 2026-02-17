@@ -30,7 +30,7 @@ function formatExpectedOutcome(outcome: string): React.ReactNode {
         <span className="inline-flex flex-wrap gap-x-4 gap-y-1 items-baseline">
           {entries.map(([k, v], i) => (
             <span key={k}>
-              {i > 0 && <span className="text-foreground-muted/50 mr-2">·</span>}
+              {i > 0 && <span className="text-foreground-muted/50 mr-2">, </span>}
               <span className="text-foreground-muted">{k}: </span>
               <span className="font-medium tabular-nums text-foreground">{v}</span>
             </span>
