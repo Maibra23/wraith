@@ -111,7 +111,7 @@ export function PayoffMatrix({
       {hasExtraPlayers && (
         <div className="mb-4 space-y-2">
           <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider">
-            Showing 2-player slice — fix other players&apos; strategies:
+            Showing 2-player slice. Fix other players&apos; strategies:
           </p>
           <div className="flex flex-wrap gap-3">
             {extraPlayers.map((ep) => (
@@ -220,7 +220,7 @@ export function PayoffMatrix({
                     role="gridcell"
                     aria-label={
                       isEq
-                        ? `Recommended outcome: ${rows[i]}, ${cols[j]}. Payoffs: ${p1 ?? "—"}, ${p2 ?? "—"}`
+                        ? `Recommended outcome: ${rows[i]}, ${cols[j]}. Payoffs: ${p1 ?? "n/a"}, ${p2 ?? "n/a"}`
                         : undefined
                     }
                   >
@@ -246,7 +246,7 @@ export function PayoffMatrix({
                           </span>
                         ))}
                       {payoffEntries.length === 0 && (
-                        <span className="text-foreground-muted">—</span>
+                        <span className="text-foreground-muted">n/a</span>
                       )}
                     </span>
                     {isEq && (
