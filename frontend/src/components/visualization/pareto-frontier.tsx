@@ -51,6 +51,14 @@ export function ParetoFrontier({
   // Sort frontier points by x for a smooth line
   const sortedFrontier = [...frontierPoints].sort((a, b) => a.x - b.x);
 
+  // If disagreement and solution overlap, offset solution slightly for visibility
+  const pointsOverlap =
+    Math.abs(disagreementPoint.x - solutionPoint.x) < 0.01 &&
+    Math.abs(disagreementPoint.y - solutionPoint.y) < 0.01;
+  const displaySolution = pointsOverlap
+    ? { ...solutionPoint, x: solutionPoint.x + 0.5, y: solutionPoint.y + 0.5 }
+    : solutionPoint;
+
   return (
     <GlassCard className={cn("p-4", className)}>
       <ResponsiveContainer width="100%" height={320}>
@@ -74,12 +82,13 @@ export function ParetoFrontier({
           />
           <Tooltip
             contentStyle={{
-              backgroundColor: "#18181b",
-              border: "1px solid #27272a",
+              backgroundColor: "#27272a",
+              border: "1px solid #3f3f46",
               borderRadius: "8px",
               fontSize: 12,
             }}
             labelStyle={{ color: "#fafafa" }}
+            itemStyle={{ color: "#e4e4e7" }}
             formatter={(value: number | undefined, name: string | undefined) => [value != null ? value.toFixed(2) : "", name ?? ""]}
           />
 
@@ -114,7 +123,7 @@ export function ParetoFrontier({
           {/* Solution point */}
           <Scatter
             name="Solution"
-            data={[solutionPoint]}
+            data={[displaySolution]}
             fill="#3b82f6"
             r={8}
             shape="star"
@@ -141,6 +150,11 @@ export function ParetoFrontier({
           Solution
         </span>
       </div>
+      {pointsOverlap && (
+        <p className="text-xs text-foreground-muted mt-2 px-2 italic">
+          Note: Solution point offset for visibility (same as disagreement).
+        </p>
+      )}
     </GlassCard>
   );
 }

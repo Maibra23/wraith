@@ -62,11 +62,12 @@ export function PayoffChart({
           />
           <Tooltip
             contentStyle={{
-              backgroundColor: "#18181b",
-              border: "1px solid #27272a",
+              backgroundColor: "#27272a",
+              border: "1px solid #3f3f46",
               borderRadius: "8px",
             }}
             labelStyle={{ color: "#fafafa" }}
+            itemStyle={{ color: "#e4e4e7" }}
           />
           <Legend
             wrapperStyle={{ fontSize: 12 }}
