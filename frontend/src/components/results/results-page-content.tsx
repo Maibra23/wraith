@@ -300,6 +300,10 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
               {/* Section 1: Recommendation (full-width hero) */}
               <RevealSection>
                 <div id="section-1">
+                  <h2 className="text-lg font-semibold text-foreground mb-2 flex items-center gap-2">
+                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>1</span>
+                    Recommendation
+                  </h2>
                   <div className="flex items-center gap-3 mb-4">
                     <GameTypeBadge
                       gameType={classification.primary_classification}

@@ -65,6 +65,20 @@ const BAND_CONFIG: Record<ConfidenceBand, {
 };
 
 /* ------------------------------------------------------------------ */
+/*  Player name formatting                                              */
+/* ------------------------------------------------------------------ */
+
+function formatPlayerName(key: string): string {
+  if (key.match(/^p\d+$/i)) {
+    return `Player ${key.slice(1)}`;
+  }
+  if (key.match(/^player_?\d+$/i)) {
+    return key.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+  }
+  return key.charAt(0).toUpperCase() + key.slice(1);
+}
+
+/* ------------------------------------------------------------------ */
 /*  Expected outcome formatting                                        */
 /* ------------------------------------------------------------------ */
 
@@ -92,14 +106,14 @@ function formatExpectedOutcome(outcome: string): React.ReactNode {
                 key={k}
                 className="inline-flex items-baseline gap-1.5 rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2.5 py-1"
               >
-                <span className="text-foreground-muted text-xs">{k}</span>
+                <span className="text-foreground-muted text-xs">{formatPlayerName(k)}</span>
                 <span className="font-semibold tabular-nums text-foreground">{v}</span>
               </span>
             ))}
           </div>
           {entries.length === 2 && !allEqual && (
             <p className="text-xs text-foreground-muted">
-              {entries.find(([, v]) => v === maxVal)?.[0]} comes out ahead by{" "}
+              {formatPlayerName(entries.find(([, v]) => v === maxVal)?.[0] ?? "")} comes out ahead by{" "}
               <span className="font-medium text-foreground tabular-nums">{(maxVal - minVal).toFixed(1)}</span>
             </p>
           )}
@@ -144,7 +158,7 @@ function EquilibriumRow({ eq }: { eq: EquilibriumResult }) {
             key={player}
             className="inline-flex items-baseline gap-1 rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2 py-0.5"
           >
-            <span className="text-foreground-muted text-xs">{player}</span>
+            <span className="text-foreground-muted text-xs">{formatPlayerName(player)}</span>
             <span className="tabular-nums text-foreground">{value}</span>
           </span>
         ))}
@@ -166,7 +180,7 @@ function EquilibriumRow({ eq }: { eq: EquilibriumResult }) {
             key={player}
             className="inline-flex items-baseline gap-1 rounded-md border border-primary/30 bg-primary/5 px-2 py-0.5"
           >
-            <span className="text-foreground-muted text-xs">{player}</span>
+            <span className="text-foreground-muted text-xs">{formatPlayerName(player)}</span>
             <span className="font-medium text-primary">{action}</span>
             {payoff != null && (
               <span className="text-foreground tabular-nums">→ {payoff}</span>
@@ -276,15 +290,13 @@ export function RecommendationCard({
 
   return (
     <GlassCard className={cn("p-6 space-y-5", className)}>
-      {/* Header: title + verification + confidence */}
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <ShieldCheck className="h-5 w-5 text-primary shrink-0" />
-          <h2 className="text-lg font-semibold text-foreground">Recommendation</h2>
+      {/* Header: status on left, verification on right (no empty upper-left) */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 text-foreground-muted">
+          <ShieldCheck className="h-4 w-4 text-primary/70 shrink-0" aria-hidden />
+          <span className="text-xs font-medium uppercase tracking-wider">Status</span>
         </div>
-        <div className="flex items-center gap-2 shrink-0">
-          <VerificationBadge status={effectiveStatus} scope={verificationScope} />
-        </div>
+        <VerificationBadge status={effectiveStatus} scope={verificationScope} />
       </div>
 
       {/* Quick-scan strategy header (3e) */}

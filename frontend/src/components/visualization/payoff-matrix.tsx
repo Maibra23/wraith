@@ -72,52 +72,6 @@ function getEquilibriumCellPayoffs(
   return null;
 }
 
-/**
- * Detect dominated strategies.
- * A row strategy is dominated if every cell in that row has a lower p1 payoff than
- * the corresponding cell in another row. Similarly for columns with p2.
- */
-function findDominatedStrategies(
-  rows: string[],
-  cols: string[],
-  cells: Array<Array<CellData>>
-): { dominatedRows: Set<number>; dominatedCols: Set<number> } {
-  const dominatedRows = new Set<number>();
-  const dominatedCols = new Set<number>();
-
-  // Check rows (player 1 strategies)
-  for (let i = 0; i < rows.length; i++) {
-    for (let k = 0; k < rows.length; k++) {
-      if (i === k) continue;
-      const dominated = cols.every((_, j) => {
-        const cellI = cells[i]?.[j];
-        const cellK = cells[k]?.[j];
-        const p1i = typeof cellI?.p1 === "number" ? cellI.p1 : null;
-        const p1k = typeof cellK?.p1 === "number" ? cellK.p1 : null;
-        return p1i !== null && p1k !== null && p1i < p1k;
-      });
-      if (dominated) dominatedRows.add(i);
-    }
-  }
-
-  // Check cols (player 2 strategies)
-  for (let j = 0; j < cols.length; j++) {
-    for (let l = 0; l < cols.length; l++) {
-      if (j === l) continue;
-      const dominated = rows.every((_, i) => {
-        const cellJ = cells[i]?.[j];
-        const cellL = cells[i]?.[l];
-        const p2j = typeof cellJ?.p2 === "number" ? cellJ.p2 : null;
-        const p2l = typeof cellL?.p2 === "number" ? cellL.p2 : null;
-        return p2j !== null && p2l !== null && p2j < p2l;
-      });
-      if (dominated) dominatedCols.add(j);
-    }
-  }
-
-  return { dominatedRows, dominatedCols };
-}
-
 export function PayoffMatrix({
   rows,
   cols,
@@ -151,13 +105,9 @@ export function PayoffMatrix({
     () => getEquilibriumCellPayoffs(equilibrium ?? null, rows, cols, cells),
     [equilibrium, rows, cols, cells]
   );
-  const { dominatedRows, dominatedCols } = React.useMemo(
-    () => findDominatedStrategies(rows, cols, cells),
-    [rows, cols, cells]
-  );
 
   return (
-    <GlassCard className={cn("p-4 overflow-x-auto", className)}>
+    <GlassCard className={cn("w-full max-w-full p-4 overflow-x-auto", className)}>
       {/* Multi-player slice selector */}
       {hasExtraPlayers && (
         <div className="mb-4 space-y-2">
@@ -196,26 +146,22 @@ export function PayoffMatrix({
         role="grid"
         aria-label={`Payoff matrix: ${player1Label} rows, ${player2Label} columns. Recommended outcome marked.`}
       >
-        {/* Column header */}
-        <div className="text-center mb-1">
-          <span className="text-xs font-medium text-foreground-muted" aria-hidden>{player2Label}</span>
-        </div>
         <div
-          className="grid gap-2 text-center w-full"
+          className="grid gap-1.5 text-center w-full"
           style={{
             gridTemplateColumns: `auto repeat(${cols.length}, minmax(0, 1fr))`,
             maxWidth: "100%",
           }}
         >
-          <div className="p-2" />
+          {/* Row 0: Jordan (player 2) in top-left, between left edge and its strategies; strategies in same row */}
+          <div className="flex items-center justify-center py-1.5 text-xs font-medium text-amber-400">
+            {player2Label}
+          </div>
           {cols.map((col, j) => (
             <div
               key={j}
-              className={cn(
-                "text-xs font-medium truncate px-2",
-                dominatedCols.has(j) ? "text-foreground-muted/40 line-through" : "text-foreground-muted"
-              )}
-              title={dominatedCols.has(j) ? `${col} (dominated — never optimal for ${player2Label})` : col}
+              className="text-xs font-medium truncate px-1.5 text-amber-400/90"
+              title={col}
             >
               {col}
             </div>
@@ -223,14 +169,11 @@ export function PayoffMatrix({
           {rows.map((rowLabel, i) => (
             <React.Fragment key={i}>
               <div
-                className={cn(
-                  "text-xs font-medium truncate py-2 pr-2 flex items-center justify-end",
-                  dominatedRows.has(i) ? "text-foreground-muted/40 line-through" : "text-foreground-muted"
-                )}
-                title={dominatedRows.has(i) ? `${rowLabel} (dominated — never optimal for ${player1Label})` : rowLabel}
+                className="text-xs font-medium truncate py-1.5 pr-1.5 flex items-center justify-end text-blue-400/90"
+                title={rowLabel}
               >
                 {i === 0 && (
-                  <span className="mr-2 text-[10px] text-foreground-muted writing-mode-vertical hidden sm:inline">
+                  <span className="mr-1.5 text-[10px] text-blue-400 hidden sm:inline" style={{ writingMode: "vertical-rl", textOrientation: "mixed" }}>
                     {player1Label}
                   </span>
                 )}
@@ -267,15 +210,15 @@ export function PayoffMatrix({
                   <div
                     key={j}
                     className={cn(
-                      "border rounded-lg p-3 min-h-[56px] min-w-[72px] flex flex-col justify-center transition-colors cursor-default",
+                      "border rounded-md p-2 min-h-[44px] min-w-[56px] flex flex-col justify-center transition-colors cursor-default",
                       isEq
-                        ? "border-primary bg-primary/15"
+                        ? "border-zinc-300/60 bg-zinc-400/15 ring-2 ring-zinc-300/40 shadow-md shadow-zinc-950/50"
                         : isPositiveVsEq
                           ? "border-zinc-600/60 bg-emerald-950/20 hover:bg-emerald-950/30"
                           : isNegativeVsEq
                             ? "border-zinc-700/50 bg-zinc-800/50 hover:bg-zinc-800/70"
                             : "border-zinc-700/50 bg-zinc-800/40 hover:bg-zinc-800/70",
-                      isHovered && "ring-1 ring-primary/50"
+                      isHovered && !isEq && "ring-1 ring-primary/50"
                     )}
                     onMouseEnter={() =>
                       setHovered({ row: i, col: j, data: cell })
@@ -290,8 +233,8 @@ export function PayoffMatrix({
                   >
                     <span
                       className={cn(
-                        "text-sm tabular-nums",
-                        isEq && "font-semibold text-primary",
+                        "text-xs tabular-nums",
+                        isEq && "font-semibold text-zinc-200",
                         isPositiveVsEq && !isEq && "text-emerald-400/90",
                         isNegativeVsEq && "text-foreground-muted"
                       )}
@@ -314,13 +257,13 @@ export function PayoffMatrix({
                       )}
                     </span>
                     {isEq && (
-                      <span className="text-[10px] font-medium text-primary mt-1 flex items-center gap-1">
-                        <Star className="h-2.5 w-2.5 fill-primary" />
+                      <span className="text-[10px] font-medium text-zinc-300 mt-0.5 flex items-center justify-center gap-1">
+                        <Star className="h-2.5 w-2.5 fill-zinc-400" />
                         Best outcome
                       </span>
                     )}
                     {showDeviation && (
-                      <span className="text-[10px] text-foreground-muted mt-1 block">
+                      <span className="text-[9px] text-foreground-muted mt-0.5 block">
                         Δ {[d1 !== null && d1 !== 0 ? `${d1 > 0 ? "+" : ""}${d1}` : null, d2 !== null && d2 !== 0 ? `${d2 > 0 ? "+" : ""}${d2}` : null]
                           .filter(Boolean)
                           .join(", ")}{" "}
@@ -391,17 +334,6 @@ export function PayoffMatrix({
               }
               return null;
             })()}
-          {/* Dominance note */}
-          {(dominatedRows.has(hovered.row) || dominatedCols.has(hovered.col)) && (
-            <div className="pt-1 border-t border-zinc-700/50 text-amber-400/80">
-              {dominatedRows.has(hovered.row) && (
-                <span>{rows[hovered.row]} is a dominated strategy for {player1Label} — never optimal. </span>
-              )}
-              {dominatedCols.has(hovered.col) && (
-                <span>{cols[hovered.col]} is a dominated strategy for {player2Label} — never optimal.</span>
-              )}
-            </div>
-          )}
         </div>
       )}
     </GlassCard>
