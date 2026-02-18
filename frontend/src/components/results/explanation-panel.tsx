@@ -3,7 +3,14 @@
 import * as React from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
-import { cn, normalizeDisplayText } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { normalizeDisplayText } from "@/lib/normalize-display-text";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import {
   ChevronDown,
   ChevronRight,
@@ -19,6 +26,31 @@ import {
   ChevronsDown,
   ChevronsUp,
 } from "lucide-react";
+
+/* ------------------------------------------------------------------ */
+/*  Game theory terminology glossary                                    */
+/* ------------------------------------------------------------------ */
+
+const GLOSSARY: Record<string, string> = {
+  "Nash equilibrium": "A stable outcome where no player can improve their payoff by changing strategy alone.",
+  "equilibrium": "A stable outcome where no player benefits from unilaterally changing strategy.",
+  "dominated strategy": "A strategy that always produces a worse outcome than another, regardless of what opponents do.",
+  "dominant strategy": "A strategy that always produces the best outcome regardless of what opponents do.",
+  "Pareto efficient": "An outcome where no player can be made better off without making another worse off.",
+  "Pareto optimal": "An outcome where no player can be made better off without making another worse off.",
+  "BATNA": "Best Alternative To Negotiated Agreement — the fallback if negotiations fail.",
+  "mixed strategy": "Randomizing between actions with specific probabilities rather than choosing one action deterministically.",
+  "Shapley value": "A fair division method that allocates payoffs based on each player's marginal contribution.",
+  "subgame perfect": "A strategy that remains optimal at every decision point, not just the start of the game.",
+  "zero-sum": "A situation where one player's gain is exactly another's loss — total payoffs always sum to zero.",
+  "minimax": "A strategy that minimizes the maximum possible loss — playing it safe against worst-case scenarios.",
+};
+
+// Build regex from glossary keys (longest first to avoid partial matches)
+const GLOSSARY_PATTERN = new RegExp(
+  `(${Object.keys(GLOSSARY).sort((a, b) => b.length - a.length).map(k => k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join("|")})`,
+  "gi"
+);
 
 /* ------------------------------------------------------------------ */
 /*  Lightweight markdown renderer                                      */
@@ -61,16 +93,48 @@ function renderMarkdown(text: string | null | undefined): React.ReactNode {
   return <>{out}</>;
 }
 
-/** Render inline bold markers */
+/** Track which terms have already been annotated to only annotate first occurrence */
+const annotatedTermsRef = { current: new Set<string>() };
+
+/** Render a single text segment, annotating glossary terms with tooltips */
+function renderWithGlossary(text: string, baseKey: number): React.ReactNode {
+  const parts = text.split(GLOSSARY_PATTERN);
+  if (parts.length <= 1) return text;
+
+  return parts.map((part, idx) => {
+    const lowerPart = part.toLowerCase();
+    const matchedKey = Object.keys(GLOSSARY).find(k => k.toLowerCase() === lowerPart);
+    if (matchedKey && !annotatedTermsRef.current.has(matchedKey.toLowerCase())) {
+      annotatedTermsRef.current.add(matchedKey.toLowerCase());
+      return (
+        <TooltipProvider key={`${baseKey}-gl-${idx}`}>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span className="underline decoration-dotted decoration-primary/40 underline-offset-2 cursor-help text-foreground">
+                {part}
+              </span>
+            </TooltipTrigger>
+            <TooltipContent side="top" className="max-w-xs">
+              <p className="text-xs">{GLOSSARY[matchedKey]}</p>
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      );
+    }
+    return <React.Fragment key={`${baseKey}-gl-${idx}`}>{part}</React.Fragment>;
+  });
+}
+
+/** Render inline bold markers and glossary terms */
 function renderInline(text: string): React.ReactNode {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((p, j) =>
     p.startsWith("**") && p.endsWith("**") ? (
       <strong key={j} className="font-medium text-foreground">
-        {p.slice(2, -2)}
+        {renderWithGlossary(p.slice(2, -2), j * 1000)}
       </strong>
     ) : (
-      <React.Fragment key={j}>{p}</React.Fragment>
+      <React.Fragment key={j}>{renderWithGlossary(p, j * 1000)}</React.Fragment>
     )
   );
 }
@@ -194,6 +258,9 @@ export function ExplanationPanel({
   assumptions = [],
   className,
 }: ExplanationPanelProps) {
+  // Reset glossary term tracking on each render so first occurrence resets
+  annotatedTermsRef.current = new Set<string>();
+
   const sectionData: Record<string, string> = {
     summary: summary ?? "",
     action: action ?? "",

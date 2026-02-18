@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { cn, normalizeDisplayText } from "@/lib/utils";
+import { cn } from "@/lib/utils";
+import { normalizeDisplayText } from "@/lib/normalize-display-text";
 import type { AnalysisResult } from "@/types/analysis";
 
 interface PdfPreviewProps {

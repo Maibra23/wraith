@@ -1184,9 +1184,11 @@ class GameClassifier:
                 )
                 
                 # Adjust confidence based on keyword/feature match
+                # Weights: rule_confidence dominates (0.7) to reduce sensitivity to wording;
+                # keyword_score reduced (0.1) to improve stability across rephrasings
                 adjusted_confidence = (
-                    confidence * 0.6 +
-                    keyword_score * 0.2 +
+                    confidence * 0.7 +
+                    keyword_score * 0.1 +
                     feature_score * 0.2
                 )
                 # Scenario clarity factor: more structure (payoffs, actions) = slightly higher variance
