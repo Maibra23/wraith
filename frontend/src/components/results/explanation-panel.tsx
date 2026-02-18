@@ -156,7 +156,7 @@ const SECTIONS: SectionConfig[] = [
   { key: "opponent_perspective", title: "Opponent's Perspective", icon: Users, accentColor: "bg-amber-500/10 text-amber-400" },
   { key: "outcome", title: "Expected Outcome", icon: TrendingUp, accentColor: "bg-violet-500/10 text-violet-400" },
   { key: "insights", title: "Key Insights", icon: Lightbulb, accentColor: "bg-cyan-500/10 text-cyan-400" },
-  { key: "caveats", title: "Important Caveats", icon: AlertTriangle, accentColor: "bg-rose-500/10 text-rose-400" },
+  { key: "caveats", title: "Caution", icon: AlertTriangle, accentColor: "bg-rose-500/10 text-rose-400" },
 ];
 
 interface SectionProps {
@@ -270,9 +270,9 @@ export function ExplanationPanel({
     caveats: caveats ?? "",
   };
 
-  // State for each section: default first two open, rest closed
+  // State for each section: all closed by default
   const [openSections, setOpenSections] = React.useState<Record<string, boolean>>(() =>
-    Object.fromEntries(SECTIONS.map((s, i) => [s.key, i < 2]))
+    Object.fromEntries(SECTIONS.map((s) => [s.key, false]))
   );
 
   const allOpen = SECTIONS.every((s) => openSections[s.key]);
@@ -290,7 +290,7 @@ export function ExplanationPanel({
   };
 
   const safeAssumptions = assumptions ?? [];
-  const [openAssumptions, setOpenAssumptions] = React.useState(true);
+  const [openAssumptions, setOpenAssumptions] = React.useState(false);
   // Always show all 6 sections so the explanation is clearly divided into 6 parts; use placeholder when empty
   const sectionsToShow = SECTIONS.map((config) => ({
     config,
