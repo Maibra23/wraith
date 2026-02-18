@@ -41,24 +41,40 @@ const TYPE_LABELS: Record<VisualizationType, string> = {
 };
 
 /** User-centric explanations for each visualization type. Shown below the chart to help users interpret results. */
-const TYPE_EXPLANATIONS: Record<VisualizationType, string> = {
-  matrix:
-    "This matrix shows payoffs for each combination of choices. Your best response depends on what the other player does. Highlighted cells indicate equilibrium (stable outcomes).",
-  bar:
-    "This chart compares payoffs across players at the recommended outcome. Higher bars mean better results for that player.",
-  game_tree:
-    "This tree shows the sequence of decisions. Follow the highlighted path to see the optimal play. Terminal nodes show final payoffs.",
-  pareto_frontier:
-    "The green line represents efficient outcomes where no one can gain without someone losing. The star marks the fair solution; the diamond is the fallback if no deal is reached.",
-  timeline:
-    "This graph tracks cumulative payoffs over multiple rounds. Steeper lines indicate faster value accumulation.",
-  strategy_simplex:
-    "This shows the optimal mix of actions when randomizing. Higher bars mean you should choose that action more often.",
-  shapley_breakdown:
-    "This shows each player's fair share of the total value, based on their contribution to the coalition.",
-  bid_strategy:
-    "This curve shows the optimal bid for any given valuation. Points mark where each bidder falls on the strategy curve.",
-  none: "",
+const TYPE_EXPLANATIONS: Record<VisualizationType, { how: string; why: string }> = {
+  matrix: {
+    how: "This matrix shows payoffs for each combination of choices. Your best response depends on what the other player does. Highlighted cells indicate equilibrium (stable outcomes).",
+    why: "Use this to see whether your optimal choice depends on the opponent's action, or if one strategy always wins.",
+  },
+  bar: {
+    how: "This chart compares payoffs across players at the recommended outcome. Higher bars mean better results for that player.",
+    why: "Quickly see who benefits most and whether the outcome is balanced or lopsided.",
+  },
+  game_tree: {
+    how: "This tree shows the sequence of decisions. Follow the highlighted path to see the optimal play. Terminal nodes show final payoffs.",
+    why: "Understand the chain of decisions that leads to the best outcome and what happens if either player deviates.",
+  },
+  pareto_frontier: {
+    how: "The green line represents efficient outcomes where no one can gain without someone losing. The star marks the fair solution; the diamond is the fallback if no deal is reached.",
+    why: "See whether the recommended deal is fair and how much room exists for negotiation.",
+  },
+  timeline: {
+    how: "This graph tracks cumulative payoffs over multiple rounds. Steeper lines indicate faster value accumulation.",
+    why: "Evaluate long-term strategy: does cooperation pay off over time, or does early defection dominate?",
+  },
+  strategy_simplex: {
+    how: "This shows the optimal mix of actions when randomizing. Higher bars mean you should choose that action more often.",
+    why: "When no single strategy is always best, this shows the ideal randomization to keep opponents guessing.",
+  },
+  shapley_breakdown: {
+    how: "This shows each player's fair share of the total value, based on their contribution to the coalition.",
+    why: "Determine a fair way to split the gains — especially useful for team decisions and cost-sharing.",
+  },
+  bid_strategy: {
+    how: "This curve shows the optimal bid for any given valuation. Points mark where each bidder falls on the strategy curve.",
+    why: "Find the sweet spot between bidding too high (overpaying) and too low (losing the auction).",
+  },
+  none: { how: "", why: "" },
 };
 
 /** Normalise backend response: accept single object (legacy) or array. Preserve priority; assign default when missing. */
@@ -276,7 +292,7 @@ function VizBlock({
   title?: string;
   description?: string;
 }) {
-  const userExplanation = TYPE_EXPLANATIONS[viz.type] || "";
+  const explanation = TYPE_EXPLANATIONS[viz.type] || { how: "", why: "" };
   return (
     <div className="space-y-2">
       {(title ?? viz.title) && (
@@ -290,10 +306,18 @@ function VizBlock({
         </p>
       )}
       {renderVisualization(viz, equilibrium)}
-      {userExplanation && (
-        <p className="text-xs text-foreground-muted/80 italic mt-2 leading-relaxed">
-          {userExplanation}
-        </p>
+      {explanation.how && (
+        <div className="mt-2 space-y-1">
+          <p className="text-xs text-foreground-muted/80 italic leading-relaxed">
+            {explanation.how}
+          </p>
+          {explanation.why && (
+            <p className="text-xs text-primary/70 leading-relaxed">
+              <span className="font-medium text-primary/90">Why it matters:</span>{" "}
+              {explanation.why}
+            </p>
+          )}
+        </div>
       )}
     </div>
   );
@@ -349,6 +373,11 @@ export function VisualizationTabs({
 
   return (
     <div className={cn("w-full space-y-4", className)}>
+      {/* Section intro */}
+      <p className="text-xs text-foreground-muted leading-relaxed">
+        These visualizations show the strategic landscape of your scenario. Highlighted elements represent the recommended outcome.
+      </p>
+
       {/* Primary: always visible */}
       {primaryViz && (
         <div className="w-full">
@@ -415,7 +444,7 @@ export function VisualizationTabs({
             ) : (
               <ChevronRight className="h-4 w-4 shrink-0" />
             )}
-            Show advanced visualizations ({advanced.length})
+            Advanced ({advanced.length}) — for users familiar with game theory
           </button>
           <div
             id="viz-advanced-content"

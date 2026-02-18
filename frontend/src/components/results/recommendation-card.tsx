@@ -3,7 +3,13 @@
 import { motion } from "framer-motion";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
-import { CheckCircle2, AlertTriangle, MinusCircle } from "lucide-react";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import { CheckCircle2, AlertTriangle, MinusCircle, ShieldCheck, Info } from "lucide-react";
 import type { EquilibriumResult, VerificationStatus } from "@/types/analysis";
 
 interface RecommendationCardProps {
@@ -14,8 +20,53 @@ interface RecommendationCardProps {
   verificationStatus?: VerificationStatus;
   verificationScope?: string;
   equilibrium?: EquilibriumResult | null;
+  /** Optional caveats from explanation to show risk context */
+  caveats?: string;
   className?: string;
 }
+
+/* ------------------------------------------------------------------ */
+/*  Confidence band helpers                                            */
+/* ------------------------------------------------------------------ */
+
+type ConfidenceBand = "high" | "moderate" | "low";
+
+function getConfidenceBand(confidence: number): ConfidenceBand {
+  const pct = confidence * 100;
+  if (pct >= 80) return "high";
+  if (pct >= 60) return "moderate";
+  return "low";
+}
+
+const BAND_CONFIG: Record<ConfidenceBand, {
+  label: string;
+  color: string;
+  barColor: string;
+  explanation: string;
+}> = {
+  high: {
+    label: "High confidence",
+    color: "text-emerald-400",
+    barColor: "bg-gradient-to-r from-emerald-500 to-emerald-400",
+    explanation: "Clear game structure with well-defined equilibrium. The recommendation is strongly supported.",
+  },
+  moderate: {
+    label: "Moderate confidence",
+    color: "text-amber-400",
+    barColor: "bg-gradient-to-r from-amber-500 to-amber-400",
+    explanation: "Multiple valid interpretations possible. The recommendation is reasonable but alternatives exist.",
+  },
+  low: {
+    label: "Low confidence",
+    color: "text-rose-400",
+    barColor: "bg-gradient-to-r from-rose-500 to-rose-400",
+    explanation: "Ambiguous game structure. Consider the recommendation as one of several possible approaches.",
+  },
+};
+
+/* ------------------------------------------------------------------ */
+/*  Expected outcome formatting                                        */
+/* ------------------------------------------------------------------ */
 
 /** Parse expected_outcome when it looks like "Expected payoffs: {'p1': 4.0, 'p2': 4.0}" (Python-style) */
 function formatExpectedOutcome(outcome: string): React.ReactNode {
@@ -26,23 +77,44 @@ function formatExpectedOutcome(outcome: string): React.ReactNode {
       const parsed = JSON.parse(`{${inner}}`) as Record<string, number>;
       const entries = Object.entries(parsed);
       if (entries.length === 0) return outcome;
+
+      // Find max payoff for relative framing
+      const values = entries.map(([, v]) => v);
+      const maxVal = Math.max(...values);
+      const minVal = Math.min(...values);
+      const allEqual = maxVal === minVal;
+
       return (
-        <span className="inline-flex flex-wrap gap-x-4 gap-y-1 items-baseline">
-          {entries.map(([k, v], i) => (
-            <span key={k}>
-              {i > 0 && <span className="text-foreground-muted/50 mr-2">, </span>}
-              <span className="text-foreground-muted">{k}: </span>
-              <span className="font-medium tabular-nums text-foreground">{v}</span>
-            </span>
-          ))}
-        </span>
+        <div className="space-y-2">
+          <div className="flex flex-wrap gap-2">
+            {entries.map(([k, v]) => (
+              <span
+                key={k}
+                className="inline-flex items-baseline gap-1.5 rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2.5 py-1"
+              >
+                <span className="text-foreground-muted text-xs">{k}</span>
+                <span className="font-semibold tabular-nums text-foreground">{v}</span>
+              </span>
+            ))}
+          </div>
+          {entries.length === 2 && !allEqual && (
+            <p className="text-xs text-foreground-muted">
+              {entries.find(([, v]) => v === maxVal)?.[0]} comes out ahead by{" "}
+              <span className="font-medium text-foreground tabular-nums">{(maxVal - minVal).toFixed(1)}</span>
+            </p>
+          )}
+        </div>
       );
     } catch {
-      return outcome;
+      return <span className="text-sm text-foreground">{outcome}</span>;
     }
   }
-  return outcome;
+  return <span className="text-sm text-foreground">{outcome}</span>;
 }
+
+/* ------------------------------------------------------------------ */
+/*  Equilibrium display                                                */
+/* ------------------------------------------------------------------ */
 
 function EquilibriumRow({ eq }: { eq: EquilibriumResult }) {
   const entries = Object.entries(eq.strategies ?? {});
@@ -111,6 +183,10 @@ function EquilibriumRow({ eq }: { eq: EquilibriumResult }) {
   );
 }
 
+/* ------------------------------------------------------------------ */
+/*  Verification badge                                                 */
+/* ------------------------------------------------------------------ */
+
 function VerificationBadge({ status, scope }: { status?: VerificationStatus; scope?: string }) {
   if (status === "verified") {
     return (
@@ -155,6 +231,23 @@ function VerificationBadge({ status, scope }: { status?: VerificationStatus; sco
   return null;
 }
 
+/* ------------------------------------------------------------------ */
+/*  Extract first sentence as the quick-scan strategy name             */
+/* ------------------------------------------------------------------ */
+
+function extractStrategyName(recommendation: string): string | null {
+  // Try to extract the first short imperative phrase (up to ~60 chars)
+  const firstSentence = recommendation.split(/[.!]\s/)[0];
+  if (firstSentence && firstSentence.length <= 80 && firstSentence !== recommendation) {
+    return firstSentence.replace(/\.$/, "");
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Main component                                                     */
+/* ------------------------------------------------------------------ */
+
 export function RecommendationCard({
   recommendation,
   outcome,
@@ -163,23 +256,59 @@ export function RecommendationCard({
   verificationStatus,
   verificationScope,
   equilibrium,
+  caveats,
   className,
 }: RecommendationCardProps) {
   const confidencePct = Math.round(confidence * 100);
-  // Use 3-state status if available, fall back to boolean
+  const band = getConfidenceBand(confidence);
+  const bandCfg = BAND_CONFIG[band];
   const effectiveStatus = verificationStatus ?? (isVerified ? "verified" : undefined);
+
+  const strategyName = extractStrategyName(recommendation);
+  const remainingText = strategyName
+    ? recommendation.slice(strategyName.length).replace(/^[.!]\s*/, "")
+    : recommendation;
+
+  // Extract first caveat sentence as risk context
+  const riskNote = caveats
+    ? caveats.split(/\n/)[0]?.replace(/^[-*]\s*/, "").trim()
+    : null;
 
   return (
     <GlassCard className={cn("p-6 space-y-5", className)}>
+      {/* Header: title + verification + confidence */}
       <div className="flex items-start justify-between gap-3">
-        <h2 className="text-lg font-semibold text-foreground">Recommendation</h2>
-        <VerificationBadge status={effectiveStatus} scope={verificationScope} />
+        <div className="flex items-center gap-3">
+          <ShieldCheck className="h-5 w-5 text-primary shrink-0" />
+          <h2 className="text-lg font-semibold text-foreground">Recommendation</h2>
+        </div>
+        <div className="flex items-center gap-2 shrink-0">
+          <VerificationBadge status={effectiveStatus} scope={verificationScope} />
+        </div>
       </div>
 
-      <p className="text-base sm:text-lg font-medium text-foreground leading-snug">
-        {recommendation}
-      </p>
+      {/* Quick-scan strategy header (3e) */}
+      {strategyName && (
+        <div className="rounded-lg bg-primary/5 border border-primary/20 px-4 py-3">
+          <p className="text-lg sm:text-xl font-bold text-primary leading-snug">
+            {strategyName}
+          </p>
+        </div>
+      )}
 
+      {/* Rationale (3a) — the recommendation text */}
+      {remainingText && (
+        <div>
+          <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider mb-1.5">
+            Rationale
+          </p>
+          <p className="text-sm text-foreground leading-relaxed">
+            {remainingText}
+          </p>
+        </div>
+      )}
+
+      {/* Equilibrium as inline context (3b) */}
       {equilibrium && (
         <div>
           <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider mb-1.5">
@@ -189,28 +318,53 @@ export function RecommendationCard({
         </div>
       )}
 
+      {/* Expected outcome with player payoff badges (3c) */}
       <div>
         <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider mb-1.5">
           Expected outcome
         </p>
-        <p className="text-sm text-foreground">
-          {formatExpectedOutcome(outcome)}
-        </p>
+        {formatExpectedOutcome(outcome)}
       </div>
 
-      <div className="pt-1">
-        <div className="flex justify-between items-baseline text-foreground-muted mb-2">
-          <span className="text-xs">Confidence</span>
-          <span className="text-xl font-bold text-foreground tabular-nums">
-            {confidencePct}%
-          </span>
+      {/* Risk note (3a — "when this breaks down") */}
+      {riskNote && riskNote.length > 10 && (
+        <div className="rounded-md bg-amber-500/5 border border-amber-500/15 px-3 py-2.5">
+          <p className="text-xs font-medium text-amber-400 uppercase tracking-wider mb-1">
+            Risk consideration
+          </p>
+          <p className="text-xs text-foreground-muted leading-relaxed">
+            {riskNote}
+          </p>
         </div>
-        <div className="h-2 w-full rounded-full bg-background-elevated overflow-hidden">
+      )}
+
+      {/* Confidence band (4a) — semantic label with subtle bar */}
+      <div className="pt-1">
+        <div className="flex justify-between items-center text-foreground-muted mb-2">
+          <div className="flex items-center gap-2">
+            <span className={cn("text-sm font-medium", bandCfg.color)}>
+              {bandCfg.label}
+            </span>
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Info className="h-3.5 w-3.5 text-foreground-muted/60 cursor-help" />
+                </TooltipTrigger>
+                <TooltipContent side="top" className="max-w-xs">
+                  <p className="text-xs">
+                    <span className="font-medium">{confidencePct}%</span> — {bandCfg.explanation}
+                  </p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          </div>
+        </div>
+        <div className="h-1.5 w-full rounded-full bg-background-elevated overflow-hidden">
           <motion.div
             initial={{ width: 0 }}
             animate={{ width: `${confidencePct}%` }}
             transition={{ duration: 0.8, ease: "easeOut", delay: 0.4 }}
-            className="h-full rounded-full bg-gradient-to-r from-primary to-blue-400"
+            className={cn("h-full rounded-full", bandCfg.barColor)}
           />
         </div>
       </div>

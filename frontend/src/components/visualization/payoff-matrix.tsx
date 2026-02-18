@@ -3,6 +3,7 @@
 import * as React from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { Star } from "lucide-react";
 import type { EquilibriumResult } from "@/types/analysis";
 
 interface CellData {
@@ -71,6 +72,52 @@ function getEquilibriumCellPayoffs(
   return null;
 }
 
+/**
+ * Detect dominated strategies.
+ * A row strategy is dominated if every cell in that row has a lower p1 payoff than
+ * the corresponding cell in another row. Similarly for columns with p2.
+ */
+function findDominatedStrategies(
+  rows: string[],
+  cols: string[],
+  cells: Array<Array<CellData>>
+): { dominatedRows: Set<number>; dominatedCols: Set<number> } {
+  const dominatedRows = new Set<number>();
+  const dominatedCols = new Set<number>();
+
+  // Check rows (player 1 strategies)
+  for (let i = 0; i < rows.length; i++) {
+    for (let k = 0; k < rows.length; k++) {
+      if (i === k) continue;
+      const dominated = cols.every((_, j) => {
+        const cellI = cells[i]?.[j];
+        const cellK = cells[k]?.[j];
+        const p1i = typeof cellI?.p1 === "number" ? cellI.p1 : null;
+        const p1k = typeof cellK?.p1 === "number" ? cellK.p1 : null;
+        return p1i !== null && p1k !== null && p1i < p1k;
+      });
+      if (dominated) dominatedRows.add(i);
+    }
+  }
+
+  // Check cols (player 2 strategies)
+  for (let j = 0; j < cols.length; j++) {
+    for (let l = 0; l < cols.length; l++) {
+      if (j === l) continue;
+      const dominated = rows.every((_, i) => {
+        const cellJ = cells[i]?.[j];
+        const cellL = cells[i]?.[l];
+        const p2j = typeof cellJ?.p2 === "number" ? cellJ.p2 : null;
+        const p2l = typeof cellL?.p2 === "number" ? cellL.p2 : null;
+        return p2j !== null && p2l !== null && p2j < p2l;
+      });
+      if (dominated) dominatedCols.add(j);
+    }
+  }
+
+  return { dominatedRows, dominatedCols };
+}
+
 export function PayoffMatrix({
   rows,
   cols,
@@ -103,6 +150,10 @@ export function PayoffMatrix({
   const eqPayoffs = React.useMemo(
     () => getEquilibriumCellPayoffs(equilibrium ?? null, rows, cols, cells),
     [equilibrium, rows, cols, cells]
+  );
+  const { dominatedRows, dominatedCols } = React.useMemo(
+    () => findDominatedStrategies(rows, cols, cells),
+    [rows, cols, cells]
   );
 
   return (
@@ -140,21 +191,31 @@ export function PayoffMatrix({
         </div>
       )}
 
-      <div className="min-w-[280px]" role="grid" aria-label={`Payoff matrix: ${player1Label} rows, ${player2Label} columns. Recommended outcome marked.`}>
+      <div
+        className="w-full min-w-[280px] max-w-full"
+        role="grid"
+        aria-label={`Payoff matrix: ${player1Label} rows, ${player2Label} columns. Recommended outcome marked.`}
+      >
         {/* Column header */}
         <div className="text-center mb-1">
           <span className="text-xs font-medium text-foreground-muted" aria-hidden>{player2Label}</span>
         </div>
         <div
-          className="grid gap-1 text-center"
-          style={{ gridTemplateColumns: `auto repeat(${cols.length}, 1fr)` }}
+          className="grid gap-2 text-center w-full"
+          style={{
+            gridTemplateColumns: `auto repeat(${cols.length}, minmax(0, 1fr))`,
+            maxWidth: "100%",
+          }}
         >
           <div className="p-2" />
           {cols.map((col, j) => (
             <div
               key={j}
-              className="text-xs font-medium text-foreground-muted truncate px-2"
-              title={col}
+              className={cn(
+                "text-xs font-medium truncate px-2",
+                dominatedCols.has(j) ? "text-foreground-muted/40 line-through" : "text-foreground-muted"
+              )}
+              title={dominatedCols.has(j) ? `${col} (dominated — never optimal for ${player2Label})` : col}
             >
               {col}
             </div>
@@ -162,8 +223,11 @@ export function PayoffMatrix({
           {rows.map((rowLabel, i) => (
             <React.Fragment key={i}>
               <div
-                className="text-xs font-medium text-foreground-muted truncate py-2 pr-2 flex items-center justify-end"
-                title={rowLabel}
+                className={cn(
+                  "text-xs font-medium truncate py-2 pr-2 flex items-center justify-end",
+                  dominatedRows.has(i) ? "text-foreground-muted/40 line-through" : "text-foreground-muted"
+                )}
+                title={dominatedRows.has(i) ? `${rowLabel} (dominated — never optimal for ${player1Label})` : rowLabel}
               >
                 {i === 0 && (
                   <span className="mr-2 text-[10px] text-foreground-muted writing-mode-vertical hidden sm:inline">
@@ -203,7 +267,7 @@ export function PayoffMatrix({
                   <div
                     key={j}
                     className={cn(
-                      "border rounded-lg p-2.5 min-h-[56px] flex flex-col justify-center transition-colors cursor-default",
+                      "border rounded-lg p-3 min-h-[56px] min-w-[72px] flex flex-col justify-center transition-colors cursor-default",
                       isEq
                         ? "border-primary bg-primary/15"
                         : isPositiveVsEq
@@ -250,8 +314,9 @@ export function PayoffMatrix({
                       )}
                     </span>
                     {isEq && (
-                      <span className="text-[10px] font-medium text-primary mt-1 block">
-                        Recommended
+                      <span className="text-[10px] font-medium text-primary mt-1 flex items-center gap-1">
+                        <Star className="h-2.5 w-2.5 fill-primary" />
+                        Best outcome
                       </span>
                     )}
                     {showDeviation && (
@@ -272,17 +337,17 @@ export function PayoffMatrix({
 
       {/* Hover details with deviation analysis */}
       {hovered && (
-        <div className="mt-3 p-2 rounded-md bg-background-elevated text-xs text-foreground-muted space-y-1">
+        <div className="mt-3 p-2.5 rounded-md bg-background-elevated text-xs text-foreground-muted space-y-1.5">
           <div>
             <span className="font-medium text-foreground">
-              {rows[hovered.row]} vs {cols[hovered.col]}:{" "}
+              {rows[hovered.row]} vs {cols[hovered.col]}
             </span>
-            {Object.entries(hovered.data)
-              .map(([k, v]) =>
-                typeof v === "number" ? `${k}: ${v}` : null
-              )
-              .filter(Boolean)
-              .join(", ")}
+            <span className="text-foreground-muted ml-1.5">
+              — Payoffs: {Object.entries(hovered.data)
+                .filter(([, v]) => typeof v === "number")
+                .map(([k, v]) => `${k}: ${v}`)
+                .join(", ")}
+            </span>
           </div>
           {eqPayoffs &&
             (() => {
@@ -291,25 +356,52 @@ export function PayoffMatrix({
               const p2 = typeof hp.p2 === "number" ? hp.p2 : null;
               const d1 = p1 !== null ? p1 - eqPayoffs.p1 : null;
               const d2 = p2 !== null ? p2 - eqPayoffs.p2 : null;
+              const isEqCell = isEquilibriumCell(equilibrium ?? null, hovered.row, hovered.col, rows, cols);
+              if (isEqCell) {
+                return (
+                  <div className="pt-1 border-t border-zinc-700/50 text-primary font-medium">
+                    This is the recommended equilibrium outcome.
+                  </div>
+                );
+              }
               if (
                 (d1 !== null && d1 !== 0) ||
                 (d2 !== null && d2 !== 0)
               ) {
+                const losses: string[] = [];
+                if (d1 !== null && d1 < 0) losses.push(`${player1Label} loses ${Math.abs(d1)}`);
+                if (d2 !== null && d2 < 0) losses.push(`${player2Label} loses ${Math.abs(d2)}`);
+                const gains: string[] = [];
+                if (d1 !== null && d1 > 0) gains.push(`${player1Label} gains ${d1}`);
+                if (d2 !== null && d2 > 0) gains.push(`${player2Label} gains ${d2}`);
+
                 return (
                   <div className="pt-1 border-t border-zinc-700/50">
-                    Deviation from recommended:{" "}
-                    {d1 !== null && d1 !== 0 && (
-                      <span>{player1Label} {d1 > 0 ? "+" : ""}{d1}</span>
+                    <span className="font-medium text-foreground">If you deviate here: </span>
+                    {losses.length > 0 && (
+                      <span className="text-red-400">{losses.join(", ")}</span>
                     )}
-                    {d1 !== null && d1 !== 0 && d2 !== null && d2 !== 0 && "; "}
-                    {d2 !== null && d2 !== 0 && (
-                      <span>{player2Label} {d2 > 0 ? "+" : ""}{d2}</span>
+                    {losses.length > 0 && gains.length > 0 && "; "}
+                    {gains.length > 0 && (
+                      <span className="text-green-400">{gains.join(", ")}</span>
                     )}
+                    <span className="text-foreground-muted"> vs the recommended outcome</span>
                   </div>
                 );
               }
               return null;
             })()}
+          {/* Dominance note */}
+          {(dominatedRows.has(hovered.row) || dominatedCols.has(hovered.col)) && (
+            <div className="pt-1 border-t border-zinc-700/50 text-amber-400/80">
+              {dominatedRows.has(hovered.row) && (
+                <span>{rows[hovered.row]} is a dominated strategy for {player1Label} — never optimal. </span>
+              )}
+              {dominatedCols.has(hovered.col) && (
+                <span>{cols[hovered.col]} is a dominated strategy for {player2Label} — never optimal.</span>
+              )}
+            </div>
+          )}
         </div>
       )}
     </GlassCard>

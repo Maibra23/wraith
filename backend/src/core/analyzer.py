@@ -213,9 +213,16 @@ class Analyzer:
             result.explanation = explanation
             result.assumptions = assumptions_data.get("critical_assumptions", [])
             result.adjustable_parameters = assumptions_data.get("adjustable_parameters", [])
+
+            # Fallback: generate deterministic params from game context if LLM returned none
+            if not result.adjustable_parameters:
+                result.adjustable_parameters = self._generate_fallback_parameters(
+                    context, game_type, solver_result
+                )
+
             elapsed = (time.perf_counter() - step_start) * 1000
-            logger.info("[EXPLAIN] completed in %.1fms (assumptions=%d)",
-                       elapsed, len(result.assumptions))
+            logger.info("[EXPLAIN] completed in %.1fms (assumptions=%d, params=%d)",
+                       elapsed, len(result.assumptions), len(result.adjustable_parameters))
 
             result.success = True
 
@@ -306,6 +313,11 @@ class Analyzer:
             result.assumptions = assumptions_data.get("critical_assumptions", [])
             result.adjustable_parameters = assumptions_data.get("adjustable_parameters", [])
 
+            if not result.adjustable_parameters:
+                result.adjustable_parameters = self._generate_fallback_parameters(
+                    context, game_type, solver_result
+                )
+
             result.success = True
 
         except Exception as e:
@@ -364,3 +376,83 @@ class Analyzer:
                 ]
                 lines.append("Parameter: " + " | ".join(p for p in parts if p))
         return lines
+
+    def _generate_fallback_parameters(
+        self,
+        context: GameContext,
+        game_type: GameType,
+        solver_result: SolverResult,
+    ) -> List[Dict[str, Any]]:
+        """
+        Generate deterministic adjustable parameters from the game's structural data
+        when the LLM doesn't surface any. This ensures the What-if Explorer is always functional.
+        """
+        params: List[Dict[str, Any]] = []
+
+        # 1. Payoff scaling — if we have payoffs, allow scaling them
+        payoffs = getattr(context, "payoffs", None) or {}
+        if payoffs:
+            all_values = []
+            for v in payoffs.values():
+                if isinstance(v, dict):
+                    all_values.extend(v.values())
+                elif isinstance(v, (int, float)):
+                    all_values.append(v)
+            if all_values:
+                max_val = max(abs(x) for x in all_values if isinstance(x, (int, float))) or 1
+                params.append({
+                    "parameter": "payoff_scale",
+                    "current_value": 1.0,
+                    "reasonable_range": {
+                        "min": 0.1,
+                        "max": round(max(3.0, 10.0 / max_val), 1),
+                        "step": 0.1,
+                    },
+                    "label": "Payoff Scale Factor",
+                })
+
+        # 2. Discount factor for repeated/sequential games
+        if game_type in (
+            GameType.REPEATED,
+            GameType.SEQUENTIAL,
+            GameType.BARGAINING,
+        ):
+            current_discount = getattr(context, "discount_factor", 0.9)
+            if current_discount is None:
+                current_discount = 0.9
+            params.append({
+                "parameter": "discount_factor",
+                "current_value": float(current_discount),
+                "reasonable_range": {"min": 0.1, "max": 1.0, "step": 0.05},
+                "label": "Discount Factor",
+            })
+
+        # 3. Outside option / BATNA for bargaining
+        outside_opts = getattr(context, "outside_options", None) or {}
+        if outside_opts:
+            for player, batna in outside_opts.items():
+                if isinstance(batna, (int, float)):
+                    params.append({
+                        "parameter": f"outside_options.{player}",
+                        "current_value": float(batna),
+                        "reasonable_range": {
+                            "min": 0.0,
+                            "max": round(float(batna) * 3, 1) if batna > 0 else 10.0,
+                            "step": 0.5,
+                        },
+                        "label": f"{player} Outside Option (BATNA)",
+                    })
+
+        # 4. Risk tolerance (universal fallback for any game type)
+        if len(params) == 0:
+            params.append({
+                "parameter": "risk_tolerance",
+                "current_value": 0.5,
+                "reasonable_range": {"min": 0.0, "max": 1.0, "step": 0.05},
+                "label": "Risk Tolerance",
+            })
+
+        if params:
+            logger.info("[FALLBACK_PARAMS] generated %d deterministic parameters", len(params))
+
+        return params

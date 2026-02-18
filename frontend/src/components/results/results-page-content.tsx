@@ -319,6 +319,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                       verificationStatus={metadata.verification_status}
                       verificationScope={metadata.verification_scope}
                       equilibrium={solution.equilibrium}
+                      caveats={explanation.caveats}
                     />
                   </motion.div>
                 </div>
@@ -371,10 +372,17 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                   <h2 className="text-lg font-semibold text-foreground mb-2 flex items-center gap-2">
                     <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold">4</span>
                     What-if Explorer
+                    {Object.keys(interactive_params).length > 0 && (
+                      <span className="text-xs font-normal text-primary bg-primary/10 rounded-full px-2 py-0.5">
+                        {Object.keys(interactive_params).length} parameter{Object.keys(interactive_params).length !== 1 ? "s" : ""}
+                      </span>
+                    )}
                   </h2>
-                  <p className="text-sm text-foreground-muted mb-4">
-                    Change an assumption and see how the outcome shifts.
-                  </p>
+                  {Object.keys(interactive_params).length > 0 && (
+                    <p className="text-sm text-foreground-muted mb-4">
+                      Change an assumption and see how the outcome shifts.
+                    </p>
+                  )}
                   <AssumptionSliders
                     key={data.analysis_id}
                     parameters={interactive_params}
