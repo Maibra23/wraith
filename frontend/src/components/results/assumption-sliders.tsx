@@ -5,83 +5,198 @@ import { motion } from "framer-motion";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Slider } from "@/components/ui/slider";
 import { Button } from "@/components/ui/button";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { SlidersHorizontal, Info, RotateCcw, History } from "lucide-react";
 import type { InteractiveParam, EquilibriumResult } from "@/types/analysis";
 
 interface AssumptionSlidersProps {
   parameters: Record<string, InteractiveParam>;
   onRefine: (values: Record<string, number>) => void;
   isRefining: boolean;
-  /** Previous equilibrium before re-analysis, for comparison overlay. */
   previousEquilibrium?: EquilibriumResult | null;
-  /** Current equilibrium after latest analysis. */
   currentEquilibrium?: EquilibriumResult | null;
   className?: string;
 }
 
+/* ------------------------------------------------------------------ */
+/*  Parameter tooltip descriptions                                     */
+/* ------------------------------------------------------------------ */
+
+const PARAM_DESCRIPTIONS: Record<string, string> = {
+  payoff_scale: "Multiplies all payoffs by this factor. Higher values amplify the stakes; lower values reduce them.",
+  discount_factor: "How much future payoffs are worth compared to immediate ones. 1.0 = no discounting; lower values favor short-term gains.",
+  risk_tolerance: "Willingness to accept uncertain outcomes. 0 = risk-averse (prefer safe options); 1 = risk-seeking (prefer gambles).",
+  bargaining_power: "Relative negotiation strength. Higher values give you more leverage in splitting the surplus.",
+  cooperation_probability: "Likelihood that the opponent will cooperate. Affects whether cooperation or defection is the better response.",
+};
+
+function getParamDescription(paramKey: string): string | null {
+  // Check exact match
+  if (PARAM_DESCRIPTIONS[paramKey]) return PARAM_DESCRIPTIONS[paramKey];
+  // Check suffix match (e.g., "outside_options.Player1" → look for "outside_options")
+  const baseKey = paramKey.split(".")[0];
+  if (PARAM_DESCRIPTIONS[baseKey]) return PARAM_DESCRIPTIONS[baseKey];
+  // Check if it contains "outside_option" or "batna"
+  if (paramKey.toLowerCase().includes("outside") || paramKey.toLowerCase().includes("batna")) {
+    return "The fallback payoff if negotiations fail. A higher BATNA strengthens your negotiation position.";
+  }
+  return null;
+}
+
+/* ------------------------------------------------------------------ */
+/*  Preset scenarios                                                   */
+/* ------------------------------------------------------------------ */
+
+interface PresetScenario {
+  label: string;
+  description: string;
+  getValues: (params: Record<string, InteractiveParam>) => Record<string, number>;
+}
+
+const PRESET_SCENARIOS: PresetScenario[] = [
+  {
+    label: "Conservative",
+    description: "Low risk, cautious approach",
+    getValues: (params) =>
+      Object.fromEntries(
+        Object.entries(params).map(([k, p]) => [k, p.min + (p.max - p.min) * 0.25])
+      ),
+  },
+  {
+    label: "Aggressive",
+    description: "High risk, maximum leverage",
+    getValues: (params) =>
+      Object.fromEntries(
+        Object.entries(params).map(([k, p]) => [k, p.min + (p.max - p.min) * 0.85])
+      ),
+  },
+  {
+    label: "Balanced",
+    description: "Middle-ground defaults",
+    getValues: (params) =>
+      Object.fromEntries(
+        Object.entries(params).map(([k, p]) => [k, p.min + (p.max - p.min) * 0.5])
+      ),
+  },
+];
+
+/* ------------------------------------------------------------------ */
+/*  History entry type                                                 */
+/* ------------------------------------------------------------------ */
+
+interface HistoryEntry {
+  values: Record<string, number>;
+  strategy: string;
+  timestamp: number;
+}
+
+/* ------------------------------------------------------------------ */
+/*  PayoffDelta with summary banner                                    */
+/* ------------------------------------------------------------------ */
+
 function PayoffDelta({
   previous,
   current,
+  paramChanges,
 }: {
   previous: EquilibriumResult;
   current: EquilibriumResult;
+  paramChanges?: { key: string; from: number; to: number; label: string }[];
 }) {
   const players = Object.keys(current.payoffs);
-  const hasChange = players.some(
+  const hasPayoffChange = players.some(
     (p) => current.payoffs[p] !== previous.payoffs[p]
   );
+  const hasStrategyChange = Object.keys(current.strategies).some(
+    (p) => current.strategies[p] !== previous.strategies[p]
+  );
 
-  if (!hasChange) return null;
+  if (!hasPayoffChange && !hasStrategyChange) return null;
+
+  // Delta summary banner (2c)
+  const totalPrevPayoff = players.reduce((s, p) => s + (previous.payoffs[p] ?? 0), 0);
+  const totalCurrPayoff = players.reduce((s, p) => s + (current.payoffs[p] ?? 0), 0);
+  const totalDelta = totalCurrPayoff - totalPrevPayoff;
 
   return (
-    <div className="mt-4 rounded-lg border border-zinc-700/50 bg-zinc-800/30 p-3">
-      <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider mb-2">
-        Impact of parameter changes
-      </p>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-        {players.map((player) => {
-          const prev = previous.payoffs[player] ?? 0;
-          const curr = current.payoffs[player] ?? 0;
-          const delta = curr - prev;
-          const isPositive = delta > 0;
-          const isNegative = delta < 0;
+    <div className="mt-4 space-y-3">
+      {/* Summary banner */}
+      {paramChanges && paramChanges.length > 0 && (
+        <div className={cn(
+          "rounded-lg px-3 py-2.5 text-xs",
+          hasStrategyChange
+            ? "bg-amber-500/10 border border-amber-500/20"
+            : totalDelta >= 0
+              ? "bg-emerald-500/10 border border-emerald-500/20"
+              : "bg-red-500/10 border border-red-500/20"
+        )}>
+          <span className="font-medium text-foreground">
+            {paramChanges.map(c => `${c.label}: ${c.from}→${c.to}`).join(", ")}
+          </span>
+          {hasStrategyChange ? (
+            <span className="text-amber-400 ml-1">— strategy shifted</span>
+          ) : (
+            <span className={cn("ml-1", totalDelta >= 0 ? "text-emerald-400" : "text-red-400")}>
+              — joint payoff {totalDelta >= 0 ? "+" : ""}{totalDelta.toFixed(2)}
+            </span>
+          )}
+        </div>
+      )}
 
-          return (
-            <div
-              key={player}
-              className="rounded-md border border-zinc-700/40 bg-zinc-800/50 px-3 py-2"
-            >
-              <p className="text-xs text-foreground-muted mb-1">{player}</p>
-              <div className="flex items-baseline gap-2">
-                <span className="text-sm font-medium text-foreground">
-                  {curr.toFixed(2)}
-                </span>
-                {delta !== 0 && (
-                  <span
-                    className={cn(
-                      "text-xs font-medium",
-                      isPositive && "text-green-400",
-                      isNegative && "text-red-400"
+      {/* Detailed payoff cards */}
+      {hasPayoffChange && (
+        <div className="rounded-lg border border-zinc-700/50 bg-zinc-800/30 p-3">
+          <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider mb-2">
+            Impact of parameter changes
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {players.map((player) => {
+              const prev = previous.payoffs[player] ?? 0;
+              const curr = current.payoffs[player] ?? 0;
+              const delta = curr - prev;
+
+              return (
+                <div
+                  key={player}
+                  className="rounded-md border border-zinc-700/40 bg-zinc-800/50 px-3 py-2"
+                >
+                  <p className="text-xs text-foreground-muted mb-1">{player}</p>
+                  <div className="flex items-baseline gap-2">
+                    <span className="text-sm font-medium text-foreground">
+                      {curr.toFixed(2)}
+                    </span>
+                    {delta !== 0 && (
+                      <span
+                        className={cn(
+                          "text-xs font-medium",
+                          delta > 0 && "text-green-400",
+                          delta < 0 && "text-red-400"
+                        )}
+                      >
+                        {delta > 0 ? "+" : ""}
+                        {delta.toFixed(2)}
+                      </span>
                     )}
-                  >
-                    {isPositive ? "+" : ""}
-                    {delta.toFixed(2)}
-                  </span>
-                )}
-              </div>
-              <div className="text-[10px] text-foreground-muted">
-                was {prev.toFixed(2)}
-              </div>
-            </div>
-          );
-        })}
-      </div>
+                  </div>
+                  <div className="text-[10px] text-foreground-muted">
+                    was {prev.toFixed(2)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Strategy change callout */}
-      {Object.keys(current.strategies).some(
-        (p) => current.strategies[p] !== previous.strategies[p]
-      ) && (
-        <div className="mt-2 rounded-md bg-amber-500/10 border border-amber-500/30 px-3 py-2">
+      {hasStrategyChange && (
+        <div className="rounded-md bg-amber-500/10 border border-amber-500/30 px-3 py-2">
           <p className="text-xs font-medium text-amber-400">
             Equilibrium strategy changed
           </p>
@@ -105,6 +220,10 @@ function PayoffDelta({
   );
 }
 
+/* ------------------------------------------------------------------ */
+/*  Main component                                                     */
+/* ------------------------------------------------------------------ */
+
 export function AssumptionSliders({
   parameters,
   onRefine,
@@ -120,6 +239,13 @@ export function AssumptionSliders({
         entries.map(([k, v]) => [k, v.current])
       )
   );
+
+  // Track last submitted values for delta summary
+  const [lastSubmittedValues, setLastSubmittedValues] = React.useState<Record<string, number> | null>(null);
+
+  // History trail (2d) — max 3 entries
+  const [history, setHistory] = React.useState<HistoryEntry[]>([]);
+  const [showHistory, setShowHistory] = React.useState(false);
 
   const paramSnapshot = JSON.stringify(
     Object.fromEntries(
@@ -137,51 +263,239 @@ export function AssumptionSliders({
   };
 
   const handleReanalyze = () => {
+    // Save current values for delta summary
+    setLastSubmittedValues({ ...localValues });
+
+    // Add to history if we have a current equilibrium
+    if (currentEquilibrium) {
+      const strategyStr = Object.entries(currentEquilibrium.strategies)
+        .map(([p, s]) => `${p}: ${s}`)
+        .join(", ");
+      setHistory((prev) => [
+        { values: { ...localValues }, strategy: strategyStr, timestamp: Date.now() },
+        ...prev,
+      ].slice(0, 3));
+    }
+
     onRefine(localValues);
   };
 
+  const handleReset = () => {
+    setLocalValues(
+      Object.fromEntries(entries.map(([k, v]) => [k, v.current]))
+    );
+  };
+
+  const handleApplyPreset = (preset: PresetScenario) => {
+    const values = preset.getValues(parameters);
+    // Snap to step boundaries
+    const snapped = Object.fromEntries(
+      Object.entries(values).map(([k, v]) => {
+        const p = parameters[k];
+        if (!p) return [k, v];
+        const stepped = Math.round((v - p.min) / p.step) * p.step + p.min;
+        return [k, Math.min(p.max, Math.max(p.min, Number(stepped.toFixed(4))))];
+      })
+    );
+    setLocalValues(snapped);
+  };
+
+  const handleRestoreHistory = (entry: HistoryEntry) => {
+    setLocalValues(entry.values);
+    setShowHistory(false);
+  };
+
+  // Compute param changes for delta summary
+  const paramChanges = lastSubmittedValues
+    ? entries
+        .filter(([k]) => lastSubmittedValues[k] !== parameters[k]?.current)
+        .map(([k, p]) => ({
+          key: k,
+          from: parameters[k]?.current ?? 0,
+          to: lastSubmittedValues[k] ?? 0,
+          label: p.label,
+        }))
+        .filter((c) => c.from !== c.to)
+    : [];
+
   if (entries.length === 0) {
     return (
-      <GlassCard className={cn("p-6 text-center", className)}>
-        <p className="text-sm text-foreground-muted">
-          No adjustable parameters available for this game type.
-        </p>
-        <p className="text-xs text-foreground-muted/70 mt-2">
-          The analysis is based on the scenario you provided.
-        </p>
+      <GlassCard className={cn("p-5 border-dashed border-zinc-700/40", className)}>
+        <div className="flex items-start gap-3">
+          <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-zinc-800/60 text-foreground-muted shrink-0 mt-0.5">
+            <SlidersHorizontal className="h-4 w-4" />
+          </span>
+          <div className="space-y-1.5">
+            <p className="text-sm font-medium text-foreground">
+              No adjustable parameters detected
+            </p>
+            <p className="text-xs text-foreground-muted leading-relaxed">
+              The What-if Explorer lets you tweak assumptions (e.g. risk tolerance, payoff values, probabilities)
+              and instantly see how the optimal strategy changes.
+            </p>
+            <div className="flex items-start gap-1.5 mt-2 rounded-md bg-primary/5 border border-primary/10 px-2.5 py-2">
+              <Info className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
+              <p className="text-xs text-foreground-muted">
+                <span className="text-primary font-medium">Tip:</span>{" "}
+                Include specific numbers in your scenario (payoffs, probabilities, costs) to unlock interactive parameters.
+              </p>
+            </div>
+          </div>
+        </div>
       </GlassCard>
     );
   }
 
   return (
     <GlassCard className={cn("p-6", className)}>
-      <h2 className="text-lg font-semibold text-foreground mb-4">
-        What-if Analysis
-      </h2>
+      <div className="flex items-center justify-between mb-4">
+        <h2 className="text-lg font-semibold text-foreground">
+          What-if Analysis
+        </h2>
+        <div className="flex items-center gap-1.5">
+          {history.length > 0 && (
+            <TooltipProvider>
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7"
+                    onClick={() => setShowHistory((o) => !o)}
+                  >
+                    <History className="h-3.5 w-3.5" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent side="top">
+                  <p className="text-xs">Previous explorations</p>
+                </TooltipContent>
+              </Tooltip>
+            </TooltipProvider>
+          )}
+          <TooltipProvider>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7"
+                  onClick={handleReset}
+                >
+                  <RotateCcw className="h-3.5 w-3.5" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent side="top">
+                <p className="text-xs">Reset to original values</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
+        </div>
+      </div>
+
       <p className="text-xs text-foreground-muted mb-4">
         Adjust assumptions below and re-analyze to see how results change.
       </p>
-      <div className="space-y-6">
-        {entries.map(([key, param]) => (
-          <div key={key} className="space-y-2">
-            <div className="flex justify-between items-center">
-              <label className="text-sm font-medium text-foreground">
-                {param.label}
-              </label>
-              <span className="text-sm text-foreground-muted tabular-nums">
-                {localValues[key] ?? param.current}
-              </span>
-            </div>
-            <Slider
-              value={[localValues[key] ?? param.current]}
-              min={param.min}
-              max={param.max}
-              step={param.step}
-              onValueChange={(v) => handleSliderChange(key, v)}
-              disabled={isRefining}
-            />
-          </div>
+
+      {/* Preset scenario buttons (2a) */}
+      <div className="flex flex-wrap gap-2 mb-5">
+        {PRESET_SCENARIOS.map((preset) => (
+          <TooltipProvider key={preset.label}>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  onClick={() => handleApplyPreset(preset)}
+                  disabled={isRefining}
+                  className={cn(
+                    "text-xs px-2.5 py-1 rounded-md border transition-colors",
+                    "border-zinc-700/50 bg-zinc-800/40 text-foreground-muted",
+                    "hover:bg-zinc-700/60 hover:text-foreground",
+                    "disabled:opacity-50 disabled:cursor-not-allowed"
+                  )}
+                >
+                  {preset.label}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top">
+                <p className="text-xs">{preset.description}</p>
+              </TooltipContent>
+            </Tooltip>
+          </TooltipProvider>
         ))}
+      </div>
+
+      {/* History trail (2d) */}
+      {showHistory && history.length > 0 && (
+        <div className="mb-5 rounded-lg border border-zinc-700/50 bg-zinc-800/30 p-3 space-y-2">
+          <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider">
+            Previous explorations
+          </p>
+          {history.map((entry, idx) => (
+            <button
+              key={entry.timestamp}
+              type="button"
+              onClick={() => handleRestoreHistory(entry)}
+              className="w-full text-left rounded-md border border-zinc-700/40 bg-zinc-800/50 px-3 py-2 hover:bg-zinc-700/50 transition-colors"
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-foreground-muted">
+                  Run {history.length - idx}
+                </span>
+                <span className="text-[10px] text-foreground-muted/60">
+                  {new Date(entry.timestamp).toLocaleTimeString()}
+                </span>
+              </div>
+              <p className="text-xs text-foreground mt-0.5 truncate">
+                {entry.strategy}
+              </p>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Parameter sliders with tooltips (2b) */}
+      <div className="space-y-6">
+        {entries.map(([key, param]) => {
+          const description = getParamDescription(key);
+          return (
+            <div key={key} className="space-y-2">
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-1.5">
+                  <label className="text-sm font-medium text-foreground">
+                    {param.label}
+                  </label>
+                  {description && (
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <Info className="h-3 w-3 text-foreground-muted/50 cursor-help" />
+                        </TooltipTrigger>
+                        <TooltipContent side="top" className="max-w-xs">
+                          <p className="text-xs">{description}</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                  )}
+                </div>
+                <span className="text-sm text-foreground-muted tabular-nums">
+                  {localValues[key] ?? param.current}
+                </span>
+              </div>
+              <Slider
+                value={[localValues[key] ?? param.current]}
+                min={param.min}
+                max={param.max}
+                step={param.step}
+                onValueChange={(v) => handleSliderChange(key, v)}
+                disabled={isRefining}
+              />
+              <div className="flex justify-between text-[10px] text-foreground-muted/50">
+                <span>{param.min}</span>
+                <span>{param.max}</span>
+              </div>
+            </div>
+          );
+        })}
         <motion.div whileTap={{ scale: 0.97 }}>
           <Button
             onClick={handleReanalyze}
@@ -193,11 +507,12 @@ export function AssumptionSliders({
         </motion.div>
       </div>
 
-      {/* Comparison overlay */}
+      {/* Comparison overlay with delta summary */}
       {previousEquilibrium && currentEquilibrium && (
         <PayoffDelta
           previous={previousEquilibrium}
           current={currentEquilibrium}
+          paramChanges={paramChanges}
         />
       )}
     </GlassCard>
