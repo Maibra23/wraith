@@ -286,39 +286,71 @@ function VizBlock({
   equilibrium,
   title,
   description,
+  layout = "stack",
 }: {
   viz: VisualizationData;
   equilibrium: EquilibriumResult | null | undefined;
   title?: string;
   description?: string;
+  /** On large screens, put explanation beside the chart to use horizontal space */
+  layout?: "stack" | "side-by-side";
 }) {
   const explanation = TYPE_EXPLANATIONS[viz.type] || { how: "", why: "" };
-  return (
-    <div className="space-y-2">
-      {(title ?? viz.title) && (
-        <h3 className="text-sm font-medium text-foreground">
-          {title ?? viz.title}
-        </h3>
-      )}
-      {(description ?? viz.description) && (
-        <p className="text-xs text-foreground-muted">
-          {description ?? viz.description}
-        </p>
-      )}
-      {renderVisualization(viz, equilibrium)}
-      {explanation.how && (
-        <div className="mt-2 space-y-1">
-          <p className="text-xs text-foreground-muted/80 italic leading-relaxed">
-            {explanation.how}
-          </p>
-          {explanation.why && (
-            <p className="text-xs text-primary/70 leading-relaxed">
-              <span className="font-medium text-primary/90">Why it matters:</span>{" "}
-              {explanation.why}
+  const hasExplanation = explanation.how || explanation.why;
+  const displayTitle = title ?? viz.title;
+  const displayDescription = description ?? viz.description;
+
+  const chartBlock = (
+    <>
+      {(displayTitle || displayDescription) && (
+        <div className="flex flex-wrap items-baseline gap-2 gap-y-0 mb-1.5">
+          {displayTitle && (
+            <h3 className="text-sm font-medium text-foreground shrink-0">
+              {displayTitle}
+            </h3>
+          )}
+          {displayDescription && (
+            <p className="text-xs text-foreground-muted truncate max-w-full">
+              {displayDescription}
             </p>
           )}
         </div>
       )}
+      {renderVisualization(viz, equilibrium)}
+    </>
+  );
+
+  const explanationBlock = hasExplanation && (
+    <div className="space-y-1.5 lg:pt-0 pt-2">
+      {explanation.how && (
+        <p className="text-xs text-foreground-muted/80 italic leading-relaxed">
+          {explanation.how}
+        </p>
+      )}
+      {explanation.why && (
+        <p className="text-xs text-primary/70 leading-relaxed">
+          <span className="font-medium text-primary/90">Why it matters:</span>{" "}
+          {explanation.why}
+        </p>
+      )}
+    </div>
+  );
+
+  if (layout === "side-by-side" && hasExplanation) {
+    return (
+      <div className="grid grid-cols-1 lg:grid-cols-[1fr_minmax(220px,280px)] gap-4 lg:gap-6 items-start">
+        <div className="min-w-0">{chartBlock}</div>
+        <div className="lg:border-l lg:border-zinc-800/50 lg:pl-4 lg:sticky lg:top-20">
+          {explanationBlock}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-2">
+      {chartBlock}
+      {explanationBlock}
     </div>
   );
 }
@@ -361,8 +393,8 @@ export function VisualizationTabs({
   if (visualizations.length === 1) {
     const viz = visualizations[0];
     return (
-      <div className={cn("w-full space-y-2", className)}>
-        <VizBlock viz={viz} equilibrium={equilibrium ?? null} />
+      <div className={cn("w-full", className)}>
+        <VizBlock viz={viz} equilibrium={equilibrium ?? null} layout="side-by-side" />
       </div>
     );
   }
@@ -373,15 +405,15 @@ export function VisualizationTabs({
 
   return (
     <div className={cn("w-full space-y-4", className)}>
-      {/* Section intro */}
+      {/* Section intro: compact line */}
       <p className="text-xs text-foreground-muted leading-relaxed">
-        These visualizations show the strategic landscape of your scenario. Highlighted elements represent the recommended outcome.
+        Strategic landscape of your scenario. Highlighted elements show the recommended outcome.
       </p>
 
-      {/* Primary: always visible */}
+      {/* Primary: always visible, side-by-side on large screens */}
       {primaryViz && (
-        <div className="w-full">
-          <VizBlock viz={primaryViz} equilibrium={equilibrium ?? null} />
+        <div className="w-full min-w-0">
+          <VizBlock viz={primaryViz} equilibrium={equilibrium ?? null} layout="side-by-side" />
         </div>
       )}
 
