@@ -8,8 +8,12 @@ wraith/
 │   │   └── data_models.md
 │   ├── 01-backend/
 │   │   ├── llm/
-│   │   │   ├── qwen_client.md
-│   │   │   └── prompts.md
+│   │   │   ├── llm_client.md
+│   │   │   ├── prompts.md
+│   │   │   └── qwen_client.md
+│   │   ├── solvers/
+│   │   │   ├── solvers.md
+│   │   │   └── advanced _solvers.md
 │   │   ├── verification/
 │   │   │   ├── nash_verifier.md
 │   │   │   ├── bargaining_verifier.md
@@ -32,31 +36,47 @@ wraith/
 ├── backend/
 │   ├── src/
 │   │   ├── api/
-│   │   │   ├── main.py           # FastAPI app
-│   │   │   └── routes/
-│   │   │       ├── analyze.py
-│   │   │       └── refine.py
+│   │   │   ├── main.py              # FastAPI app, CORS, middleware
+│   │   │   ├── visualization_builder.py  # Builds viz payloads by game type
+│   │   │   ├── dependencies.py
+│   │   │   ├── routes/
+│   │   │   │   ├── analyze.py       # POST /analyze/, GET /analyze/{id}, POST /analyze/{id}/refine
+│   │   │   │   └── health.py       # GET /health, GET /health/llm
+│   │   │   └── middleware/
 │   │   ├── core/
-│   │   │   └── analyzer.py       # Main orchestration engine
+│   │   │   ├── analyzer.py         # Main orchestration (parse → classify → solve → verify → explain)
+│   │   │   └── pipeline_context.py
 │   │   ├── llm/
-│   │   │   ├── base.py           # LLM interface
-│   │   │   ├── qwen_client.py    # Qwen implementation
-│   │   │   └── prompts.py        # Prompt templates
+│   │   │   ├── base.py             # LLM interface
+│   │   │   ├── local_provider.py   # Local GGUF (llama-cpp-python)
+│   │   │   ├── config.py           # WRAITH_* env config
+│   │   │   ├── service.py          # Parse, classify disambiguate, explain
+│   │   │   ├── prompts/            # parse.py, classify.py, explain.py, schemas.py
+│   │   │   └── ...
 │   │   ├── verifiers/
-│   │   │   ├── nash_verifier.py
-│   │   │   └── bargaining_verifier.py
+│   │   │   ├── equilibrium_verifier.py
+│   │   │   ├── equilibrium.py
+│   │   │   ├── bargaining_verifier.py
+│   │   │   ├── format_bridge.py
+│   │   │   └── status.py
 │   │   ├── solvers/
-│   │   │   └── fallback.py       # Deterministic solvers
+│   │   │   ├── factory.py
+│   │   │   ├── matrix.py, bargaining.py, extensive.py, cooperative.py, auction.py, zero_sum.py, fallback.py
+│   │   │   └── ...
 │   │   ├── game_theory/
-│   │   │   ├── definitions.py    # Game type definitions
-│   │   │   └── rules.py          # Classification rules
+│   │   │   ├── definitions.py      # GameType enum (35 types), characteristics
+│   │   │   └── rules.py            # GameClassifier
 │   │   ├── models/
-│   │   │   ├── requests.py       # Pydantic request models
-│   │   │   ├── responses.py      # Pydantic response models
-│   │   │   └── game.py           # Game data models
+│   │   │   ├── requests.py
+│   │   │   ├── responses.py
+│   │   │   ├── game.py
+│   │   │   ├── verification.py
+│   │   │   └── ...
 │   │   └── utils/
 │   │       ├── validation.py
-│   │       └── session.py        # In-memory session store
+│   │       ├── session.py          # SessionStore (in-memory, TTL)
+│   │       ├── cache.py
+│   │       └── ...
 │   ├── tests/
 │   │   ├── unit/
 │   │   └── integration/
@@ -64,27 +84,29 @@ wraith/
 │   └── Dockerfile
 │
 ├── frontend/
-│   ├── app/
-│   │   ├── page.tsx              # Page 1: Input
-│   │   ├── analyze/
-│   │   │   └── page.tsx          # Page 2: Results
-│   │   └── export/
-│   │       └── page.tsx          # Page 3: Export
-│   ├── components/
-│   │   ├── ScenarioInput.tsx
-│   │   ├── RecommendationCard.tsx
-│   │   ├── ExplanationPanel.tsx
-│   │   ├── AssumptionSliders.tsx
-│   │   ├── PayoffMatrix.tsx
-│   │   └── OutcomeProbabilities.tsx
-│   ├── lib/
-│   │   ├── api.ts                # API client
-│   │   └── types.ts              # TypeScript types
-│   ├── styles/
-│   │   └── globals.css
+│   ├── src/
+│   │   ├── app/
+│   │   │   ├── page.tsx            # Page 1: Input
+│   │   │   ├── results/
+│   │   │   │   └── [sessionId]/page.tsx   # Page 2: Results
+│   │   │   └── export/
+│   │   │       └── [sessionId]/page.tsx   # Page 3: Export
+│   │   ├── components/
+│   │   │   ├── results/           # RecommendationCard, ExplanationPanel, AssumptionSliders, etc.
+│   │   │   ├── visualization/     # visualization-tabs, PayoffMatrix, GameTree, etc.
+│   │   │   ├── export/
+│   │   │   ├── layout/
+│   │   │   └── ui/
+│   │   ├── lib/
+│   │   │   ├── api.ts             # analyzeScenario, getAnalysis, refineAnalysis
+│   │   │   ├── constants.ts
+│   │   │   └── ...
+│   │   ├── types/
+│   │   └── hooks/
 │   ├── package.json
 │   └── next.config.js
 │
-├── docker-compose.yml              # Ollama service only
+├── docs/                            # User-facing and operational docs
+├── docker-compose.yml
 ├── .env.example
 └── README.md

@@ -1,7 +1,9 @@
 # Analyzer Engine Specification
 
 <!-- Specification for main orchestration engine -->
-Analyzer Engine Specification
+
+Implementation: `backend/src/core/analyzer.py` (orchestration), `backend/src/api/routes/analyze.py` (routes and response formatting). Pipeline context is carried via `PipelineContext` for downstream stages (e.g. explanation, verification status).
+
 1. Analyzer Class
 pythonfrom dataclasses import dataclass
 from typing import Optional, List
@@ -54,11 +56,14 @@ class Analyzer:
         self,
         llm_service: LLMService,
         solver_factory: SolverFactory,
-        verifier: EquilibriumVerifier
+        verifier: Any,  # Composite: equilibrium + bargaining verification
+        session_store: Optional[Any] = None,
     ):
         self.llm = llm_service
         self.solvers = solver_factory
         self.verifier = verifier
+        self.session_store = session_store
+        self._classifier = GameClassifier()  # backend.src.game_theory.rules
     
     async def analyze(self, scenario: str) -> AnalysisResult:
         """
@@ -75,11 +80,10 @@ class Analyzer:
     async def refine(
         self,
         session_id: str,
-        parameter_updates: Dict[str, Any]
+        param_adjustments: Dict[str, float],
     ) -> AnalysisResult:
         """
         Re-run analysis with updated parameters.
-        
         Keeps parsed context, re-runs from solving step.
         """
         pass
@@ -241,7 +245,8 @@ class AnalyzeRequest(BaseModel):
     scenario: str
 
 class RefineRequest(BaseModel):
-    parameter_updates: Dict[str, Any]
+    analysis_id: str  # Must match path session_id
+    param_adjustments: Dict[str, float]
 
 class AnalyzeResponse(BaseModel):
     session_id: str
@@ -256,8 +261,8 @@ class AnalyzeResponse(BaseModel):
     adjustable_parameters: List[Dict]
     error: Optional[str]
 
-# Routes
-@app.post("/analyze", response_model=AnalyzeResponse)
+# Routes (prefix /analyze in actual app; see backend/src/api/routes/analyze.py)
+@app.post("/analyze/", response_model=AnalyzeResponse)
 async def analyze_scenario(request: AnalyzeRequest):
     """Analyze a game theory scenario."""
     result = await analyzer.analyze(request.scenario)
@@ -279,7 +284,7 @@ async def refine_analysis(session_id: str, request: RefineRequest):
     if not result:
         raise HTTPException(status_code=404, detail="Session not found")
     
-    refined = await analyzer.refine(session_id, request.parameter_updates)
+    refined = await analyzer.refine(session_id, request.param_adjustments)
     session_store.save(refined)
     return _format_response(refined)
 

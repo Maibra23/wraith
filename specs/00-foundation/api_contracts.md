@@ -5,7 +5,9 @@ This defines the exact HTTP API interface between frontend and backend.
 
 ## Core Endpoints
 
-### POST /api/analyze
+All analyze routes are under the `/analyze` prefix (no `/api` prefix). Base URL example: `http://localhost:8000`.
+
+### POST /analyze/
 
 **Purpose**: Analyze a strategic scenario end-to-end
 
@@ -55,14 +57,23 @@ This defines the exact HTTP API interface between frontend and backend.
       "label": "string (display name)"
     }
   },
-  "visualization": {
-    "type": "matrix" | "tree" | "bar" | "none",
-    "data": "object (structure depends on type)"
-  },
+  "visualization": [
+    {
+      "type": "matrix" | "bar" | "game_tree" | "pareto_frontier" | "timeline" | "strategy_simplex" | "shapley_breakdown" | "none",
+      "title": "string (optional)",
+      "description": "string (optional)",
+      "data": "object (structure depends on type)",
+      "priority": "primary" | "secondary" | "advanced" | null
+    }
+  ],
+  "warnings": ["string array of non-fatal warnings"],
   "metadata": {
     "processing_time_ms": "integer",
-    "model_used": "string (e.g. Qwen3-4B-Instruct-2507-F16.gguf or claude-sonnet-4)",
-    "verification_passed": "boolean"
+    "model_used": "string (e.g. Qwen3-4B-Instruct-2507-F16.gguf)",
+    "verification_passed": "boolean",
+    "verification_status": "verified" | "skipped" | "failed" | "unknown",
+    "verification_scope": "string",
+    "verification_was_checked": "boolean"
   }
 }
 ````
@@ -107,14 +118,28 @@ This defines the exact HTTP API interface between frontend and backend.
 
 ---
 
-### POST /api/refine
+### GET /analyze/{id}
 
-**Purpose**: Recalculate analysis with adjusted parameters
+**Purpose**: Retrieve a previous analysis by session ID. Responses are cached (e.g. 1 hour); cache is invalidated on refine.
+
+**Path**: `id` – analysis/session ID (UUID) returned from POST /analyze/
+
+**Success Response (200 OK)**: Same structure as POST /analyze/ response.
+
+**404 Not Found**: Session not found or expired. Error code: `session_not_found`.
+
+---
+
+### POST /analyze/{id}/refine
+
+**Purpose**: Recalculate analysis with adjusted parameters. Invalidates cached GET response for this session.
+
+**Path**: `id` – analysis/session ID (UUID)
 
 **Request Body**:
 ````json
 {
-  "analysis_id": "uuid string (required)",
+  "analysis_id": "uuid string (required, must match path id)",
   "param_adjustments": {
     "param_name": "float (new value)"
   }
@@ -122,7 +147,7 @@ This defines the exact HTTP API interface between frontend and backend.
 ````
 
 **Success Response (200 OK)**:
-Same structure as /api/analyze response
+Same structure as POST /analyze/ response
 
 **Error Responses**:
 
@@ -130,8 +155,10 @@ Same structure as /api/analyze response
 ````json
 {
   "error": {
-    "code": "ANALYSIS_NOT_FOUND",
-    "message": "Analysis not found or session expired (sessions last 1 hour)"
+    "code": "session_not_found",
+    "message": "Session not found",
+    "details": {},
+    "request_id": "<uuid>"
   }
 }
 ````
@@ -140,16 +167,23 @@ Same structure as /api/analyze response
 
 ### GET /health
 
-**Purpose**: Check system health
+**Purpose**: Check system and LLM health
 
 **Response (200 OK)**:
 ````json
 {
-  "status": "healthy" | "degraded",
-  "qwen": true | false,
-  "uptime_seconds": "integer"
+  "status": "healthy" | "degraded" | "unhealthy",
+  "llm": {
+    "healthy": "boolean",
+    "loaded": "boolean",
+    "active_model": "string (e.g. Qwen3-4B-Instruct-2507-F16.gguf)",
+    "config": "object"
+  },
+  "version": "1.0.0"
 }
 ````
+
+**GET /health/llm** – Returns raw LLM provider status (loaded, active_model, config).
 
 ---
 
@@ -177,13 +211,14 @@ Same structure as /api/analyze response
 
 ---
 
-## Performance SLAs
+## Performance
 
-| Endpoint | p50 | p95 | p99 | Timeout |
-|----------|-----|-----|-----|---------|
-| POST /analyze | 2s | 5s | 8s | 30s |
-| POST /refine | 500ms | 1s | 2s | 10s |
-| GET /health | 50ms | 100ms | 200ms | 1s |
+| Endpoint | Typical (GPU) | Typical (CPU) | Frontend timeout |
+|----------|---------------|--------------|------------------|
+| POST /analyze/ | 20–50 s | 70–120 s | 300 s |
+| POST /analyze/{id}/refine | 20–50 s | 70–120 s | 300 s |
+| GET /analyze/{id} | &lt; 100 ms (cached or store) | — | 30 s |
+| GET /health | &lt; 200 ms | — | — |
 
 ---
 
@@ -230,7 +265,7 @@ Same structure as /api/analyze response
 
 ### cURL - Analyze
 ````bash
-curl -X POST http://localhost:8000/api/analyze \
+curl -X POST http://localhost:8000/analyze/ \
   -H "Content-Type: application/json" \
   -d '{
     "scenario": "I am negotiating salary. They offered $55k but market is $60k. I have another offer at $50k.",
@@ -241,7 +276,7 @@ curl -X POST http://localhost:8000/api/analyze \
 
 ### cURL - Refine
 ````bash
-curl -X POST http://localhost:8000/api/refine \
+curl -X POST http://localhost:8000/analyze/550e8400-e29b-41d4-a716-446655440000/refine \
   -H "Content-Type: application/json" \
   -d '{
     "analysis_id": "550e8400-e29b-41d4-a716-446655440000",
@@ -255,9 +290,9 @@ curl -X POST http://localhost:8000/api/refine \
 ````python
 import httpx
 
-async with httpx.AsyncClient() as client:
+async with httpx.AsyncClient(timeout=300.0) as client:
     response = await client.post(
-        "http://localhost:8000/api/analyze",
+        "http://localhost:8000/analyze/",
         json={
             "scenario": "Salary negotiation scenario...",
             "language": "en"

@@ -328,8 +328,8 @@ class AnalysisResponse(BaseModel):
     """
     Complete analysis result.
     
-    This is the main response returned by POST /api/analyze
-    and POST /api/refine endpoints.
+    This is the main response returned by POST /analyze/,
+    GET /analyze/{id}, and POST /analyze/{id}/refine.
     
     Example:
         {

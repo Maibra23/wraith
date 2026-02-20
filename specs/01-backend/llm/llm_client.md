@@ -2,15 +2,17 @@
 
 ## Overview
 
-The LLM client layer provides a single abstraction over text-generation backends. The application uses **cloud models (HuggingFace)** by default when `HF_TOKEN` is set; otherwise it falls back to **local Ollama (QwenClient)**.
+**Current implementation (as of 2026):** The application uses a **local LLM** only. No HuggingFace or Ollama in the default path.
 
-- **get_llm_client()** – Factory that returns the configured default client (HuggingFace if `HF_TOKEN` set, else QwenClient).
-- **LLMBase** – Abstract interface implemented by all clients.
-- **LLMConfig** – Dataclass for client configuration (defaults apply to local Ollama).
-- **QwenClient** – Ollama-backed client (local Docker).
-- **HuggingFaceClient** – HuggingFace Router API client (cloud; primary when configured).
+- **Provider:** `backend/src/llm/local_provider.py` (LocalLLMProvider) — llama-cpp-python with GGUF models (e.g. Qwen3).
+- **Config:** `backend/src/llm/config.py` — `LocalLLMConfig.from_env()`; env vars use `WRAITH_` prefix (e.g. `WRAITH_MODEL_DIR`, `WRAITH_PRIMARY_MODEL`).
+- **Entry point:** `get_llm_provider()` in `backend/src/llm/__init__.py` returns the local provider. GPU/CPU fallback; 90% VRAM cap; Qwen3 thinking tag handling.
+- **LLMBase** – Abstract interface; LocalLLMProvider implements it.
+- **LLMService** – `backend/src/llm/service.py` wraps the provider for parse, disambiguate, explain, surface_assumptions.
 
 Critical constraint: The LLM is used for parsing, disambiguation, and explanation only. It does **not** compute equilibria or perform mathematical operations.
+
+The sections below may describe alternative or legacy backends (Ollama, HuggingFace); the live code path is local GGUF only.
 
 ---
 

@@ -1,33 +1,127 @@
 "use client";
 
 import * as React from "react";
+import { createPortal } from "react-dom";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
 import type { GameTreeNode, GameTreeEdge } from "@/types/analysis";
 
-interface GameTreeProps {
-  nodes: GameTreeNode[];
-  edges: GameTreeEdge[];
-  className?: string;
+// ─────────────────────────────────────────────────────────────────────────────
+// Layout constants
+// ─────────────────────────────────────────────────────────────────────────────
+
+const NODE_H = 44;
+const NODE_W_TERMINAL = 52;
+const NODE_W_MIN = 64;
+const NODE_W_MAX = 130;
+const LEVEL_GAP_Y = 112;
+const NODE_GAP = 32;
+const CHAR_W = 6.0;
+const PADDING_X = 18;
+
+function decisionNodeWidth(text: string): number {
+  return Math.min(NODE_W_MAX, Math.max(NODE_W_MIN, text.length * CHAR_W + PADDING_X * 2));
 }
 
-// Layout constants
-const NODE_W = 110;
-const NODE_H = 56;
-const LEVEL_GAP_Y = 100;
-const MIN_GAP_X = 140;
+function clamp(val: number, lo: number, hi: number): number {
+  return Math.max(lo, Math.min(val, hi));
+}
+
+function trunc(text: string, max: number): string {
+  if (!text || text.length <= max) return text;
+  return text.slice(0, max - 1) + "\u2026";
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Symbolic mapping  (S1/S2 sender, R1/R2 receiver, T1/T2 terminals)
+// ─────────────────────────────────────────────────────────────────────────────
+
+type LegendColorClass = "blue" | "green" | "muted";
+
+interface LegendItem {
+  code: string;
+  text: string;
+  colorClass: LegendColorClass;
+}
+
+interface SymbolicMap {
+  edgeCode: (e: GameTreeEdge) => string;
+  terminalCode: (nodeId: string) => string;
+  legend: LegendItem[];
+}
+
+function buildSymbolicMap(nodes: GameTreeNode[], edges: GameTreeEdge[]): SymbolicMap {
+  const parentSet = new Set<string>(edges.map((e) => e.to));
+  const rootId = (nodes.find((n) => !parentSet.has(n.id)) ?? nodes[0])?.id ?? "";
+  const terminalIds = new Set(nodes.filter((n) => n.is_terminal).map((n) => n.id));
+
+  // Sender actions — edges from root, in appearance order
+  const senderMap = new Map<string, string>();
+  let si = 1;
+  for (const e of edges) {
+    if (e.from === rootId && !senderMap.has(e.action)) {
+      senderMap.set(e.action, `S${si++}`);
+    }
+  }
+
+  // Receiver actions — edges from non-root decision nodes, in appearance order
+  const receiverMap = new Map<string, string>();
+  let ri = 1;
+  for (const e of edges) {
+    if (e.from !== rootId && !terminalIds.has(e.from) && !receiverMap.has(e.action)) {
+      receiverMap.set(e.action, `R${ri++}`);
+    }
+  }
+
+  // Terminal codes — preserve BFS order (backend emits nodes in BFS order)
+  const terminalMap = new Map<string, string>();
+  let ti = 1;
+  for (const n of nodes) {
+    if (n.is_terminal) terminalMap.set(n.id, `T${ti++}`);
+  }
+
+  function edgeCode(e: GameTreeEdge): string {
+    if (e.from === rootId) return senderMap.get(e.action) ?? trunc(e.action, 4);
+    return receiverMap.get(e.action) ?? trunc(e.action, 4);
+  }
+
+  function terminalCode(nodeId: string): string {
+    return terminalMap.get(nodeId) ?? "T?";
+  }
+
+  // Legend — S first, R second, T last
+  const legend: LegendItem[] = [];
+  for (const [action, code] of senderMap) {
+    legend.push({ code, text: action, colorClass: "blue" });
+  }
+  for (const [action, code] of receiverMap) {
+    legend.push({ code, text: action, colorClass: "green" });
+  }
+  for (const [id, code] of terminalMap) {
+    const n = nodes.find((x) => x.id === id);
+    const payStr = n?.payoffs ? `(${Object.values(n.payoffs).join(", ")})` : "";
+    legend.push({ code, text: payStr || n?.label || id, colorClass: "muted" });
+  }
+
+  return { edgeCode, terminalCode, legend };
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Layout  (leaves first, parents centered over children)
+// ─────────────────────────────────────────────────────────────────────────────
 
 interface LayoutNode extends GameTreeNode {
   x: number;
   y: number;
   depth: number;
+  nw: number;
 }
 
 function buildLayout(
   nodes: GameTreeNode[],
   edges: GameTreeEdge[]
-): { laid: LayoutNode[]; width: number; height: number } {
-  if (nodes.length === 0) return { laid: [], width: 0, height: 0 };
+): { laid: LayoutNode[]; svgW: number; svgH: number } {
+  if (nodes.length === 0) return { laid: [], svgW: 0, svgH: 0 };
 
   const childMap = new Map<string, string[]>();
   const parentSet = new Set<string>();
@@ -37,86 +131,293 @@ function buildLayout(
     parentSet.add(e.to);
   }
 
-  const roots = nodes.filter((n) => !parentSet.has(n.id));
-  const root = roots[0] ?? nodes[0];
+  const root = nodes.find((n) => !parentSet.has(n.id)) ?? nodes[0];
 
-  // BFS to assign depths
   const depthMap = new Map<string, number>();
-  const queue: string[] = [root.id];
+  const bfsOrder: string[] = [];
+  const q: string[] = [root.id];
   depthMap.set(root.id, 0);
-  while (queue.length > 0) {
-    const cur = queue.shift()!;
-    const children = childMap.get(cur) ?? [];
-    for (const c of children) {
+  while (q.length) {
+    const cur = q.shift()!;
+    bfsOrder.push(cur);
+    for (const c of childMap.get(cur) ?? []) {
       if (!depthMap.has(c)) {
         depthMap.set(c, depthMap.get(cur)! + 1);
-        queue.push(c);
+        q.push(c);
       }
     }
   }
 
-  // Group by depth
-  const levels = new Map<number, GameTreeNode[]>();
-  let maxDepth = 0;
-  for (const n of nodes) {
-    const d = depthMap.get(n.id) ?? 0;
-    maxDepth = Math.max(maxDepth, d);
+  let maxD = 0;
+  const levels = new Map<number, string[]>();
+  for (const id of bfsOrder) {
+    const d = depthMap.get(id)!;
+    maxD = Math.max(maxD, d);
     if (!levels.has(d)) levels.set(d, []);
-    levels.get(d)!.push(n);
+    levels.get(d)!.push(id);
   }
 
-  // Assign x positions per level
-  let maxWidth = 0;
-  const laid: LayoutNode[] = [];
-  for (let d = 0; d <= maxDepth; d++) {
-    const lvl = levels.get(d) ?? [];
-    const totalW = lvl.length * MIN_GAP_X;
-    maxWidth = Math.max(maxWidth, totalW);
+  const widths = new Map<string, number>();
+  for (const n of nodes) {
+    widths.set(
+      n.id,
+      n.is_terminal ? NODE_W_TERMINAL : decisionNodeWidth(n.player ?? n.label ?? "")
+    );
   }
 
-  for (let d = 0; d <= maxDepth; d++) {
-    const lvl = levels.get(d) ?? [];
-    const startX = (maxWidth - lvl.length * MIN_GAP_X) / 2;
-    for (let i = 0; i < lvl.length; i++) {
-      laid.push({
-        ...lvl[i],
-        x: startX + i * MIN_GAP_X + MIN_GAP_X / 2,
-        y: d * LEVEL_GAP_Y + NODE_H,
-        depth: d,
-      });
+  const posX = new Map<string, number>();
+  let cursor = NODE_GAP;
+
+  for (const id of levels.get(maxD) ?? []) {
+    const w = widths.get(id) ?? NODE_W_MIN;
+    posX.set(id, cursor + w / 2);
+    cursor += w + NODE_GAP;
+  }
+  for (let d = maxD - 1; d >= 0; d--) {
+    for (const id of levels.get(d) ?? []) {
+      const children = childMap.get(id) ?? [];
+      if (children.length > 0) {
+        const xs = children.map((c) => posX.get(c) ?? 0);
+        posX.set(id, xs.reduce((a, b) => a + b, 0) / xs.length);
+      } else {
+        const w = widths.get(id) ?? NODE_W_MIN;
+        posX.set(id, cursor + w / 2);
+        cursor += w + NODE_GAP;
+      }
     }
   }
 
-  return {
-    laid,
-    width: Math.max(maxWidth, MIN_GAP_X) + NODE_W,
-    height: (maxDepth + 1) * LEVEL_GAP_Y + NODE_H * 2,
-  };
+  const svgW = Math.max(cursor + NODE_GAP, 280);
+  const svgH = Math.max((maxD + 1) * LEVEL_GAP_Y + NODE_H * 2 + 24, 180);
+
+  const laid: LayoutNode[] = nodes.map((n) => ({
+    ...n,
+    x: posX.get(n.id) ?? 0,
+    y: (depthMap.get(n.id) ?? 0) * LEVEL_GAP_Y + NODE_H,
+    depth: depthMap.get(n.id) ?? 0,
+    nw: widths.get(n.id) ?? NODE_W_MIN,
+  }));
+
+  return { laid, svgW, svgH };
 }
 
-const PLAYER_COLORS: Record<string, string> = {
-  "Player 1": "#3b82f6",
-  "Player 2": "#22c55e",
-  "Player 3": "#f59e0b",
-  Nature: "#a855f7",
+// ─────────────────────────────────────────────────────────────────────────────
+// Player colors
+// ─────────────────────────────────────────────────────────────────────────────
+
+const PALETTE = ["#3b82f6", "#22c55e", "#f59e0b", "#a855f7", "#ec4899"];
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SVG sub-components
+// ─────────────────────────────────────────────────────────────────────────────
+
+/** Monospaced code pill rendered in SVG — for edge action codes. */
+function CodePill({
+  x, y, code, fill, weight = 600,
+}: {
+  x: number; y: number; code: string; fill: string; weight?: number;
+}) {
+  const bw = Math.max(code.length * 6.5 + 12, 22);
+  const bh = 15;
+  return (
+    <g>
+      <rect
+        x={x - bw / 2} y={y - bh + 3}
+        width={bw} height={bh}
+        rx={4}
+        fill="rgba(13,13,15,0.95)"
+        stroke={fill}
+        strokeWidth={0.75}
+        strokeOpacity={0.5}
+      />
+      <text
+        x={x} y={y}
+        textAnchor="middle"
+        fontSize={9}
+        fontWeight={weight}
+        fontFamily="ui-monospace, monospace"
+        fill={fill}
+      >
+        {code}
+      </text>
+    </g>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tooltip  — portal to document.body so GlassCard's backdrop-filter / framer-
+// motion transforms don't create a containing block that clips position:fixed
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface TipState {
+  vx: number;
+  vy: number;
+  code: string;
+  codeColor: string;
+  title: string;
+  lines: string[];
+  prob?: number;
+  isEq?: boolean;
+}
+
+function Tooltip({ t }: { t: TipState }) {
+  const W = 240;
+  const MARGIN = 10;
+  const vw = typeof window !== "undefined" ? window.innerWidth : 800;
+  const vh = typeof window !== "undefined" ? window.innerHeight : 600;
+
+  const left = clamp(t.vx - W / 2, MARGIN, vw - W - MARGIN);
+  // Prefer above cursor; flip below if near top of viewport
+  const top = t.vy > 140 ? t.vy - 120 : t.vy + 22;
+
+  const el = (
+    <div
+      style={{
+        position: "fixed",
+        left,
+        top: clamp(top, MARGIN, vh - MARGIN),
+        width: W,
+        zIndex: 9999,
+        pointerEvents: "none",
+      }}
+      className="rounded-xl border border-white/10 bg-[#111113]/95 backdrop-blur-md p-3.5 shadow-2xl"
+    >
+      {/* Code badge + title */}
+      <div className="flex items-start gap-2 mb-2">
+        <span
+          className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-mono font-bold leading-tight"
+          style={{ color: t.codeColor, background: `${t.codeColor}22` }}
+        >
+          {t.code}
+        </span>
+        <span className="min-w-0 text-[11px] font-medium text-zinc-200 leading-snug break-words">
+          {t.title}
+        </span>
+      </div>
+
+      {/* Detail lines */}
+      {t.lines.map((line, i) => (
+        <p key={i} className="text-[10px] text-zinc-400 leading-relaxed mt-0.5">{line}</p>
+      ))}
+
+      {/* Belief probability bar */}
+      {t.prob != null && (
+        <div className="mt-2.5">
+          <div className="flex justify-between text-[9px] text-zinc-500 mb-1">
+            <span>Posterior confidence</span>
+            <span className="font-mono">{Math.round(t.prob * 100)}%</span>
+          </div>
+          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+            <div
+              className="h-full rounded-full"
+              style={{
+                width: `${Math.round(t.prob * 100)}%`,
+                background:
+                  t.prob >= 0.7 ? "#22c55e" : t.prob >= 0.4 ? "#eab308" : "#ef4444",
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Equilibrium indicator */}
+      {t.isEq && (
+        <div className="mt-2 flex items-center gap-1.5 text-[9px] font-semibold text-blue-400">
+          <span className="text-[8px]">&#9670;</span>
+          <span>Equilibrium path</span>
+        </div>
+      )}
+    </div>
+  );
+
+  // Portal to document.body — escapes GlassCard's backdrop-filter / motion.div
+  // transform containing block that would otherwise clip position:fixed
+  if (typeof document === "undefined") return null;
+  return createPortal(el, document.body);
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Legend pills above SVG
+// ─────────────────────────────────────────────────────────────────────────────
+
+const LEGEND_COLORS: Record<LegendColorClass, string> = {
+  blue: "#3b82f6",
+  green: "#22c55e",
+  muted: "#71717a",
 };
 
-function getPlayerColor(player?: string): string {
-  if (!player) return "#71717a";
-  return PLAYER_COLORS[player] ?? "#71717a";
+function Legend({ items }: { items: LegendItem[] }) {
+  if (items.length === 0) return null;
+  return (
+    <div className="flex flex-wrap gap-1.5 pb-3">
+      {items.map(({ code, text, colorClass }) => {
+        const color = LEGEND_COLORS[colorClass];
+        return (
+          <span
+            key={code}
+            className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px]"
+            style={{ borderColor: `${color}40`, background: `${color}0f` }}
+            title={text}
+          >
+            <span className="font-mono font-bold" style={{ color }}>{code}</span>
+            <span className="text-zinc-500 max-w-[72px] truncate">{text}</span>
+          </span>
+        );
+      })}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// GameTree
+// ─────────────────────────────────────────────────────────────────────────────
+
+interface GameTreeProps {
+  nodes: GameTreeNode[];
+  edges: GameTreeEdge[];
+  className?: string;
 }
 
 export function GameTree({ nodes, edges, className }: GameTreeProps) {
-  const { laid, width, height } = React.useMemo(
-    () => buildLayout(nodes, edges),
-    [nodes, edges]
-  );
+  const { laid, svgW, svgH } = React.useMemo(() => buildLayout(nodes, edges), [nodes, edges]);
+  const sym = React.useMemo(() => buildSymbolicMap(nodes, edges), [nodes, edges]);
 
   const nodeMap = React.useMemo(() => {
     const m = new Map<string, LayoutNode>();
     for (const n of laid) m.set(n.id, n);
     return m;
   }, [laid]);
+
+  // Stable player → color mapping
+  const colorPalette = React.useMemo(() => {
+    const m = new Map<string, string>();
+    let i = 0;
+    for (const n of nodes) {
+      if (n.player && !m.has(n.player)) m.set(n.player, PALETTE[i++ % PALETTE.length]);
+    }
+    return m;
+  }, [nodes]);
+
+  const [tip, setTip] = React.useState<TipState | null>(null);
+
+  // Dismiss tooltip on Escape; clear on unmount (portal cleanup)
+  React.useEffect(() => {
+    const h = (e: KeyboardEvent) => { if (e.key === "Escape") setTip(null); };
+    window.addEventListener("keydown", h);
+    return () => {
+      window.removeEventListener("keydown", h);
+      setTip(null);
+    };
+  }, []);
+
+  // Viewport coords from mouse or touch event
+  function vpos(e: React.MouseEvent | React.TouchEvent): { vx: number; vy: number } {
+    if ("touches" in e && e.touches.length > 0) {
+      return { vx: e.touches[0].clientX, vy: e.touches[0].clientY };
+    }
+    const me = e as React.MouseEvent;
+    return { vx: me.clientX, vy: me.clientY };
+  }
 
   if (laid.length === 0) {
     return (
@@ -126,159 +427,268 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
     );
   }
 
-  const svgW = Math.max(width, 300);
-  const svgH = Math.max(height, 200);
-
   return (
     <GlassCard className={cn("p-4 overflow-x-auto", className)}>
-      <svg
-        viewBox={`0 0 ${svgW} ${svgH}`}
-        className="w-full"
-        style={{ minWidth: 300, maxHeight: 500 }}
-        role="img"
-        aria-label="Game tree showing sequential decisions and equilibrium path"
-      >
-        {/* Edges */}
-        {edges.map((e, i) => {
-          const from = nodeMap.get(e.from);
-          const to = nodeMap.get(e.to);
-          if (!from || !to) return null;
-          const isEq = e.is_equilibrium_path;
-          const midY = (from.y + NODE_H / 2 + to.y - NODE_H / 2) / 2;
-          const offsetX = (from.x + to.x) / 2 + (to.x > from.x ? 8 : -8);
-          const hasBelief = e.belief_label != null;
-          const prob = e.belief_probability ?? 0.5;
-          const beliefColor = hasBelief
-            ? prob >= 0.7
-              ? "#22c55e"
-              : prob >= 0.4
-                ? "#eab308"
-                : "#ef4444"
-            : "#71717a";
-          return (
-            <g key={`e-${i}`}>
-              <line
-                x1={from.x}
-                y1={from.y + NODE_H / 2}
-                x2={to.x}
-                y2={to.y - NODE_H / 2}
-                stroke={isEq ? "#3b82f6" : "#52525b"}
-                strokeWidth={isEq ? 2.5 : 1.5}
-                strokeDasharray={isEq ? undefined : "4 2"}
-              />
-              {/* Action label on edge */}
-              <text
-                x={offsetX}
-                y={midY}
-                textAnchor="middle"
-                className="text-[10px]"
-                fill={isEq ? "#60a5fa" : "#a1a1aa"}
-                fontWeight={isEq ? 600 : 400}
+      <Legend items={sym.legend} />
+
+      <div onMouseLeave={() => setTip(null)}>
+        <svg
+          viewBox={`0 0 ${svgW} ${svgH}`}
+          className="w-full"
+          style={{ minWidth: 280, maxHeight: 520 }}
+          role="img"
+          aria-label="Game tree showing sequential decisions and equilibrium path"
+        >
+          {/* ── Edges ── */}
+          {edges.map((e, i) => {
+            const from = nodeMap.get(e.from);
+            const to = nodeMap.get(e.to);
+            if (!from || !to) return null;
+
+            const isEq = !!e.is_equilibrium_path;
+            const code = sym.edgeCode(e);
+            const rawColor = code.startsWith("S") ? "#3b82f6" : "#22c55e";
+            const codeColor = isEq ? "#60a5fa" : rawColor;
+            const strokeColor = isEq ? "#3b82f6" : "#3f3f46";
+
+            const x1 = from.x, y1 = from.y + NODE_H / 2;
+            const x2 = to.x,   y2 = to.y - NODE_H / 2;
+
+            // Code pill at 38%, belief dot at 68%
+            const ax = x1 + (x2 - x1) * 0.38, ay = y1 + (y2 - y1) * 0.38;
+            const bx = x1 + (x2 - x1) * 0.68, by = y1 + (y2 - y1) * 0.68;
+
+            const hasBelief = e.belief_label != null;
+            const prob = e.belief_probability ?? 0.5;
+            const dotColor = prob >= 0.7 ? "#22c55e" : prob >= 0.4 ? "#eab308" : "#ef4444";
+
+            function onEdgeEnter(ev: React.MouseEvent | React.TouchEvent) {
+              const { vx, vy } = vpos(ev);
+              const fromNode = nodeMap.get(e.from);
+              const toNode   = nodeMap.get(e.to);
+              const fromLabel = fromNode?.player ?? fromNode?.label ?? "?";
+              const toLabel   = toNode?.is_terminal
+                ? sym.terminalCode(e.to)
+                : (toNode?.player ?? toNode?.label ?? "?");
+
+              const lines = [
+                `Full action: \u201c${e.action}\u201d`,
+                `From: ${fromLabel}`,
+                `To: ${toLabel}`,
+              ];
+              if (e.probability != null && !hasBelief) {
+                lines.push(`Probability: ${Math.round(e.probability * 100)}%`);
+              }
+              if (isEq) {
+                lines.push("This action is on the equilibrium path");
+              }
+              setTip({ vx, vy, code, codeColor, title: e.action, lines, isEq });
+            }
+
+            function onBeliefEnter(ev: React.MouseEvent | React.TouchEvent) {
+              const { vx, vy } = vpos(ev);
+              setTip({
+                vx, vy,
+                code: "b",
+                codeColor: dotColor,
+                title: e.belief_label ?? "Posterior belief",
+                lines: [
+                  `After observing: \u201c${e.action}\u201d`,
+                  "Receiver\u2019s updated belief about sender type",
+                ],
+                prob,
+                isEq,
+              });
+            }
+
+            return (
+              <g key={`e-${i}`}>
+                {/* Visible edge line */}
+                <line
+                  x1={x1} y1={y1} x2={x2} y2={y2}
+                  stroke={strokeColor}
+                  strokeWidth={isEq ? 2.5 : 1.5}
+                  strokeDasharray={isEq ? undefined : "5 3"}
+                />
+                {/* Wide invisible hit-area for easier hovering */}
+                <line
+                  x1={x1} y1={y1} x2={x2} y2={y2}
+                  stroke="transparent"
+                  strokeWidth={14}
+                  style={{ cursor: "default" }}
+                  onMouseEnter={onEdgeEnter}
+                  onTouchStart={onEdgeEnter}
+                />
+
+                {/* Symbolic action code */}
+                <CodePill x={ax} y={ay} code={code} fill={codeColor} weight={isEq ? 700 : 500} />
+
+                {/* Probability (non-signaling) */}
+                {e.probability != null && !hasBelief && (
+                  <CodePill
+                    x={bx} y={by}
+                    code={`${Math.round(e.probability * 100)}%`}
+                    fill="#52525b"
+                    weight={400}
+                  />
+                )}
+
+                {/* Belief dot (signaling games) */}
+                {hasBelief && (
+                  <g style={{ cursor: "default" }}>
+                    <circle cx={bx} cy={by} r={5} fill={dotColor} opacity={0.88} />
+                    <circle cx={bx} cy={by} r={5} fill="none" stroke={dotColor} strokeWidth={1.2} opacity={0.35} />
+                    {/* Larger invisible hit area */}
+                    <circle
+                      cx={bx} cy={by} r={11} fill="transparent"
+                      onMouseEnter={onBeliefEnter}
+                      onTouchStart={onBeliefEnter}
+                    />
+                  </g>
+                )}
+              </g>
+            );
+          })}
+
+          {/* ── Nodes ── */}
+          {laid.map((n) => {
+            const isTerm = !!n.is_terminal;
+            const isEq   = !!n.is_equilibrium_path;
+            const color  = colorPalette.get(n.player ?? "") ?? "#71717a";
+            const halfW  = n.nw / 2;
+            const halfH  = NODE_H / 2;
+            const tcode  = isTerm ? sym.terminalCode(n.id) : null;
+
+            function onNodeEnter(ev: React.MouseEvent | React.TouchEvent) {
+              const { vx, vy } = vpos(ev);
+              if (isTerm) {
+                const entries = Object.entries(n.payoffs ?? {});
+                const lines: string[] = [];
+                lines.push(`Outcome: ${n.label ?? "Terminal"}`);
+                if (entries.length) {
+                  lines.push(""); // spacer
+                  for (const [p, v] of entries) {
+                    lines.push(`  ${p}: ${v}`);
+                  }
+                } else {
+                  lines.push("No payoff data available");
+                }
+                setTip({
+                  vx, vy,
+                  code: tcode!,
+                  codeColor: isEq ? "#60a5fa" : "#71717a",
+                  title: `Terminal node ${tcode}`,
+                  lines,
+                  isEq,
+                });
+              } else {
+                // Find outgoing edge actions for this decision node
+                const outActions = edges
+                  .filter((e) => e.from === n.id)
+                  .map((e) => sym.edgeCode(e));
+                const lines: string[] = [];
+                lines.push(`Player: ${n.player ?? "Unknown"}`);
+                if (n.label && n.label !== n.player) {
+                  lines.push(`Role: ${n.label}`);
+                }
+                if (outActions.length > 0) {
+                  lines.push(`Available actions: ${outActions.join(", ")}`);
+                }
+                setTip({
+                  vx, vy,
+                  code: n.player ?? "?",
+                  codeColor: color,
+                  title: "Decision node",
+                  lines,
+                  isEq,
+                });
+              }
+            }
+
+            return (
+              <g
+                key={n.id}
+                style={{ cursor: "default" }}
+                onMouseEnter={onNodeEnter}
+                onTouchStart={onNodeEnter}
               >
-                {e.action}
-              </text>
-              {e.probability != null && !hasBelief && (
-                <text
-                  x={offsetX}
-                  y={midY + 12}
-                  textAnchor="middle"
-                  className="text-[9px]"
-                  fill="#71717a"
-                >
-                  p={e.probability}
-                </text>
-              )}
-              {hasBelief && (
-                <g>
-                  <title>
-                    {`After seeing ${e.action}, receiver belief: ${e.belief_label ?? ""}. ${Math.round((e.belief_probability ?? 0.5) * 100)}% confidence.`}
-                  </title>
+                {/* Node shape */}
+                {isTerm ? (
+                  <rect
+                    x={n.x - halfW} y={n.y - halfH}
+                    width={n.nw} height={NODE_H}
+                    rx={6}
+                    fill={isEq ? "rgba(59,130,246,0.14)" : "rgba(28,28,32,0.92)"}
+                    stroke={isEq ? "#3b82f6" : "#3f3f46"}
+                    strokeWidth={isEq ? 2 : 1}
+                  />
+                ) : (
+                  <ellipse
+                    cx={n.x} cy={n.y}
+                    rx={halfW} ry={halfH}
+                    fill={isEq ? "rgba(59,130,246,0.12)" : "rgba(28,28,32,0.92)"}
+                    stroke={color}
+                    strokeWidth={isEq ? 2.2 : 1.5}
+                  />
+                )}
+
+                {/* Decision node — player name + situation label */}
+                {!isTerm && (
+                  <>
+                    {n.player && (
+                      <text
+                        x={n.x} y={n.y - 7}
+                        textAnchor="middle"
+                        fontSize={9} fontWeight={700}
+                        fill={color}
+                      >
+                        {trunc(n.player, 14)}
+                      </text>
+                    )}
+                    <text
+                      x={n.x} y={n.y + (n.player ? 8 : 2)}
+                      textAnchor="middle"
+                      fontSize={8.5}
+                      fill="#71717a"
+                    >
+                      {trunc(n.label ?? "", 16)}
+                    </text>
+                  </>
+                )}
+
+                {/* Terminal node — symbolic T-code */}
+                {isTerm && (
                   <text
-                    x={offsetX}
-                    y={midY + 12}
+                    x={n.x} y={n.y + 5}
                     textAnchor="middle"
-                    className="text-[9px]"
-                    fill={beliefColor}
+                    fontSize={12} fontWeight={700}
+                    fontFamily="ui-monospace, monospace"
+                    fill={isEq ? "#60a5fa" : "#71717a"}
                   >
-                    {e.belief_label}
+                    {tcode}
                   </text>
-                </g>
-              )}
-            </g>
-          );
-        })}
+                )}
 
-        {/* Nodes */}
-        {laid.map((n) => {
-          const isTerminal = n.is_terminal;
-          const isEqPath = n.is_equilibrium_path;
-          const color = getPlayerColor(n.player);
-          const halfW = NODE_W / 2;
-          const halfH = NODE_H / 2;
+                {/* Payoffs below terminal */}
+                {isTerm && n.payoffs && Object.keys(n.payoffs).length > 0 && (
+                  <text
+                    x={n.x} y={n.y + halfH + 13}
+                    textAnchor="middle"
+                    fontSize={8.5}
+                    fill={isEq ? "#60a5fa" : "#71717a"}
+                    fontWeight={isEq ? 600 : 400}
+                  >
+                    ({Object.values(n.payoffs).join(", ")})
+                  </text>
+                )}
+              </g>
+            );
+          })}
+        </svg>
+      </div>
 
-          return (
-            <g key={n.id}>
-              {isTerminal ? (
-                <rect
-                  x={n.x - halfW}
-                  y={n.y - halfH}
-                  width={NODE_W}
-                  height={NODE_H}
-                  rx={8}
-                  fill={isEqPath ? "rgba(59,130,246,0.15)" : "rgba(39,39,42,0.8)"}
-                  stroke={isEqPath ? "#3b82f6" : "#52525b"}
-                  strokeWidth={isEqPath ? 2 : 1}
-                />
-              ) : (
-                <ellipse
-                  cx={n.x}
-                  cy={n.y}
-                  rx={halfW}
-                  ry={halfH}
-                  fill={isEqPath ? "rgba(59,130,246,0.12)" : "rgba(39,39,42,0.8)"}
-                  stroke={color}
-                  strokeWidth={isEqPath ? 2 : 1.5}
-                />
-              )}
-              {/* Player label */}
-              {n.player && (
-                <text
-                  x={n.x}
-                  y={n.y - 6}
-                  textAnchor="middle"
-                  className="text-[10px] font-medium"
-                  fill={color}
-                >
-                  {n.player}
-                </text>
-              )}
-              {/* Node label */}
-              <text
-                x={n.x}
-                y={n.y + (n.player ? 8 : 2)}
-                textAnchor="middle"
-                className="text-[10px]"
-                fill="#e4e4e7"
-              >
-                {n.label}
-              </text>
-              {/* Terminal payoffs */}
-              {isTerminal && n.payoffs && (
-                <text
-                  x={n.x}
-                  y={n.y + halfH + 14}
-                  textAnchor="middle"
-                  className="text-[9px]"
-                  fill={isEqPath ? "#60a5fa" : "#a1a1aa"}
-                  fontWeight={isEqPath ? 600 : 400}
-                >
-                  ({Object.values(n.payoffs).join(", ")})
-                </text>
-              )}
-            </g>
-          );
-        })}
-      </svg>
+      {/* Floating tooltip — rendered outside SVG to avoid clip issues */}
+      {tip && <Tooltip t={tip} />}
     </GlassCard>
   );
 }
