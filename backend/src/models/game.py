@@ -437,6 +437,10 @@ class EquilibriumResult(BaseModel):
         default=None,
         description="For signaling games: posterior belief per sender action (signal -> probability in [0,1]). Used by game tree visualization."
     )
+    receiver_strategy_by_signal: Optional[Dict[str, str]] = Field(
+        default=None,
+        description="For signaling games: receiver's equilibrium action per observed signal (sender_action -> receiver_action). Used by game tree to highlight contingent strategy."
+    )
 
 
 class BargainingSolution(BaseModel):

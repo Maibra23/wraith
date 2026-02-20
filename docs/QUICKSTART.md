@@ -92,7 +92,7 @@ From the moment the user clicks **Analyze** until the results page is shown:
 | CPU fallback       | 70–120 s    | No GPU or VRAM cap exceeded     |
 | CPU (worst case)   | up to ~3 min| Long inference timeout (180 s)  |
 
-The frontend request timeout is 120 seconds; the backend inference timeout is 180 seconds so CPU runs can complete.
+The frontend request timeout for analyze/refine is 300 seconds; the backend inference timeout is 180 seconds so CPU runs can complete.
 
 ## Docker setup
 

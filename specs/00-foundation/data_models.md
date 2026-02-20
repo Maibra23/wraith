@@ -14,7 +14,7 @@ These are the Pydantic models that enforce structure and validation across the e
 
 **File**: `backend/src/models/requests.py`
 ````python
-from pydantic import BaseModel, Field, validator
+from pydantic import BaseModel, Field, field_validator
 
 class AnalyzeRequest(BaseModel):
     """
@@ -42,18 +42,21 @@ class AnalyzeRequest(BaseModel):
         description="If true, force local LLM (no API calls)"
     )
     
-    @validator('scenario')
-    def scenario_must_not_be_empty(cls, v):
-        if not v.strip():
+    @field_validator('scenario')
+    @classmethod
+    def scenario_must_not_be_empty(cls, v: str) -> str:
+        stripped = v.strip()
+        if not stripped:
             raise ValueError('Scenario cannot be empty or whitespace only')
-        return v.strip()
+        return stripped
     
-    @validator('language')
-    def language_must_be_valid(cls, v):
-        v = v.lower()
-        if v not in ['en', 'sv']:
+    @field_validator('language')
+    @classmethod
+    def language_must_be_valid(cls, v: str) -> str:
+        normalized = v.lower()
+        if normalized not in ['en', 'sv']:
             raise ValueError('Language must be "en" or "sv"')
-        return v
+        return normalized
 ````
 
 ### RefineRequest
@@ -80,8 +83,9 @@ class RefineRequest(BaseModel):
         description="Parameter name to new value mapping"
     )
     
-    @validator('analysis_id')
-    def validate_uuid_format(cls, v):
+    @field_validator('analysis_id')
+    @classmethod
+    def validate_uuid_format(cls, v: str) -> str:
         import uuid
         try:
             uuid.UUID(v)
@@ -98,7 +102,7 @@ class RefineRequest(BaseModel):
 
 **File**: `backend/src/models/responses.py`
 ````python
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from typing import Optional
 
 class Classification(BaseModel):
@@ -121,10 +125,14 @@ class Solution(BaseModel):
     equilibrium: Equilibrium
 
 class Explanation(BaseModel):
-    """Plain-language explanation"""
-    reasoning: str  # Markdown format
-    tradeoffs: str  # Markdown format
-    assumptions: list[str]
+    """Structured plain-language explanation; all text fields support Markdown."""
+    summary: str = ""           # 2-3 sentence situation overview
+    action: str = ""            # Recommended action and rationale
+    opponent_perspective: str = ""  # Other party's incentives
+    outcome: str = ""           # Expected results if advice is followed
+    insights: str = ""          # Game theory principles that apply
+    caveats: str = ""           # Assumptions and when recommendation might change
+    assumptions: list[str] = [] # Key assumptions underlying the analysis
 
 class InteractiveParam(BaseModel):
     """Adjustable parameter for what-if analysis"""
@@ -135,9 +143,12 @@ class InteractiveParam(BaseModel):
     label: str
 
 class Visualization(BaseModel):
-    """Visualization data"""
-    type: str  # "matrix", "tree", "bar", "none"
+    """Visualization data; multiple per analysis (e.g. matrix + bar + simplex)."""
+    type: str  # "matrix", "bar", "game_tree", "pareto_frontier", "timeline", "strategy_simplex", "shapley_breakdown", "none"
+    title: str = ""
+    description: str = ""
     data: dict  # Structure varies by type
+    priority: Optional[str] = None  # "primary", "secondary", "advanced"
 
 class Metadata(BaseModel):
     """Analysis metadata"""
@@ -147,17 +158,17 @@ class Metadata(BaseModel):
 
 class AnalysisResponse(BaseModel):
     """
-    Complete analysis result
-    
-    This is returned by POST /api/analyze and POST /api/refine
+    Complete analysis result.
+    Returned by POST /analyze/, GET /analyze/{id}, and POST /analyze/{id}/refine.
     """
     analysis_id: str
     classification: Classification
     solution: Solution
     explanation: Explanation
     interactive_params: dict[str, InteractiveParam]
-    visualization: Visualization
+    visualization: list[Visualization]  # One or more visualizations per analysis
     metadata: Metadata
+    warnings: list[str] = []  # Non-fatal warnings (coercion, assumptions, etc.)
 ````
 
 ### ErrorResponse
@@ -202,10 +213,10 @@ class Payoff(BaseModel):
 
 class GameContext(BaseModel):
     """
-    Structured game elements extracted from scenario
-    
-    This is what LLM outputs when parsing context
+    Structured game elements extracted from scenario.
+    Output of LLM parse step (see backend/src/models/game.py).
     """
+    raw_scenario: str = ""  # Original natural language scenario
     players: list[Player]
     actions: dict[str, list[str]]  # player_id -> list of actions
     payoffs: list[Payoff]
@@ -213,9 +224,11 @@ class GameContext(BaseModel):
     information: str  # "complete", "incomplete", "asymmetric"
     confidence: float = Field(ge=0.0, le=1.0)
     ambiguities: list[str] = Field(default_factory=list)
+    outside_options: Optional[dict[str, float]] = None  # BATNA per player_id (bargaining)
     
-    @validator('players')
-    def must_have_players(cls, v):
+    @field_validator('players')
+    @classmethod
+    def must_have_players(cls, v: list) -> list:
         if len(v) < 2:
             raise ValueError('Game must have at least 2 players')
         if len(v) > 5:
@@ -335,41 +348,23 @@ class LLMResponse(BaseModel):
 
 ---
 
-## Session Models
+## Session Store
 
-### Session
+### SessionStore
 
-**File**: `backend/src/models/session.py`
+**File**: `backend/src/utils/session.py`
+
+Sessions are stored in memory (no Pydantic Session model). The store holds `AnalysisResult` objects keyed by `session_id`.
+
 ````python
-import time
-
-class Session(BaseModel):
-    """
-    In-memory session for analysis
-    
-    Stored in analyzer.sessions dict
-    """
-    analysis_id: str
-    result: AnalysisResponse
-    context: GameContext
-    created_at: float = Field(default_factory=time.time)
-    expires_at: float  # created_at + 3600
-    
-    def is_expired(self) -> bool:
-        """Check if session has expired"""
-        return time.time() > self.expires_at
-    
-    @classmethod
-    def create(cls, analysis_id: str, result: AnalysisResponse, context: GameContext):
-        """Create new session with 1-hour TTL"""
-        now = time.time()
-        return cls(
-            analysis_id=analysis_id,
-            result=result,
-            context=context,
-            created_at=now,
-            expires_at=now + 3600  # 1 hour
-        )
+class SessionStore:
+    """In-memory session storage with TTL (default 60 minutes)."""
+    def __init__(self, ttl_minutes: int = 60): ...
+    def save(self, result: AnalysisResult) -> str: ...
+    def get(self, session_id: str) -> Optional[AnalysisResult]: ...
+    def delete(self, session_id: str) -> bool: ...
+    def cleanup_expired(self) -> int: ...
+    def list_sessions(self) -> List[str]: ...
 ````
 
 ---
@@ -397,20 +392,11 @@ def validate_player_count(players: list) -> list:
     return players
 
 def validate_game_type(game_type: str) -> str:
-    """Ensure game type is recognized"""
-    valid_types = [
-        'prisoners_dilemma',
-        'battle_of_sexes',
-        'coordination_game',
-        'nash_bargaining',
-        'ultimatum_game',
-        'stackelberg_competition',
-        'sequential_strategic',
-        'signaling_game',
-        'auction',
-        'repeated_game'
-    ]
-    if game_type not in valid_types:
+    """Ensure game type is recognized (see backend/src/game_theory/definitions.py GameType enum)."""
+    from backend.src.game_theory.definitions import GameType
+    try:
+        GameType(game_type)
+    except ValueError:
         raise ValueError(f'Unknown game type: {game_type}')
     return game_type
 ````

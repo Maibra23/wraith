@@ -231,19 +231,22 @@ def _format_response(result: AnalysisResult, provider: Any = None) -> AnalysisRe
             interactive_params_response[param_dict["label"]] = InteractiveParam(**param_dict)
         elif "parameter" in param_dict and "current_value" in param_dict:
             # Map LLM-emitted schema to InteractiveParam schema
+            # Key by parameter name (round-trips to refine endpoint);
+            # use human-readable label for display.
             reasonable_range = param_dict.get("reasonable_range", {})
-            label = param_dict["parameter"]
+            param_key = param_dict["parameter"]
+            display_label = param_dict.get("label", param_key)
             current = param_dict["current_value"]
             if isinstance(current, (int, float)):
                 min_val = reasonable_range.get("min", current * 0.5) if isinstance(reasonable_range, dict) else current * 0.5
                 max_val = reasonable_range.get("max", current * 1.5) if isinstance(reasonable_range, dict) else current * 1.5
                 step_val = reasonable_range.get("step", (max_val - min_val) / 10) if isinstance(reasonable_range, dict) else (max_val - min_val) / 10
-                interactive_params_response[label] = InteractiveParam(
+                interactive_params_response[param_key] = InteractiveParam(
                     current=float(current),
                     min=float(min_val),
                     max=float(max_val),
                     step=float(step_val),
-                    label=label,
+                    label=display_label,
                 )
 
     visualization_response = build_visualizations(

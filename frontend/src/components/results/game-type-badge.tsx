@@ -17,8 +17,38 @@ interface GameTypeBadgeProps {
   className?: string;
 }
 
+/** Map technical classification IDs to clear, user-facing labels. Avoids jargon like "Cheap Talk". */
+const GAME_TYPE_DISPLAY_NAMES: Record<string, string> = {
+  cheap_talk: "Costless Communication",
+  beer_quiche: "Beer-Quiche Game",
+  job_market_signaling: "Job Market Signaling",
+  prisoners_dilemma: "Prisoner's Dilemma",
+  coordination: "Pure Coordination",
+  harmony: "Harmony",
+  battle_of_sexes: "Battle of the Sexes",
+  stag_hunt: "Stag Hunt",
+  chicken: "Chicken",
+  matching_pennies: "Matching Pennies",
+  deadlock: "Deadlock",
+  nash_bargaining: "Nash Bargaining",
+  ultimatum_game: "Ultimatum Game",
+  alternating_offers: "Alternating Offers",
+  divide_dollar: "Divide the Dollar",
+  stackelberg: "Stackelberg",
+  centipede: "Centipede",
+  trust_game: "Trust Game",
+  entry_deterrence: "Entry Deterrence",
+  public_goods: "Public Goods",
+  tragedy_of_commons: "Tragedy of the Commons",
+  volunteer_dilemma: "Volunteer's Dilemma",
+  minority_game: "Minority Game",
+  first_price_auction: "First-Price Auction",
+  second_price_auction: "Second-Price Auction",
+};
+
 function formatGameType(value: string): string {
-  return value
+  const key = value.toLowerCase().replace(/\s+/g, "_");
+  return GAME_TYPE_DISPLAY_NAMES[key] ?? value
     .split("_")
     .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
     .join(" ");

@@ -29,6 +29,17 @@ from backend.src.solvers.payoff_matrix import PayoffMatrix, build_canonical_matr
 
 logger = logging.getLogger(__name__)
 
+# Max chars for action labels used inside game tree nodes / edges.
+# Keeps SVG text from overflowing compact shapes.
+_TREE_LABEL_MAX = 12
+
+
+def _short(action: str, max_len: int = _TREE_LABEL_MAX) -> str:
+    """Shorten an action string for compact tree display."""
+    if len(action) <= max_len:
+        return action
+    return action[: max_len - 1] + "\u2026"  # …
+
 
 # ---- helpers ----------------------------------------------------------------
 
@@ -331,8 +342,12 @@ def _build_game_tree_viz(
     p2_actions = context.actions.get(p2.id, [])
 
     eq_strat = {}
+    receiver_by_signal: Optional[Dict[str, str]] = None
     if solution and solution.equilibrium:
         eq_strat = solution.equilibrium.strategies
+        receiver_by_signal = getattr(
+            solution.equilibrium, "receiver_strategy_by_signal", None
+        )
 
     gt = _game_type_from_str(classification_name)
     is_signaling = gt in _SIGNALING if gt else False
@@ -371,7 +386,7 @@ def _build_game_tree_viz(
             "is_equilibrium_path": is_eq_a1,
         }
         if is_signaling:
-            edge_data["belief_label"] = f"P(·|{a1})"
+            edge_data["belief_label"] = f"P(\u00b7|{_short(a1, 8)})"
             belief = 0.5
             if solution and solution.equilibrium and solution.equilibrium.edge_beliefs is not None:
                 belief = solution.equilibrium.edge_beliefs.get(a1, 0.5)
@@ -379,7 +394,11 @@ def _build_game_tree_viz(
         edges.append(edge_data)
 
         for a2 in p2_actions:
-            is_eq_a2 = eq_strat.get(p2.id) == a2
+            # Receiver equilibrium: per-signal when available (signaling), else global
+            if receiver_by_signal is not None:
+                is_eq_a2 = receiver_by_signal.get(a1) == a2
+            else:
+                is_eq_a2 = eq_strat.get(p2.id) == a2
             is_eq_path = is_eq_a1 and is_eq_a2
 
             # Terminal node
@@ -388,16 +407,20 @@ def _build_game_tree_viz(
             payoffs = _lookup_payoffs(context, p1.id, a1, p2.id, a2)
             nodes.append({
                 "id": terminal_id,
-                "label": f"({a1}, {a2})",
+                "label": f"({_short(a1)},{_short(a2)})",
                 "is_terminal": True,
                 "is_equilibrium_path": is_eq_path,
                 "payoffs": payoffs,
             })
+            
+            # Receiver edge: highlight when this is the equilibrium response for this signal
+            # (so contingent strategy is visible); when no per-signal data, use full path.
+            receiver_edge_eq = is_eq_a2 if receiver_by_signal is not None else (is_eq_path and is_eq_a1)
             edges.append({
                 "from": mid_id,
                 "to": terminal_id,
                 "action": a2,
-                "is_equilibrium_path": is_eq_path and is_eq_a1,
+                "is_equilibrium_path": receiver_edge_eq,
             })
 
     return Visualization(
