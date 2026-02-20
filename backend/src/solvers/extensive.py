@@ -135,6 +135,30 @@ def backward_induction(tree: GameTree) -> Tuple[Dict[str, str], Dict[str, float]
     return strategies, payoff_out
 
 
+def receiver_strategy_by_signal_from_tree(
+    tree: GameTree, receiver_id: str
+) -> Dict[str, str]:
+    """
+    For signaling games: compute receiver's best response at each information set
+    (one per sender action). Returns sender_action -> receiver_action.
+    """
+    out: Dict[str, str] = {}
+    for sender_action, receiver_node in tree.root.children.items():
+        if receiver_node.is_terminal or receiver_node.player != receiver_id:
+            continue
+        best_action: Optional[str] = None
+        best_payoff = -float("inf")
+        for rec_action, child in receiver_node.children.items():
+            if child.is_terminal and child.payoffs is not None:
+                p = child.payoffs.get(receiver_id, -float("inf"))
+                if p > best_payoff:
+                    best_payoff = p
+                    best_action = rec_action
+        if best_action is not None:
+            out[sender_action] = best_action
+    return out
+
+
 class ExtensiveFormSolver(SolverBase):
     """
     Solver for sequential games using backward induction (subgame perfect equilibrium).
@@ -212,8 +236,10 @@ class ExtensiveFormSolver(SolverBase):
                 error_message="Backward induction produced no strategies.",
             )
         edge_beliefs: Optional[Dict[str, float]] = None
+        receiver_strategy_by_signal: Optional[Dict[str, str]] = None
         if game_type in _SIGNALING_TYPES and context.players:
             p1_id = context.players[0].id
+            p2_id = context.players[1].id
             p1_actions = context.actions.get(p1_id, [])
             eq_sender_action = strategies.get(p1_id)
             if p1_actions and eq_sender_action is not None:
@@ -221,6 +247,9 @@ class ExtensiveFormSolver(SolverBase):
                     actions=p1_actions,
                     eq_action=eq_sender_action,
                 )
+            receiver_strategy_by_signal = receiver_strategy_by_signal_from_tree(
+                tree, p2_id
+            )
         equilibrium = EquilibriumResult(
             equilibrium_type="subgame_perfect",
             strategies=strategies,
@@ -229,6 +258,7 @@ class ExtensiveFormSolver(SolverBase):
             is_pareto_optimal=None,
             stability_explanation="Subgame perfect equilibrium via backward induction.",
             edge_beliefs=edge_beliefs,
+            receiver_strategy_by_signal=receiver_strategy_by_signal,
         )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return SolverResult(

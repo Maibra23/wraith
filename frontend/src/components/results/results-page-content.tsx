@@ -30,10 +30,96 @@ import { toast } from "@/hooks/use-toast";
 import type { AnalysisResult, EquilibriumResult } from "@/types/analysis";
 import { sectionReveal, fadeIn, heroEntrance, highlightPulse } from "@/lib/animations";
 import { GlassCard } from "@/components/ui/glass-card";
-import { ArrowLeft, AlertTriangle, X } from "lucide-react";
+import { ArrowLeft, AlertTriangle, X, HelpCircle, AlertCircle } from "lucide-react";
 
 interface ResultsPageContentProps {
   sessionId: string;
+}
+
+// ---------------------------------------------------------------------------
+// What-If compatibility info (Game Compatibility Matrix)
+// ---------------------------------------------------------------------------
+
+const _FULL_COMPAT = new Set([
+  "prisoners_dilemma","chicken","stag_hunt","battle_of_sexes","matching_pennies",
+  "deadlock","harmony","coordination","public_goods","tragedy_of_commons",
+  "volunteer_dilemma","minority_game","first_price_auction","second_price_auction",
+  "all_pay_auction","common_value_auction","coalition_game","cost_sharing_game",
+  "voting_game","nash_bargaining","ultimatum_game","alternating_offers",
+  "divide_dollar","kalai_smorodinsky",
+]);
+
+const _PARTIAL_COMPAT = new Set([
+  "stackelberg","entry_deterrence","trust_game","centipede",
+  "beer_quiche","job_market_signaling","cheap_talk",
+  "repeated_prisoners_dilemma","grim_trigger","tit_for_tat","forgiving_tit_for_tat",
+]);
+
+const _SIGNALING = new Set(["beer_quiche","job_market_signaling","cheap_talk"]);
+const _REPEATED  = new Set(["repeated_prisoners_dilemma","grim_trigger","tit_for_tat","forgiving_tit_for_tat"]);
+
+interface CompatInfo {
+  level: "full" | "partial" | "limited";
+  badge: string;
+  badgeColor: string;
+  limitation: string;
+  nextStep: string;
+}
+
+function getCompatInfo(gameType: string): CompatInfo {
+  if (_FULL_COMPAT.has(gameType)) {
+    return {
+      level: "full",
+      badge: "Fully compatible",
+      badgeColor: "text-emerald-400",
+      limitation:
+        "Payoff scaling and BATNA adjustments fully recalculate the equilibrium. All sliders produce deterministic, mathematically consistent results.",
+      nextStep:
+        "Scale payoffs to test how stake size changes strategy. Adjust BATNA values (outside options) to shift negotiation leverage. For structural changes — different players or actions — start a new analysis.",
+    };
+  }
+  if (_SIGNALING.has(gameType)) {
+    return {
+      level: "partial",
+      badge: "Partial support",
+      badgeColor: "text-amber-400",
+      limitation:
+        "Payoff scaling recalculates equilibrium and belief updates recompute automatically. The signal/type space is fixed — the set of signals and player types cannot be changed here.",
+      nextStep:
+        "Scale payoffs to test how signaling incentives shift. To model a different signal structure or add new signal types, describe the updated setup as a fresh scenario.",
+    };
+  }
+  if (_REPEATED.has(gameType)) {
+    return {
+      level: "partial",
+      badge: "Partial support",
+      badgeColor: "text-amber-400",
+      limitation:
+        "Repeated games are solved as the single-round stage game. Payoff scale and discount factor apply to that stage game; long-run folk-theorem dynamics are not recomputed.",
+      nextStep:
+        "Try discount factor to explore when cooperation becomes sustainable. For multi-round dynamics, include 'played N rounds' in your scenario text.",
+    };
+  }
+  if (_PARTIAL_COMPAT.has(gameType)) {
+    return {
+      level: "partial",
+      badge: "Partial support",
+      badgeColor: "text-amber-400",
+      limitation:
+        "Payoff scaling recalculates the backward-induction solution. The game tree structure — actions and move order — is fixed.",
+      nextStep:
+        "Scale payoffs to find strategic thresholds. To model different action options or a different mover order, start a new analysis.",
+    };
+  }
+  return {
+    level: "limited",
+    badge: "Limited support",
+    badgeColor: "text-red-400",
+    limitation:
+      "Parameter adjustments may not fully reflect the underlying structure for this game type. Results should be treated as approximate.",
+    nextStep:
+      "For the most accurate results, start a new analysis with updated scenario text that reflects your modified assumptions.",
+  };
 }
 
 /** Wrapper that animates children when scrolled into view */
@@ -381,6 +467,46 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                         {Object.keys(interactive_params).length} parameter{Object.keys(interactive_params).length !== 1 ? "s" : ""}
                       </span>
                     )}
+                    {/* How-to-use tooltip */}
+                    <TooltipProvider>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          <button type="button" className="inline-flex items-center justify-center rounded-full p-0.5 text-foreground-muted/50 hover:text-foreground-muted transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50" aria-label="How to use the What-if Explorer">
+                            <HelpCircle className="h-4 w-4" />
+                          </button>
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom" className="max-w-xs space-y-1">
+                          <p className="text-xs font-medium text-foreground">How to use</p>
+                          <p className="text-xs text-foreground-muted">Adjust the sliders to change an assumption — payoff scale, negotiation leverage, or discount rate — then hit <span className="font-medium text-foreground">Re-analyze</span> to see how the equilibrium shifts.</p>
+                          <p className="text-xs text-foreground-muted">The payoff delta and strategy change (if any) appear immediately below the button.</p>
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
+                    {/* Limitations + recommendations tooltip */}
+                    {(() => {
+                      const compat = getCompatInfo(classification.primary_classification);
+                      return (
+                        <TooltipProvider>
+                          <Tooltip>
+                            <TooltipTrigger asChild>
+                              <button type="button" className={`inline-flex items-center justify-center rounded-full p-0.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${compat.level === "full" ? "text-emerald-400/60 hover:text-emerald-400" : compat.level === "partial" ? "text-amber-400/60 hover:text-amber-400" : "text-red-400/60 hover:text-red-400"}`} aria-label="What-if compatibility and limitations">
+                                <AlertCircle className="h-4 w-4" />
+                              </button>
+                            </TooltipTrigger>
+                            <TooltipContent side="bottom" className="max-w-xs space-y-2">
+                              <div className="flex items-center gap-1.5">
+                                <span className={`text-xs font-semibold ${compat.badgeColor}`}>{compat.badge}</span>
+                                <span className="text-xs text-foreground-muted">for this game type</span>
+                              </div>
+                              <p className="text-xs text-foreground-muted">{compat.limitation}</p>
+                              <div className="border-t border-zinc-700/50 pt-1.5">
+                                <p className="text-xs text-foreground-muted"><span className="font-medium text-foreground">Next step:</span> {compat.nextStep}</p>
+                              </div>
+                            </TooltipContent>
+                          </Tooltip>
+                        </TooltipProvider>
+                      );
+                    })()}
                   </h2>
                   {Object.keys(interactive_params).length > 0 && (
                     <p className="text-sm text-foreground-muted mb-4">

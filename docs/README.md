@@ -209,12 +209,12 @@ See **[SECURITY.md](./SECURITY.md)** for complete details.
 
 | Document | Owner | Review Frequency | Last Updated |
 |----------|-------|------------------|--------------|
-| README.md | Docs | On change | 2026-02-15 |
-| QUICKSTART.md, ARCHITECTURE.md, API.md | Engineering | On change | 2026-02-15 |
+| README.md | Docs | On change | 2026-02-20 |
+| QUICKSTART.md, ARCHITECTURE.md, API.md | Engineering | On change | 2026-02-20 |
 | SECURITY.md | Security Team | Monthly | 2026-02-10 |
 | VISUALIZATION_COVERAGE.md | Engineering | On change | 2026-02-10 |
 | LOCAL_LLM_ISSUES_AND_FIXES.md | Engineering | As needed | 2026-02-05 |
-| RESULTS_FLOW_AND_INTEGRATION.md | Engineering | On change | 2026-02-15 |
+| RESULTS_FLOW_AND_INTEGRATION.md | Engineering | On change | 2026-02-20 |
 
 **Next Review:** 2026-03-15
 
@@ -241,5 +241,5 @@ To update documentation:
 ---
 
 **Version:** 2.1
-**Last Updated:** 2026-02-15
+**Last Updated:** 2026-02-20
 **Maintained By:** Wraith Team

@@ -23,6 +23,7 @@ from backend.src.models.game import (
     EquilibriumResult,
     GameClassification,
     GameContext,
+    Payoff,
 )
 from backend.src.solvers.base import SolverResult
 from backend.src.verifiers.equilibrium import VerificationResult
@@ -60,6 +61,7 @@ class AnalysisResult:
     total_time_ms: float = 0.0
     assumptions: List[Any] = field(default_factory=list)
     adjustable_parameters: List[Dict[str, Any]] = field(default_factory=list)
+    original_game_context: Optional[GameContext] = None
 
 
 DISAMBIGUATION_THRESHOLD = 0.6
@@ -116,6 +118,7 @@ class Analyzer:
             result.current_step = AnalysisStep.PARSING
             context = await self.llm.parse_scenario(scenario)
             result.game_context = context
+            result.original_game_context = context.model_copy(deep=True)
             elapsed = (time.perf_counter() - step_start) * 1000
             logger.info("[PARSE] completed in %.1fms (players=%d, payoffs=%d)",
                        elapsed, len(context.players), len(context.payoffs))
@@ -254,7 +257,8 @@ class Analyzer:
         """
         Re-run analysis with updated parameters.
         Keeps parsed context, re-runs from solving step.
-        Requires session_store to be set to retrieve the previous result.
+        Always applies parameters against the ORIGINAL game context
+        to prevent compound scaling on repeated refinements.
         """
         start_time = time.perf_counter()
         previous = None
@@ -267,16 +271,20 @@ class Analyzer:
             result.total_time_ms = (time.perf_counter() - start_time) * 1000
             return result
 
-        context = previous.game_context.model_copy(deep=True)
-        for key, value in parameter_updates.items():
-            if hasattr(context, key):
-                setattr(context, key, value)
-            if key == "outside_options" and isinstance(value, dict):
-                context.outside_options = value
+        # Always deep-copy from the ORIGINAL context to prevent compound scaling
+        base_context = previous.original_game_context or previous.game_context
+        context = base_context.model_copy(deep=True)
+        context = self._apply_parameter_updates(context, parameter_updates)
 
         result = AnalysisResult(session_id=session_id, success=False)
         result.game_context = context
         result.classification = previous.classification
+        # Preserve original context for future refinements
+        result.original_game_context = (
+            previous.original_game_context.model_copy(deep=True)
+            if previous.original_game_context
+            else previous.game_context.model_copy(deep=True)
+        )
 
         try:
             game_type = GameType(previous.classification.primary_classification)
@@ -348,6 +356,73 @@ class Analyzer:
             scope="no_solution",
         )
 
+    def _apply_parameter_updates(
+        self, context: GameContext, parameter_updates: Dict[str, Any]
+    ) -> GameContext:
+        """
+        Apply What-If parameter adjustments to the game context.
+
+        Handles these parameter types:
+        - Direct GameContext fields (e.g. ``confidence``)
+        - ``payoff_scale``: multiplies all payoff values
+        - ``discount_factor``: stored on context if field exists
+        - ``outside_options.{player}``: updates a single player's BATNA
+        - ``outside_options`` (dict): replaces entire outside_options
+        - Unknown keys: logged and skipped
+        """
+        applied: List[str] = []
+
+        for key, value in parameter_updates.items():
+            # 1. Direct GameContext field match
+            if hasattr(context, key) and key not in ("payoffs", "players", "actions"):
+                setattr(context, key, value)
+                applied.append(key)
+                continue
+
+            # 2. Payoff scaling — multiply all payoff values by this factor
+            if key == "payoff_scale" and isinstance(value, (int, float)):
+                scale = float(value)
+                if scale > 0 and context.payoffs:
+                    context.payoffs = [
+                        Payoff(
+                            player=p.player,
+                            outcome=p.outcome,
+                            value=p.value * scale,
+                            unit=p.unit,
+                        )
+                        for p in context.payoffs
+                    ]
+                    applied.append(key)
+                continue
+
+            # 3. Dotted outside_options key: "outside_options.player_1"
+            if key.startswith("outside_options."):
+                player_id = key.split(".", 1)[1]
+                if context.outside_options is None:
+                    context.outside_options = {}
+                context.outside_options[player_id] = float(value)
+                applied.append(key)
+                continue
+
+            # 4. Full outside_options dict replacement
+            if key == "outside_options" and isinstance(value, dict):
+                context.outside_options = {
+                    k: float(v) for k, v in value.items()
+                    if isinstance(v, (int, float))
+                }
+                applied.append(key)
+                continue
+
+            # 5. risk_tolerance / other non-context params — skip (no solver effect yet)
+            logger.debug(
+                "[REFINE] parameter '%s' not mapped to game context; skipped", key
+            )
+
+        if applied:
+            logger.info("[REFINE] applied %d parameter(s): %s", len(applied), applied)
+
+        return context
+
     def _extract_assumptions(self, context: GameContext, result: SolverResult) -> List[str]:
         """Extract assumptions made during analysis."""
         assumptions: List[str] = []
@@ -390,14 +465,19 @@ class Analyzer:
         params: List[Dict[str, Any]] = []
 
         # 1. Payoff scaling — if we have payoffs, allow scaling them
-        payoffs = getattr(context, "payoffs", None) or {}
-        if payoffs:
+        payoff_list = getattr(context, "payoffs", None) or []
+        if payoff_list:
             all_values = []
-            for v in payoffs.values():
-                if isinstance(v, dict):
-                    all_values.extend(v.values())
-                elif isinstance(v, (int, float)):
-                    all_values.append(v)
+            for p in payoff_list:
+                if isinstance(p, Payoff):
+                    all_values.append(p.value)
+                elif isinstance(p, dict):
+                    # Legacy dict format
+                    val = p.get("value")
+                    if isinstance(val, (int, float)):
+                        all_values.append(val)
+                elif isinstance(p, (int, float)):
+                    all_values.append(p)
             if all_values:
                 max_val = max(abs(x) for x in all_values if isinstance(x, (int, float))) or 1
                 params.append({
@@ -411,12 +491,23 @@ class Analyzer:
                     "label": "Payoff Scale Factor",
                 })
 
-        # 2. Discount factor for repeated/sequential games
-        if game_type in (
-            GameType.REPEATED,
-            GameType.SEQUENTIAL,
-            GameType.BARGAINING,
-        ):
+        # 2. Discount factor for repeated/sequential/bargaining games
+        _DISCOUNT_TYPES = {
+            GameType.REPEATED_PRISONERS_DILEMMA,
+            GameType.GRIM_TRIGGER,
+            GameType.TIT_FOR_TAT,
+            GameType.FORGIVING_TIT_FOR_TAT,
+            GameType.STACKELBERG,
+            GameType.CENTIPEDE,
+            GameType.ENTRY_DETERRENCE,
+            GameType.TRUST_GAME,
+            GameType.NASH_BARGAINING,
+            GameType.ULTIMATUM_GAME,
+            GameType.ALTERNATING_OFFERS,
+            GameType.DIVIDE_DOLLAR,
+            GameType.KALAI_SMORODINSKY,
+        }
+        if game_type in _DISCOUNT_TYPES:
             current_discount = getattr(context, "discount_factor", 0.9)
             if current_discount is None:
                 current_discount = 0.9

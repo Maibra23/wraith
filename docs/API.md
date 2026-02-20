@@ -58,13 +58,25 @@ Submit a scenario for analysis. Returns a full analysis result and an `analysis_
       "type": "bargaining_solution"
     }
   },
-  "explanation": { "reasoning": "...", "tradeoffs": "", "assumptions": [] },
+  "explanation": {
+    "summary": "...",
+    "action": "...",
+    "opponent_perspective": "...",
+    "outcome": "...",
+    "insights": "...",
+    "caveats": "...",
+    "assumptions": []
+  },
   "interactive_params": {},
   "visualization": [],
+  "warnings": [],
   "metadata": {
     "processing_time_ms": 12000,
     "model_used": "Qwen3-4B-Instruct-2507-F16.gguf",
-    "verification_passed": true
+    "verification_passed": true,
+    "verification_status": "verified",
+    "verification_scope": "",
+    "verification_was_checked": true
   }
 }
 ```
