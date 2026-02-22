@@ -153,6 +153,8 @@ function renderVisualization(
           cols={d.cols as string[]}
           cells={d.cells as Array<Array<{ p1?: number; p2?: number; [key: string]: number | undefined }>>}
           equilibrium={equilibrium}
+          player1Id={d.player1_id as string | undefined}
+          player2Id={d.player2_id as string | undefined}
           player1Label={d.player1_label as string}
           player2Label={d.player2_label as string}
           extraPlayers={d.extra_players as Array<{ id: string; name: string; actions: string[]; fixed_action: string }> | undefined}

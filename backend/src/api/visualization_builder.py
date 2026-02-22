@@ -43,6 +43,16 @@ def _short(action: str, max_len: int = _TREE_LABEL_MAX) -> str:
 
 # ---- helpers ----------------------------------------------------------------
 
+def _action_in_outcome(action: str, outcome: str) -> bool:
+    """Check if *action* appears in *outcome* as a whole-word boundary.
+
+    Prevents "Bid" from matching inside "Bid High".  Uses a simple regex
+    word-boundary check so that punctuation around the action still matches
+    (e.g. "(Cooperate, Defect)" correctly finds "Cooperate").
+    """
+    return bool(re.search(r"(?<![A-Za-z0-9_])" + re.escape(action) + r"(?![A-Za-z0-9_])", outcome))
+
+
 def _get_payoff_matrix_for_viz(
     classification_name: str,
     context: GameContext,
@@ -127,6 +137,8 @@ def _build_matrix_cells_from_payoff_matrix(
         "rows": rows,
         "cols": cols,
         "cells": cells,
+        "player1_id": p1_id,
+        "player2_id": p2_id,
         "player1_label": player1_label,
         "player2_label": player2_label,
     }
@@ -153,7 +165,7 @@ def _build_matrix_cells(
         row: List[Dict[str, Any]] = []
         for a2 in p2_actions:
             cell: Dict[str, Any] = {}
-            # Try common outcome key patterns
+            # Try common outcome key patterns (exact match first)
             for key_pattern in [
                 f"{a1},{a2}",
                 f"{a1}, {a2}",
@@ -166,9 +178,10 @@ def _build_matrix_cells(
                     cell["p2"] = vals.get(p2_id, 0)
                     break
             if not cell:
-                # Fallback: try matching partial outcome strings
+                # Fallback: require both actions as whole-word boundaries
+                # to prevent "Bid" matching "Bid High"
                 for outcome, vals in payoff_index.items():
-                    if a1 in outcome and a2 in outcome:
+                    if _action_in_outcome(a1, outcome) and _action_in_outcome(a2, outcome):
                         cell["p1"] = vals.get(p1_id, 0)
                         cell["p2"] = vals.get(p2_id, 0)
                         break
@@ -179,6 +192,8 @@ def _build_matrix_cells(
         "rows": p1_actions,
         "cols": p2_actions,
         "cells": cells,
+        "player1_id": p1_id,
+        "player2_id": p2_id,
         "player1_label": _player_label(context.players, p1_id),
         "player2_label": _player_label(context.players, p2_id),
     }
@@ -205,6 +220,13 @@ def _build_matrix_viz(
         matrix_data = _build_matrix_cells_from_payoff_matrix(payoff_matrix, context)
     else:
         matrix_data = _build_matrix_cells(context, p1, p2)
+
+    # Validate: if most cells are empty (no p1/p2 keys), the matrix isn't useful
+    cells = matrix_data.get("cells", [])
+    total_cells = sum(len(row) for row in cells)
+    filled_cells = sum(1 for row in cells for c in row if c.get("p1") is not None or c.get("p2") is not None)
+    if total_cells > 0 and filled_cells / total_cells < 0.5:
+        return Visualization(type="none", data={})
 
     # Extra players for slicing (3+ player games)
     if len(context.players) > 2:
@@ -299,9 +321,9 @@ def _build_simplex_viz(
                 continue
             probs = _parse_mixed_strategy(strategy, len(actions))
             if probs is None:
-                probs = []
-                for a in actions:
-                    probs.append(0.7 if a == strategy else 0.3 / max(len(actions) - 1, 1))
+                # Cannot parse probabilities — skip this player rather than
+                # fabricating a distribution that could be misleading.
+                continue
             mixes.append({
                 "player": player.label or pid,
                 "actions": actions,
@@ -439,13 +461,20 @@ def _lookup_payoffs(
     """Find payoffs for a (a1, a2) outcome from context."""
     result: Dict[str, float] = {}
     for pf in context.payoffs:
+        matched = False
+        # Exact pattern matches first
         for pattern in [
             f"{a1},{a2}", f"{a1}, {a2}", f"{a1} vs {a2}", f"({a1}, {a2})",
         ]:
-            if pattern in pf.outcome or (a1 in pf.outcome and a2 in pf.outcome):
-                label = _player_label(context.players, pf.player)
-                result[label] = pf.value
+            if pattern in pf.outcome:
+                matched = True
                 break
+        # Whole-word boundary fallback
+        if not matched and _action_in_outcome(a1, pf.outcome) and _action_in_outcome(a2, pf.outcome):
+            matched = True
+        if matched:
+            label = _player_label(context.players, pf.player)
+            result[label] = pf.value
     return result
 
 
@@ -579,6 +608,16 @@ def _build_timeline_viz(
 
     rounds_data: List[Dict[str, Any]] = []
     cumulative = {name: 0.0 for name in player_names}
+
+    # Check whether any player has a non-zero per-round payoff.
+    # If all are zero the timeline would be flat lines — not useful.
+    has_nonzero = False
+    for p in players:
+        if eq and eq.payoffs.get(p.id, 0.0) != 0.0:
+            has_nonzero = True
+            break
+    if not has_nonzero:
+        return Visualization(type="none", data={})
 
     for r in range(1, num_rounds + 1):
         entry: Dict[str, Any] = {"round": r}
@@ -743,6 +782,95 @@ _COOPERATIVE = {
 }
 
 
+# Game-type-specific descriptions for more informative visualization titles.
+_GAME_VIZ_CONTEXT: Dict[GameType, Dict[str, str]] = {
+    # Classic 2x2
+    GameType.PRISONERS_DILEMMA: {
+        "matrix_desc": "Temptation to defect vs mutual cooperation. Highlighted cell is the Nash equilibrium (mutual defection).",
+        "bar_title": "Equilibrium Payoffs",
+    },
+    GameType.CHICKEN: {
+        "matrix_desc": "Two asymmetric equilibria exist — each player prefers the other to swerve. Highlighted cell shows one Nash equilibrium.",
+        "bar_title": "Equilibrium Payoffs",
+    },
+    GameType.STAG_HUNT: {
+        "matrix_desc": "Coordination game: mutual stag-hunting pays best but requires trust. Two equilibria — risky vs safe.",
+        "bar_title": "Equilibrium Payoffs",
+    },
+    GameType.BATTLE_OF_SEXES: {
+        "matrix_desc": "Both prefer coordinating, but disagree on which outcome. Multiple equilibria with different payoff distributions.",
+        "bar_title": "Equilibrium Payoffs",
+    },
+    GameType.MATCHING_PENNIES: {
+        "matrix_desc": "Zero-sum game with no pure-strategy equilibrium. Each player tries to outguess the other.",
+        "bar_title": "Expected Payoffs",
+    },
+    GameType.DEADLOCK: {
+        "matrix_desc": "Both players have a dominant strategy. Unlike Prisoner's Dilemma, the equilibrium is also Pareto optimal.",
+        "bar_title": "Equilibrium Payoffs",
+    },
+    GameType.HARMONY: {
+        "matrix_desc": "Cooperation is dominant for both players — the best outcome for each is also the best collectively.",
+        "bar_title": "Equilibrium Payoffs",
+    },
+    GameType.COORDINATION: {
+        "matrix_desc": "Players benefit from choosing the same action. Multiple equilibria on the diagonal.",
+        "bar_title": "Equilibrium Payoffs",
+    },
+    # Bargaining
+    GameType.NASH_BARGAINING: {
+        "bar_title": "Nash Bargaining Split",
+    },
+    GameType.ULTIMATUM_GAME: {
+        "bar_title": "Proposer/Responder Split",
+    },
+    GameType.ALTERNATING_OFFERS: {
+        "bar_title": "Rubinstein Split",
+    },
+    GameType.DIVIDE_DOLLAR: {
+        "bar_title": "Equilibrium Demands",
+    },
+    GameType.KALAI_SMORODINSKY: {
+        "bar_title": "Proportional Split",
+    },
+    # Sequential
+    GameType.STACKELBERG: {
+        "bar_title": "Leader/Follower Payoffs",
+    },
+    GameType.CENTIPEDE: {
+        "bar_title": "Equilibrium Payoffs",
+    },
+    GameType.TRUST_GAME: {
+        "bar_title": "Trustor/Trustee Payoffs",
+    },
+    GameType.ENTRY_DETERRENCE: {
+        "bar_title": "Incumbent/Entrant Payoffs",
+    },
+    # Auction
+    GameType.FIRST_PRICE_AUCTION: {
+        "bar_title": "Bidder Surplus",
+    },
+    GameType.SECOND_PRICE_AUCTION: {
+        "bar_title": "Bidder Surplus",
+    },
+    GameType.ALL_PAY_AUCTION: {
+        "bar_title": "Expected Bidder Payoffs",
+    },
+    GameType.COMMON_VALUE_AUCTION: {
+        "bar_title": "Expected Bidder Payoffs",
+    },
+    # Cooperative
+    GameType.VOTING_GAME: {
+        "shapley_title": "Power Index (Shapley-Shubik)",
+        "shapley_desc": "Each player's voting power based on their ability to swing outcomes.",
+    },
+    GameType.COST_SHARING_GAME: {
+        "shapley_title": "Fair Cost Allocation",
+        "shapley_desc": "Shapley-based cost shares reflecting each player's marginal contribution.",
+    },
+}
+
+
 def _with_priority(viz: Visualization, priority: VisualizationPriority) -> Visualization:
     """Return a copy of the visualization with the given priority."""
     return viz.model_copy(update={"priority": priority})
@@ -766,6 +894,7 @@ def build_visualizations(
     """
     gt = _game_type_from_str(classification_name)
     vizs: List[Visualization] = []
+    ctx = _GAME_VIZ_CONTEXT.get(gt, {}) if gt else {}
 
     if context is None:
         bar = _build_bar_viz(solution, context, "Payoffs")
@@ -775,8 +904,11 @@ def build_visualizations(
 
     # --- Classic 2×2: Matrix primary, Bar secondary, Simplex advanced ---
     if gt in _CLASSIC_2X2:
-        vizs.append(_with_priority(_build_matrix_viz(context, solution, classification_name), "primary"))
-        bar = _build_bar_viz(solution, context)
+        matrix = _build_matrix_viz(context, solution, classification_name)
+        if "matrix_desc" in ctx:
+            matrix = matrix.model_copy(update={"description": ctx["matrix_desc"]})
+        vizs.append(_with_priority(matrix, "primary"))
+        bar = _build_bar_viz(solution, context, ctx.get("bar_title", "Equilibrium Payoffs"))
         if bar.type != "none":
             vizs.append(_with_priority(bar, "secondary"))
         simplex = _build_simplex_viz(solution, context)
@@ -786,7 +918,7 @@ def build_visualizations(
     # --- Bargaining: Pareto primary, Bar secondary, Tree advanced (sequential only) ---
     elif gt in _BARGAINING:
         vizs.append(_with_priority(_build_pareto_viz(context, solution), "primary"))
-        bar = _build_bar_viz(solution, context, "Equilibrium Split")
+        bar = _build_bar_viz(solution, context, ctx.get("bar_title", "Equilibrium Split"))
         if bar.type != "none":
             vizs.append(_with_priority(bar, "secondary"))
         if gt in {GameType.ULTIMATUM_GAME, GameType.ALTERNATING_OFFERS}:
@@ -795,7 +927,7 @@ def build_visualizations(
     # --- Sequential: Tree primary, Bar secondary, Normal-form Matrix advanced ---
     elif gt in _SEQUENTIAL:
         vizs.append(_with_priority(_build_game_tree_viz(context, solution, classification_name), "primary"))
-        bar = _build_bar_viz(solution, context)
+        bar = _build_bar_viz(solution, context, ctx.get("bar_title", "Equilibrium Payoffs"))
         if bar.type != "none":
             vizs.append(_with_priority(bar, "secondary"))
         vizs.append(_with_priority(_build_matrix_viz(context, solution, classification_name, "Normal Form"), "advanced"))
@@ -817,14 +949,19 @@ def build_visualizations(
 
     # --- Signaling: Tree primary, Bar secondary ---
     elif gt in _SIGNALING:
-        vizs.append(_with_priority(_build_game_tree_viz(context, solution, classification_name), "primary"))
-        bar = _build_bar_viz(solution, context)
+        tree = _build_game_tree_viz(context, solution, classification_name)
+        tree = tree.model_copy(update={
+            "title": "Signaling Tree",
+            "description": "Signal → response sequence with posterior beliefs shown on edges",
+        })
+        vizs.append(_with_priority(tree, "primary"))
+        bar = _build_bar_viz(solution, context, "Equilibrium Payoffs")
         if bar.type != "none":
             vizs.append(_with_priority(bar, "secondary"))
 
     # --- Auction: Bar primary, Bid strategy curve secondary, Simplex advanced ---
     elif gt in _AUCTION:
-        bar = _build_bar_viz(solution, context, "Bidder Payoffs")
+        bar = _build_bar_viz(solution, context, ctx.get("bar_title", "Bidder Payoffs"))
         if bar.type != "none":
             vizs.append(_with_priority(bar, "primary"))
         bid_strategy_viz = _build_bid_strategy_viz(context, solution, classification_name)
@@ -836,7 +973,13 @@ def build_visualizations(
 
     # --- Cooperative: Shapley primary, Bar advanced only (redundant as secondary) ---
     elif gt in _COOPERATIVE:
-        vizs.append(_with_priority(_build_shapley_viz(context, solution), "primary"))
+        shapley = _build_shapley_viz(context, solution)
+        if "shapley_title" in ctx:
+            shapley = shapley.model_copy(update={
+                "title": ctx["shapley_title"],
+                "description": ctx.get("shapley_desc", shapley.description),
+            })
+        vizs.append(_with_priority(shapley, "primary"))
         bar = _build_bar_viz(solution, context, "Player Values")
         if bar.type != "none":
             vizs.append(_with_priority(bar, "advanced"))
