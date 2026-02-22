@@ -27,7 +27,7 @@ class LocalLLMConfig:
     top_k: int = 40
     repeat_penalty: float = 1.1
     load_timeout_seconds: int = 120
-    inference_timeout_seconds: int = 180
+    inference_timeout_seconds: int = 300
 
     @property
     def primary_model_path(self) -> Path:
@@ -57,7 +57,7 @@ class LocalLLMConfig:
             max_gpu_usage=float(os.getenv("WRAITH_MAX_GPU_USAGE", "0.90")),
             temperature=float(os.getenv("WRAITH_TEMPERATURE", "0.7")),
             max_tokens=int(os.getenv("WRAITH_MAX_TOKENS", "2048")),
-            inference_timeout_seconds=int(os.getenv("WRAITH_INFERENCE_TIMEOUT", "180")),
+            inference_timeout_seconds=int(os.getenv("WRAITH_INFERENCE_TIMEOUT", "300")),
         )
 
 

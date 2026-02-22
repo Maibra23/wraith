@@ -178,11 +178,31 @@ class AuctionSolver(SolverBase):
             ),
         )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
+
+        # Add warnings about assumptions
+        warnings: List[str] = []
+        if game_type in (GameType.FIRST_PRICE_AUCTION, GameType.ALL_PAY_AUCTION):
+            warnings.append(
+                "This analysis assumes risk-neutral bidders. Risk-averse bidders "
+                "typically bid higher (closer to their value) in first-price auctions."
+            )
+        if game_type == GameType.FIRST_PRICE_AUCTION:
+            warnings.append(
+                "Optimal bid formula b*(v) = v×(n-1)/n assumes uniform value distribution. "
+                "With different value distributions, the optimal shading factor may vary."
+            )
+        if game_type == GameType.COMMON_VALUE_AUCTION:
+            warnings.append(
+                "Winner's curse analysis assumes bidders are rational and aware of "
+                "selection bias. Inexperienced bidders often overbid in common-value auctions."
+            )
+
         return SolverResult(
             success=True,
             equilibrium=equilibrium,
             solver_name=self.name,
             computation_time_ms=elapsed_ms,
+            warnings=warnings,
         )
 
     def _setup_from_context(self, context: GameContext, game_type: GameType) -> AuctionSetup:

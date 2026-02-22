@@ -177,6 +177,8 @@ class Analyzer:
                 result.total_time_ms = (time.perf_counter() - start_time) * 1000
                 return result
             result.solution = solver_result
+            if getattr(solver_result, "warnings", None):
+                result.warnings = list(result.warnings) + list(solver_result.warnings)
             pipe_ctx.record_stage("solve", {
                 "solver_name": getattr(solver_result, "solver_name", "unknown"),
             }, duration_ms=elapsed)
@@ -296,6 +298,8 @@ class Analyzer:
                 result.total_time_ms = (time.perf_counter() - start_time) * 1000
                 return result
             result.solution = solver_result
+            if getattr(solver_result, "warnings", None):
+                result.warnings = list(result.warnings) + list(solver_result.warnings)
 
             result.current_step = AnalysisStep.VERIFICATION
             verification = self._verify(solver_result, context)

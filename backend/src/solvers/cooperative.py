@@ -38,20 +38,54 @@ class CharacteristicFunction:
 
         Expects context.payoffs with outcome describing coalition:
         - outcome "player_1" or "player_1,player_2" (comma-separated player ids).
+        - outcome may also use player labels (e.g., "Maya", "Maya,James").
         Value is the coalition value v(S). Multiple payoffs for same coalition
         (e.g. one per player) are collapsed to one value (first seen).
         """
         player_ids = [p.id for p in context.players]
         values: Dict[frozenset, float] = {frozenset(): 0.0}
-        valid = set(player_ids)
+        valid_ids = set(player_ids)
+
+        # Build label-to-id mapping for flexible matching
+        label_to_id: Dict[str, str] = {}
+        for p in context.players:
+            label_to_id[p.id.lower()] = p.id
+            if p.label:
+                label_to_id[p.label.lower()] = p.id
+
         for pay in context.payoffs:
             outcome = (pay.outcome or "").strip()
             if not outcome:
                 continue
-            parts = [s.strip() for s in outcome.replace(" ", ",").split(",") if s.strip()]
-            coalition = frozenset(p for p in parts if p in valid)
-            if coalition not in values:
+
+            # Parse coalition members from outcome string
+            # Support formats: "Maya,James", "Maya+James", "Maya and James", "v(Maya,James)"
+            # Remove v() wrapper if present
+            if outcome.lower().startswith("v(") and ")" in outcome:
+                outcome = outcome[2:outcome.rindex(")")]
+
+            # Split by various separators
+            parts = []
+            for sep in [",", "+", " and ", "&"]:
+                if sep in outcome:
+                    parts = [s.strip() for s in outcome.split(sep) if s.strip()]
+                    break
+            if not parts:
+                parts = [outcome.strip()]
+
+            # Map parts to player IDs
+            coalition_ids = set()
+            for part in parts:
+                part_lower = part.lower()
+                if part_lower in label_to_id:
+                    coalition_ids.add(label_to_id[part_lower])
+                elif part in valid_ids:
+                    coalition_ids.add(part)
+
+            coalition = frozenset(coalition_ids)
+            if coalition and coalition not in values:
                 values[coalition] = pay.value
+
         return cls(values=values)
 
 
@@ -200,5 +234,5 @@ class CooperativeSolver(SolverBase):
             equilibrium=equilibrium,
             solver_name=self.name,
             computation_time_ms=elapsed_ms,
-            warnings=warnings if warnings else [],
+            warnings=warnings,
         )

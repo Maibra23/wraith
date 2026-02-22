@@ -289,13 +289,34 @@ export function AssumptionSliders({
 
   const handleApplyPreset = (preset: PresetScenario) => {
     const values = preset.getValues(parameters);
-    // Snap to step boundaries
+    // Snap to step boundaries with improved precision
+    // Use floor/ceil based on distance to avoid systematic rounding bias
     const snapped = Object.fromEntries(
       Object.entries(values).map(([k, v]) => {
         const p = parameters[k];
         if (!p) return [k, v];
-        const stepped = Math.round((v - p.min) / p.step) * p.step + p.min;
-        return [k, Math.min(p.max, Math.max(p.min, Number(stepped.toFixed(4))))];
+
+        // Calculate the number of steps from min
+        const stepsFromMin = (v - p.min) / p.step;
+
+        // Use the closest step, handling floating-point precision
+        // Add small epsilon to avoid floating-point comparison issues
+        const floorSteps = Math.floor(stepsFromMin + 1e-9);
+        const ceilSteps = Math.ceil(stepsFromMin - 1e-9);
+
+        // Choose the step that's closest to the target value
+        const floorValue = p.min + floorSteps * p.step;
+        const ceilValue = p.min + ceilSteps * p.step;
+
+        const stepped = Math.abs(v - floorValue) <= Math.abs(v - ceilValue)
+          ? floorValue
+          : ceilValue;
+
+        // Clamp to valid range and fix floating-point precision
+        const clamped = Math.min(p.max, Math.max(p.min, stepped));
+        // Round to step precision to avoid floating-point artifacts
+        const precision = Math.max(0, -Math.floor(Math.log10(p.step)));
+        return [k, Number(clamped.toFixed(precision))];
       })
     );
     setLocalValues(snapped);

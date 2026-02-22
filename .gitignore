@@ -91,3 +91,7 @@ frontend/tsconfig.tsbuildinfo
 *.bak
 *.tmp
 *.temp
+
+# Windows reserved names (e.g. nul, con) — cannot be added on Windows
+nul
+backend/nul
