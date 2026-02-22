@@ -3,6 +3,7 @@
 import * as React from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { formatDisplayNumber } from "@/lib/format-display-number";
 import { Star } from "lucide-react";
 import type { EquilibriumResult } from "@/types/analysis";
 
@@ -227,7 +228,7 @@ export function PayoffMatrix({
                     role="gridcell"
                     aria-label={
                       isEq
-                        ? `Recommended outcome: ${rows[i]}, ${cols[j]}. Payoffs: ${p1 ?? "n/a"}, ${p2 ?? "n/a"}`
+                        ? `Recommended outcome: ${rows[i]}, ${cols[j]}. Payoffs: ${typeof p1 === "number" ? formatDisplayNumber(p1) : "n/a"}, ${typeof p2 === "number" ? formatDisplayNumber(p2) : "n/a"}`
                         : undefined
                     }
                   >
@@ -239,17 +240,17 @@ export function PayoffMatrix({
                         isNegativeVsEq && "text-foreground-muted"
                       )}
                     >
-                      {typeof cell.p1 === "number" && <span>{cell.p1}</span>}
+                      {typeof cell.p1 === "number" && <span>{formatDisplayNumber(cell.p1)}</span>}
                       {typeof cell.p1 === "number" &&
                         typeof cell.p2 === "number" &&
                         ", "}
-                      {typeof cell.p2 === "number" && <span>{cell.p2}</span>}
+                      {typeof cell.p2 === "number" && <span>{formatDisplayNumber(cell.p2)}</span>}
                       {payoffEntries
                         .filter(([k]) => k !== "p1" && k !== "p2")
                         .map(([k, v], idx) => (
                           <span key={k}>
                             {(typeof cell.p1 === "number" || typeof cell.p2 === "number" || idx > 0) && ", "}
-                            {v}
+                            {typeof v === "number" ? formatDisplayNumber(v) : v}
                           </span>
                         ))}
                       {payoffEntries.length === 0 && (
@@ -264,7 +265,7 @@ export function PayoffMatrix({
                     )}
                     {showDeviation && (
                       <span className="text-[9px] text-foreground-muted mt-0.5 block">
-                        Δ {[d1 !== null && d1 !== 0 ? `${d1 > 0 ? "+" : ""}${d1}` : null, d2 !== null && d2 !== 0 ? `${d2 > 0 ? "+" : ""}${d2}` : null]
+                        Δ {[d1 !== null && d1 !== 0 ? `${d1 > 0 ? "+" : ""}${formatDisplayNumber(d1)}` : null, d2 !== null && d2 !== 0 ? `${d2 > 0 ? "+" : ""}${formatDisplayNumber(d2)}` : null]
                           .filter(Boolean)
                           .join(", ")}{" "}
                         vs recommended
@@ -286,9 +287,9 @@ export function PayoffMatrix({
               {rows[hovered.row]} vs {cols[hovered.col]}
             </span>
             <span className="text-foreground-muted ml-1.5">
-              — Payoffs: {Object.entries(hovered.data)
+              Payoffs: {Object.entries(hovered.data)
                 .filter(([, v]) => typeof v === "number")
-                .map(([k, v]) => `${k}: ${v}`)
+                .map(([k, v]) => `${k}: ${formatDisplayNumber(v as number)}`)
                 .join(", ")}
             </span>
           </div>
@@ -312,11 +313,11 @@ export function PayoffMatrix({
                 (d2 !== null && d2 !== 0)
               ) {
                 const losses: string[] = [];
-                if (d1 !== null && d1 < 0) losses.push(`${player1Label} loses ${Math.abs(d1)}`);
-                if (d2 !== null && d2 < 0) losses.push(`${player2Label} loses ${Math.abs(d2)}`);
+                if (d1 !== null && d1 < 0) losses.push(`${player1Label} loses ${formatDisplayNumber(Math.abs(d1))}`);
+                if (d2 !== null && d2 < 0) losses.push(`${player2Label} loses ${formatDisplayNumber(Math.abs(d2))}`);
                 const gains: string[] = [];
-                if (d1 !== null && d1 > 0) gains.push(`${player1Label} gains ${d1}`);
-                if (d2 !== null && d2 > 0) gains.push(`${player2Label} gains ${d2}`);
+                if (d1 !== null && d1 > 0) gains.push(`${player1Label} gains ${formatDisplayNumber(d1)}`);
+                if (d2 !== null && d2 > 0) gains.push(`${player2Label} gains ${formatDisplayNumber(d2)}`);
 
                 return (
                   <div className="pt-1 border-t border-zinc-700/50">

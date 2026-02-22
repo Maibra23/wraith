@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { formatDisplayNumber } from "@/lib/format-display-number";
 
 interface CurvePoint {
   value: number;
@@ -95,7 +96,7 @@ export function BidStrategyChart({
             }}
             labelStyle={{ color: "#fafafa" }}
             itemStyle={{ color: "#e4e4e7" }}
-            formatter={(value: number | undefined) => [value != null ? value.toFixed(2) : "", ""]}
+            formatter={(value: number | undefined) => [value != null ? formatDisplayNumber(value) : "", ""]}
             labelFormatter={(label) => `${xLabel}: ${label}`}
           />
           {curvePoints.length > 0 && (
@@ -130,7 +131,7 @@ export function BidStrategyChart({
         <div className="mt-2 flex flex-wrap gap-3 text-xs text-foreground-muted">
           {bidderPoints.map((bp) => (
             <span key={bp.label}>
-              {bp.label}: value={bp.value.toFixed(2)}, bid={bp.bid.toFixed(2)}
+              {bp.label}: value={formatDisplayNumber(bp.value)}, bid={formatDisplayNumber(bp.bid)}
             </span>
           ))}
         </div>
