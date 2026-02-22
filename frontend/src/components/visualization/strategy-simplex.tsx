@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { formatDisplayNumber } from "@/lib/format-display-number";
 
 const PLAYER_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7"];
 const ACTION_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#ec4899", "#06b6d4"];
@@ -75,7 +76,7 @@ export function StrategySimplex({
                     }}
                     title={`${action}: ${pct.toFixed(1)}%`}
                   >
-                    {pct >= 12 && `${action} ${pct.toFixed(0)}%`}
+                    {pct >= 12 && `${action} ${pct.toFixed(1)}%`}
                   </div>
                 );
               })}
@@ -146,7 +147,7 @@ export function StrategySimplex({
                 />
                 <span className="text-sm text-foreground">{player}:</span>
                 <span className="text-sm font-medium text-foreground">
-                  {payoff.toFixed(2)}
+                  {formatDisplayNumber(payoff)}
                 </span>
               </div>
             ))}

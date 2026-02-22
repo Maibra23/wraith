@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { formatDisplayNumber } from "@/lib/format-display-number";
 
 interface ParetoPoint {
   x: number;
@@ -89,7 +90,7 @@ export function ParetoFrontier({
             }}
             labelStyle={{ color: "#fafafa" }}
             itemStyle={{ color: "#e4e4e7" }}
-            formatter={(value: number | undefined, name: string | undefined) => [value != null ? value.toFixed(2) : "", name ?? ""]}
+            formatter={(value: number | undefined, name: string | undefined) => [value != null ? formatDisplayNumber(value) : "", name ?? ""]}
           />
 
           {/* Feasible set points */}
