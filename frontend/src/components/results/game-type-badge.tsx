@@ -78,7 +78,7 @@ const BAND_COLORS: Record<ConfidenceBand, string> = {
 const BAND_EXPLANATIONS: Record<ConfidenceBand, string> = {
   high: "This scenario strongly matches the identified game type. The structural features and keywords are a clear fit.",
   moderate: "This scenario has features consistent with this game type, but some elements could fit other classifications.",
-  low: "The classification is uncertain. The scenario may fit multiple game types — consider the recommendation as one possible interpretation.",
+  low: "The classification is uncertain. The scenario may fit multiple game types. Consider the recommendation as one possible interpretation.",
 };
 
 export function GameTypeBadge({

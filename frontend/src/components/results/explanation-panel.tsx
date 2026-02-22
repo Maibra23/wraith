@@ -166,7 +166,7 @@ interface SectionProps {
   onToggle: () => void;
 }
 
-const EMPTY_PLACEHOLDER = "No content for this section.";
+const EMPTY_PLACEHOLDER = "This section has no content for this analysis.";
 
 function Section({ config, content, open, onToggle }: SectionProps) {
   const [copied, setCopied] = React.useState(false);

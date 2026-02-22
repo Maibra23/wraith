@@ -260,6 +260,8 @@ Files:
 - Explanation prompt template: `backend/src/llm/prompts/explain.py`
 - Assumptions surfacing: `backend/src/llm/service.py` (`surface_assumptions`)
 
+Explanation output must follow the mandatory writing style: clear prose, no symbolic separators (dashes as structure, decorative characters, angle brackets), analytical but accessible tone. The prompt in `explain.py` enforces this.
+
 What you see:
 - Explanation panel that renders markdown-like headers and bold text:
   - UI: `frontend/src/components/results/explanation-panel.tsx`
