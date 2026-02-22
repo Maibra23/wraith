@@ -196,18 +196,30 @@ def _format_response(result: AnalysisResult, provider: Any = None) -> AnalysisRe
         ),
     )
 
-    # Extract assumption strings from the assumption objects
-    # Each assumption may be a dict with 'assumption' key or a plain string
-    # Preserve impact/if_wrong info when available for richer explanations
+    # Extract assumption strings from the assumption objects.
+    # Each assumption may be a dict with assumption/impact/if_wrong or a plain string.
+    # Format as clean prose: short sentences, no parenthetical labels like "Impact:" or "If wrong:".
     assumptions_list = []
     for item in (result.assumptions or []):
         if isinstance(item, dict) and "assumption" in item:
-            text = item["assumption"]
-            if item.get("impact"):
-                text += f" (Impact: {item['impact']})"
-            if item.get("if_wrong"):
-                text += f" (If wrong: {item['if_wrong']})"
-            assumptions_list.append(text)
+            base = item["assumption"].strip()
+            impact = (item.get("impact") or "").strip()
+            if_wrong = (item.get("if_wrong") or "").strip()
+            if impact and if_wrong:
+                assumptions_list.append(
+                    f"{base} This affects the recommendation by {impact.lower().rstrip('.')}. "
+                    f"If this assumption is incorrect, {if_wrong.lower().rstrip('.')}."
+                )
+            elif impact:
+                assumptions_list.append(
+                    f"{base} This affects the recommendation by {impact.lower().rstrip('.')}."
+                )
+            elif if_wrong:
+                assumptions_list.append(
+                    f"{base} If this assumption is incorrect, {if_wrong.lower().rstrip('.')}."
+                )
+            else:
+                assumptions_list.append(base)
         elif isinstance(item, str):
             assumptions_list.append(item)
     

@@ -48,19 +48,19 @@ const BAND_CONFIG: Record<ConfidenceBand, {
     label: "High confidence",
     color: "text-emerald-400",
     barColor: "bg-gradient-to-r from-emerald-500 to-emerald-400",
-    explanation: "Clear game structure with well-defined equilibrium. The recommendation is strongly supported.",
+    explanation: "The game structure is clear and the equilibrium is well defined. The recommendation is strongly supported.",
   },
   moderate: {
     label: "Moderate confidence",
     color: "text-amber-400",
     barColor: "bg-gradient-to-r from-amber-500 to-amber-400",
-    explanation: "Multiple valid interpretations possible. The recommendation is reasonable but alternatives exist.",
+    explanation: "Multiple interpretations fit this scenario. The recommendation is reasonable but alternatives exist.",
   },
   low: {
     label: "Low confidence",
     color: "text-rose-400",
     barColor: "bg-gradient-to-r from-rose-500 to-rose-400",
-    explanation: "Ambiguous game structure. Consider the recommendation as one of several possible approaches.",
+    explanation: "The game structure is ambiguous. Consider the recommendation as one of several possible approaches.",
   },
 };
 
