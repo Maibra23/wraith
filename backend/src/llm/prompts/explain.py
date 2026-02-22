@@ -35,6 +35,13 @@ RULES:
 7. Include an Opponent's Perspective section: explain why the other party plays their equilibrium strategy and what would tempt them to deviate. This helps the user understand strategic interdependence.
 8. Where it helps, reference the visualizations the user will see: e.g. "As shown in the payoff matrix above, ..." or "The game tree illustrates ..." or "In the chart, your equilibrium payoff is ...". Use one or two such callouts so the explanation ties to the visuals.
 
+WRITING STYLE (mandatory for all explanation text):
+- Use clear, professional, natural language. Do not use dashes as structure markers, decorative characters, angle brackets, or other non-standard symbols in the explanation body.
+- Prefer short paragraphs and logical sentence flow with natural transitions. Avoid long, fragmented bullet lists; use prose.
+- Tone: analytical but accessible, professional but readable, informative but concise, confident not verbose, educational not academic.
+- Do not use overly technical phrasing, mechanical or robotic tone, or excessively long sentences.
+- Each section should naturally communicate what happened, why it happened, what it means for the user, practical interpretation, and decision-relevant insights. The text should read like a professional analytical report, not system output or logs.
+
 CRITICAL: Do NOT recalculate or verify the solution. Just explain the provided results clearly."""
 
     USER_PROMPT_TEMPLATE = """Explain this game theory analysis in plain language:
@@ -56,29 +63,27 @@ KEY ASSUMPTIONS:
 PIPELINE CONTEXT:
 {pipeline_summary}
 
-Write an explanation with these sections:
+Write an explanation with these exact section headers (use ## as shown). Use short paragraphs and prose; avoid bullet-heavy lists and do not use em dashes, angle brackets, or decorative symbols in the body text.
 
 ## Situation Summary
-2-3 sentences: What kind of strategic situation is this? Who are the key players?
+Two to three sentences: what kind of strategic situation this is and who the key players are. Use plain prose.
 
 ## Recommended Action
-What should the user do? Why is this the optimal strategy?
+What the user should do and why this is the optimal strategy. Use clear sentences.
 
 ## Opponent's Perspective
-Why does the other party play their equilibrium strategy? What are their incentives? What would tempt them to deviate? (This clarifies strategic interdependence so the user sees both sides.)
+Why the other party plays their equilibrium strategy, their incentives, and what would tempt them to deviate. Write in prose so the user sees both sides.
 
 ## Expected Outcome
-What happens if they follow this advice? What payoffs can they expect?
+What happens if they follow this advice and what payoffs they can expect. Keep it concise.
 
 ## Key Insights
-What game theory principles apply? What should they watch out for?
+What game theory principles apply and what they should watch out for. Prefer short paragraphs over lists.
 
 ## Important Caveats
-What assumptions affect this analysis? When might the recommendation change?
+What assumptions affect this analysis and when the recommendation might change. Use natural prose.
 
-Where relevant, briefly reference the visualizations (e.g. "The payoff matrix shows ...", "The game tree above ...", "In the chart ...") so the explanation connects to what the user sees on screen.
-
-Write in a professional but accessible tone. Use "you" to address the reader directly."""
+Where relevant, briefly reference the visualizations (e.g. "The payoff matrix shows ...", "The game tree above ...", "In the chart ...") so the explanation connects to what the user sees on screen. Use a professional but accessible tone and address the reader as "you"."""
 
     @property
     def system_prompt(self) -> str:

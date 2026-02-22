@@ -427,7 +427,9 @@ GENERAL NASH EQUILIBRIUM:
 
 **Function**: `prompt_explain_solution(solution: dict, context: dict, classification: dict, language: str) -> str`
 
-**Purpose**: Generate plain-language explanation
+**Purpose**: Generate plain-language explanation.
+
+**Writing style (mandatory)**: The implemented prompt in `backend/src/llm/prompts/explain.py` requires clear prose, no symbolic separators (dashes as structure, decorative characters, angle brackets), and an analytical-but-accessible tone. Explanation text should read like a professional analytical report.
 ```python
 def prompt_explain_solution(
     solution: dict,

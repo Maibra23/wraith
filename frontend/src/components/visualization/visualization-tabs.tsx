@@ -68,7 +68,7 @@ const TYPE_EXPLANATIONS: Record<VisualizationType, { how: string; why: string }>
   },
   shapley_breakdown: {
     how: "This shows each player's fair share of the total value, based on their contribution to the coalition.",
-    why: "Determine a fair way to split the gains — especially useful for team decisions and cost-sharing.",
+    why: "Determine a fair way to split the gains, especially useful for team decisions and cost-sharing.",
   },
   bid_strategy: {
     how: "This curve shows the optimal bid for any given valuation. Points mark where each bidder falls on the strategy curve.",
