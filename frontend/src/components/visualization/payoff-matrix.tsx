@@ -33,6 +33,20 @@ interface PayoffMatrixProps {
   className?: string;
 }
 
+/**
+ * Validate that player IDs match equilibrium strategy keys.
+ * Returns true if IDs are valid and present in equilibrium, false otherwise.
+ */
+function validatePlayerIds(
+  equilibrium: EquilibriumResult | null | undefined,
+  player1Id?: string,
+  player2Id?: string,
+): boolean {
+  if (!equilibrium?.strategies || !player1Id || !player2Id) return false;
+  const strategyKeys = Object.keys(equilibrium.strategies);
+  return strategyKeys.includes(player1Id) && strategyKeys.includes(player2Id);
+}
+
 function isEquilibriumCell(
   equilibrium: EquilibriumResult | null | undefined,
   rowIndex: number,
@@ -48,21 +62,37 @@ function isEquilibriumCell(
 
   // Ordered matching: use player IDs to look up the correct strategy per axis.
   // Rows always correspond to player 1, cols to player 2.
-  if (player1Id && player2Id) {
+  // Only use this path if player IDs are validated against equilibrium keys.
+  if (player1Id && player2Id && validatePlayerIds(equilibrium, player1Id, player2Id)) {
     const p1Eq = equilibrium.strategies[player1Id];
     const p2Eq = equilibrium.strategies[player2Id];
     return rowStrategy === p1Eq && colStrategy === p2Eq;
   }
 
-  // Legacy fallback when player IDs aren't available:
-  // Try both key orderings since Object.entries order may vary.
+  // Fallback when player IDs aren't available or don't match equilibrium keys:
+  // Try matching by strategy values against row/col strategies.
+  // This handles cases where backend sends different player ID formats.
   const entries = Object.entries(equilibrium.strategies);
   if (entries.length >= 2) {
+    // Try to find which equilibrium strategy matches which axis
+    // by checking if the strategy value exists in rows (player1) or cols (player2)
+    const p1Match = entries.find(([, strat]) => rows.includes(strat));
+    const p2Match = entries.find(([, strat]) => cols.includes(strat));
+
+    if (p1Match && p2Match && p1Match !== p2Match) {
+      // Found distinct matches for each axis
+      return rowStrategy === p1Match[1] && colStrategy === p2Match[1];
+    }
+
+    // Last resort: use insertion order (less reliable)
     const [, s1] = entries[0];
     const [, s2] = entries[1];
-    return rowStrategy === s1 && colStrategy === s2;
+    // Try both orderings since object property order may vary
+    return (rowStrategy === s1 && colStrategy === s2) ||
+           (rowStrategy === s2 && colStrategy === s1);
   }
   if (entries.length === 1) {
+    // Single strategy (shouldn't happen in 2-player games, but handle gracefully)
     return rowStrategy === entries[0][1] && colStrategy === entries[0][1];
   }
   return false;
@@ -119,17 +149,25 @@ export function PayoffMatrix({
     <GlassCard className={cn("w-full max-w-full p-4 overflow-x-auto", className)}>
       {/* Multi-player context note */}
       {hasExtraPlayers && (
-        <div className="mb-3 rounded-md border border-zinc-700/50 bg-zinc-800/30 px-3 py-2">
+        <div className="mb-3 rounded-md border border-amber-800/30 bg-amber-950/20 px-3 py-2.5 space-y-1">
+          <p className="text-xs font-medium text-amber-400/90">
+            Multi-player game: Showing 2-player slice
+          </p>
           <p className="text-xs text-foreground-muted">
-            Showing 2-player slice ({player1Label} vs {player2Label}).
-            {extraPlayers.map((ep) => (
-              <span key={ep.id} className="ml-1.5">
+            This matrix shows payoffs when <span className="font-medium text-foreground">{player1Label}</span> and{" "}
+            <span className="font-medium text-foreground">{player2Label}</span> vary their strategies, while other players
+            hold fixed positions:
+            {extraPlayers.map((ep, idx) => (
+              <span key={ep.id} className="ml-1">
                 <span className="font-medium text-foreground">{ep.name}</span>
-                {" plays "}
+                {" → "}
                 <span className="font-medium text-primary">{ep.fixed_action}</span>
-                {"."}
+                {idx < extraPlayers.length - 1 ? "," : "."}
               </span>
             ))}
+          </p>
+          <p className="text-[10px] text-foreground-muted/70 italic">
+            The full game has {2 + extraPlayers.length} players. Results may differ under other fixed strategies.
           </p>
         </div>
       )}

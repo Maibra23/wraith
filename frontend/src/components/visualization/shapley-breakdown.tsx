@@ -40,6 +40,13 @@ export function ShapleyBreakdown({
     players.length === 0 ||
     (grandCoalitionValue === 0 && players.every((p) => p.value === 0));
 
+  // Validate that Shapley values sum to grand coalition value
+  const shapleySum = players.reduce((sum, p) => sum + p.value, 0);
+  const sumDifference = Math.abs(shapleySum - grandCoalitionValue);
+  // Use relative tolerance for large values, absolute tolerance for small values
+  const tolerance = Math.max(0.01, grandCoalitionValue * 0.001);
+  const hasSumMismatch = grandCoalitionValue > 0 && sumDifference > tolerance;
+
   if (players.length === 0) {
     return (
       <GlassCard className={cn("p-8 text-center text-sm text-foreground-muted", className)}>
@@ -86,6 +93,18 @@ export function ShapleyBreakdown({
           {formatDisplayNumber(grandCoalitionValue)}
         </span>
       </div>
+
+      {/* Sum validation warning */}
+      {hasSumMismatch && (
+        <div className="mx-2 rounded-md bg-amber-500/10 border border-amber-500/30 px-3 py-2">
+          <p className="text-xs text-amber-400">
+            <span className="font-medium">Note:</span> Shapley values sum to{" "}
+            {formatDisplayNumber(shapleySum)} (difference of{" "}
+            {formatDisplayNumber(sumDifference)} from grand coalition value).
+            This may be due to rounding or incomplete coalition data.
+          </p>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Bar chart */}

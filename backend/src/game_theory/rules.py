@@ -426,11 +426,14 @@ def match_structural_features(
 
 def rule_bargaining_with_batna(context: dict) -> Optional[Tuple[GameType, float, str]]:
     """
-    Rule: Two-player negotiation with outside options -> Nash Bargaining.
-    
+    Rule: Two-player negotiation with outside options -> Nash Bargaining or Alternating Offers.
+
+    Nash Bargaining: Simultaneous or single-round negotiation with BATNAs.
+    Alternating Offers: Sequential multi-round negotiation with time pressure.
+
     Args:
         context: Game context dictionary
-        
+
     Returns:
         Classification result or None if rule doesn't match
     """
@@ -438,20 +441,38 @@ def rule_bargaining_with_batna(context: dict) -> Optional[Tuple[GameType, float,
         return None
     if not check_has_outside_options(context):
         return None
-    
-    scenario = context.get("raw_scenario", "")
+
+    scenario = context.get("raw_scenario", "").lower()
     keywords = extract_keywords_from_scenario(scenario)
-    
+
     bargaining_keywords = {"negotiate", "bargain", "split", "offer", "deal", "salary", "batna"}
     matched = keywords.intersection(bargaining_keywords)
-    
+
+    # Check for sequential/alternating offers indicators
+    sequential_indicators = [
+        "take turns", "back and forth", "counter offer", "counter-offer",
+        "rounds of", "multiple rounds", "sequential", "they offer", "i counter",
+        "alternating", "rubinstein", "discount", "patience", "time pressure"
+    ]
+    is_sequential = check_is_sequential(context)
+    seq_keyword_match = any(ind in scenario for ind in sequential_indicators)
+
     if len(matched) >= 2 or check_has_outside_options(context):
+        # Distinguish between Nash bargaining and alternating offers
+        if is_sequential and seq_keyword_match:
+            return (
+                GameType.ALTERNATING_OFFERS,
+                0.85,
+                f"Sequential bargaining with BATNA and counter-offers. Matched: {list(matched)}"
+            )
+
+        # Default to Nash bargaining for simultaneous or single-shot
         return (
             GameType.NASH_BARGAINING,
             0.85,
             f"Two-player negotiation with outside options. Matched: {list(matched)}"
         )
-    
+
     return None
 
 
@@ -491,13 +512,81 @@ def rule_ultimatum_pattern(context: dict) -> Optional[Tuple[GameType, float, str
     return None
 
 
+def _analyze_payoff_structure(context: dict) -> Optional[str]:
+    """
+    Analyze payoff structure to distinguish PD from Stag Hunt.
+
+    PD ordering: T > R > P > S (Temptation > Reward > Punishment > Sucker)
+    Stag Hunt ordering: R > T > P > S (Reward > Temptation > Punishment > Sucker)
+
+    Returns: "pd", "stag_hunt", or None if structure unclear.
+    """
+    payoffs = context.get("payoffs", [])
+    if not payoffs or len(payoffs) < 4:
+        return None
+
+    # Try to extract payoff values by outcome pattern
+    # Look for cooperation/defection language in outcomes
+    coop_patterns = ["both help", "both cooperate", "mutual", "together", "both high"]
+    defect_patterns = ["both skip", "both defect", "neither", "both low"]
+
+    # Asymmetric outcome patterns
+    # T (temptation): defector in asymmetric outcome - gets the benefit
+    tempt_indicators = ["skip", "defect", "free", "bail", "cheat"]
+    # S (sucker): cooperator in asymmetric outcome - left alone
+    sucker_indicators = ["helper", "alone", "left", "stuck", "exhausted"]
+
+    values_by_type: dict = {"R": [], "P": [], "T": [], "S": []}
+    asymmetric_values: list = []
+
+    for pf in payoffs:
+        # Handle both dict and Payoff object
+        outcome = getattr(pf, "outcome", "") if hasattr(pf, "outcome") else pf.get("outcome", "")
+        value = getattr(pf, "value", 0) if hasattr(pf, "value") else pf.get("value", 0)
+        outcome = (outcome or "").lower()
+
+        if any(p in outcome for p in coop_patterns):
+            values_by_type["R"].append(value)
+        elif any(p in outcome for p in defect_patterns):
+            values_by_type["P"].append(value)
+        else:
+            # Check for asymmetric outcomes
+            has_tempt = any(t in outcome for t in tempt_indicators)
+            has_sucker = any(s in outcome for s in sucker_indicators)
+
+            if has_tempt or has_sucker:
+                asymmetric_values.append(value)
+
+    # For asymmetric outcomes, higher value = T, lower value = S
+    if len(asymmetric_values) >= 2:
+        sorted_vals = sorted(asymmetric_values, reverse=True)
+        # Top half are T values, bottom half are S values
+        mid = len(sorted_vals) // 2
+        values_by_type["T"].extend(sorted_vals[:mid])
+        values_by_type["S"].extend(sorted_vals[mid:])
+
+    # If we have R and T values, compare them
+    if values_by_type["R"] and values_by_type["T"]:
+        avg_r = sum(values_by_type["R"]) / len(values_by_type["R"])
+        avg_t = sum(values_by_type["T"]) / len(values_by_type["T"])
+        if avg_t > avg_r:
+            return "pd"
+        elif avg_r > avg_t:
+            return "stag_hunt"
+
+    return None
+
+
 def rule_prisoners_dilemma_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
     """
     Rule: Cooperate/defect with temptation to defect -> Prisoner's Dilemma.
-    
+
+    PD is characterized by T > R > P > S ordering where defection dominates.
+    Stag Hunt has R > T > P > S where mutual cooperation is best but risky.
+
     Args:
         context: Game context dictionary
-        
+
     Returns:
         Classification result or None if rule doesn't match
     """
@@ -505,19 +594,35 @@ def rule_prisoners_dilemma_pattern(context: dict) -> Optional[Tuple[GameType, fl
         return None
     if not check_is_two_player(context):
         return None
-    
+
     scenario = context.get("raw_scenario", "").lower()
-    
-    pd_keywords = {"cooperate", "defect", "betray", "confess", "silent", "free rider"}
+
+    pd_keywords = {"cooperate", "defect", "betray", "confess", "silent", "free rider", "free-ride"}
     matched = extract_keywords_from_scenario(scenario).intersection(pd_keywords)
-    
+
+    # Check for Stag Hunt indicators first (risky cooperation language)
+    stag_indicators = ["trust", "risky", "safe option", "safe choice", "risk averse",
+                       "uncertain", "might not", "if they don't"]
+    stag_count = sum(1 for ind in stag_indicators if ind in scenario)
+
+    # Analyze payoff structure if available
+    payoff_type = _analyze_payoff_structure(context)
+
     if len(matched) >= 2:
+        # If payoff structure clearly indicates stag hunt, defer to coordination rule
+        if payoff_type == "stag_hunt" or stag_count >= 2:
+            return None  # Let coordination rule handle it
+
+        confidence = 0.80
+        if payoff_type == "pd":
+            confidence = 0.90  # Higher confidence when payoff structure confirms
+
         return (
             GameType.PRISONERS_DILEMMA,
-            0.80,
+            confidence,
             f"Cooperation/defection pattern with: {list(matched)}"
         )
-    
+
     # Check for structural pattern: both better if cooperate, but tempted to defect
     if "both" in scenario and ("better" in scenario or "worse" in scenario):
         if "tempt" in scenario or "cheat" in scenario or "defect" in scenario:
@@ -526,17 +631,20 @@ def rule_prisoners_dilemma_pattern(context: dict) -> Optional[Tuple[GameType, fl
                 0.70,
                 "Structural pattern: mutual benefit from cooperation with defection temptation"
             )
-    
+
     return None
 
 
 def rule_coordination_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
     """
     Rule: Need to coordinate on same action -> Coordination or Stag Hunt.
-    
+
+    Stag Hunt: Cooperation is best (R > T) but risky if partner defects.
+    Distinguishes from PD where defection dominates.
+
     Args:
         context: Game context dictionary
-        
+
     Returns:
         Classification result or None if rule doesn't match
     """
@@ -544,29 +652,53 @@ def rule_coordination_pattern(context: dict) -> Optional[Tuple[GameType, float, 
         return None
     if not check_is_two_player(context):
         return None
-    
+
     scenario = context.get("raw_scenario", "").lower()
-    
-    # Check for stag hunt (risky coordination) — require 2+ keywords to avoid
-    # shadowing generic coordination when only "risky" appears
-    stag_keywords = {"stag", "hare", "hunt", "risky", "safe choice"}
+
+    # Check for stag hunt (risky coordination)
+    # Explicit keywords
+    stag_keywords = {"stag", "hare", "hunt", "risky", "safe choice", "safe option"}
     stag_matched = [kw for kw in stag_keywords if kw in scenario]
-    if len(stag_matched) >= 2:
+
+    # Extended stag hunt indicators: cooperation is best but requires trust/risk
+    stag_indicators = [
+        "trust", "risk", "uncertain", "might not", "if they don't",
+        "both benefit most", "best outcome together", "mutual gain",
+        "payoff-dominant", "risk-dominant", "safe alternative"
+    ]
+    stag_indicator_count = sum(1 for ind in stag_indicators if ind in scenario)
+
+    # Check payoff structure
+    payoff_type = _analyze_payoff_structure(context)
+
+    if len(stag_matched) >= 2 or (stag_indicator_count >= 2 and payoff_type == "stag_hunt"):
+        confidence = 0.85
+        if payoff_type == "stag_hunt":
+            confidence = 0.92  # Higher confidence when structure confirms
         return (
             GameType.STAG_HUNT,
-            0.85,
-            f"Risky coordination (stag hunt) pattern detected: {stag_matched}"
+            confidence,
+            f"Risky coordination (stag hunt) pattern detected: {stag_matched or stag_indicators[:2]}"
         )
-    
+
+    # Single stag indicator + PD-like language could still be stag hunt if structure confirms
+    if stag_indicator_count >= 1 and payoff_type == "stag_hunt":
+        return (
+            GameType.STAG_HUNT,
+            0.75,
+            "Payoff structure indicates stag hunt (R > T): mutual cooperation is best but risky"
+        )
+
     # Check for battle of sexes (asymmetric preferences)
-    bos_patterns = ["prefer different", "my preference", "your preference", "compromise"]
+    bos_patterns = ["prefer different", "my preference", "your preference", "compromise",
+                    "disagree on", "different favorite", "each prefers"]
     if any(p in scenario for p in bos_patterns):
         return (
             GameType.BATTLE_OF_SEXES,
             0.75,
             "Coordination with asymmetric preferences detected"
         )
-    
+
     # Generic coordination
     coord_keywords = {"coordinate", "same", "align", "synchronize", "match", "standard"}
     matched = extract_keywords_from_scenario(scenario).intersection(coord_keywords)
@@ -576,7 +708,7 @@ def rule_coordination_pattern(context: dict) -> Optional[Tuple[GameType, float, 
             0.70,
             f"Pure coordination pattern with: {list(matched)}"
         )
-    
+
     return None
 
 
@@ -842,7 +974,7 @@ def rule_coalition_pattern(context: dict) -> Optional[Tuple[GameType, float, str
     Rule: Coalition/partnership/voting structure -> Cooperative game.
 
     Detects scenarios involving coalitions, joint ventures, cost sharing,
-    or voting power distribution.
+    subscription sharing, or voting power distribution.
 
     Args:
         context: Game context dictionary
@@ -861,13 +993,37 @@ def rule_coalition_pattern(context: dict) -> Optional[Tuple[GameType, float, str
             "Voting/power distribution pattern detected"
         )
 
-    # Cost sharing patterns
-    cost_keywords = {"cost sharing", "split cost", "share cost", "allocate cost", "fair cost"}
+    # Cost sharing patterns - expanded to catch subscription/service sharing
+    cost_keywords = [
+        "cost sharing", "split cost", "share cost", "allocate cost", "fair cost",
+        "split the cost", "divide the cost", "how should they split",
+        "share a subscription", "sharing the cost", "split the $"
+    ]
     if any(kw in scenario for kw in cost_keywords):
         return (
             GameType.COST_SHARING_GAME,
             0.80,
             "Cost sharing pattern detected"
+        )
+
+    # Subscription/service sharing with coalition value structure
+    subscription_patterns = [
+        "subscription", "family plan", "shared plan", "streaming",
+        "coalition value", "v(", "grand coalition", "surplus"
+    ]
+    subscription_matched = [p for p in subscription_patterns if p in scenario]
+    if len(subscription_matched) >= 2:
+        # Check if it's asking for Shapley value explicitly
+        if "shapley" in scenario:
+            return (
+                GameType.COALITION_GAME,
+                0.90,
+                f"Coalition game with explicit Shapley value request: {subscription_matched}"
+            )
+        return (
+            GameType.COST_SHARING_GAME,
+            0.80,
+            f"Subscription/service sharing pattern: {subscription_matched}"
         )
 
     # Coalition formation patterns
@@ -876,6 +1032,13 @@ def rule_coalition_pattern(context: dict) -> Optional[Tuple[GameType, float, str
         "fair division", "consortium", "alliance", "merge", "pool"
     }
     matched = extract_keywords_from_scenario(scenario).intersection(coalition_keywords)
+    if len(matched) >= 1 and "shapley" in scenario:
+        # Even one coalition keyword + Shapley is strong signal
+        return (
+            GameType.COALITION_GAME,
+            0.85,
+            f"Coalition game with Shapley value: {list(matched)}"
+        )
     if len(matched) >= 2:
         return (
             GameType.COALITION_GAME,

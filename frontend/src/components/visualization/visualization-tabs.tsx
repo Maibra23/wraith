@@ -140,18 +140,59 @@ function renderVisualization(
 
   switch (viz.type) {
     case "matrix": {
+      const rows = d.rows as string[] | undefined;
+      const cols = d.cols as string[] | undefined;
+      const cells = d.cells as Array<Array<{ p1?: number; p2?: number; [key: string]: number | undefined }>> | undefined;
+
+      // Validate matrix structure
       const hasMatrix =
-        Array.isArray(d.rows) &&
-        Array.isArray(d.cols) &&
-        Array.isArray(d.cells);
+        Array.isArray(rows) &&
+        Array.isArray(cols) &&
+        Array.isArray(cells);
+
       if (!hasMatrix) {
         return <EmptyState message="No matrix data for this analysis." />;
       }
+
+      // Validate dimensions: cells should have same number of rows as rows array,
+      // and each cell row should have same number of columns as cols array
+      const validDimensions =
+        rows.length > 0 &&
+        cols.length > 0 &&
+        cells.length === rows.length &&
+        cells.every((cellRow) => Array.isArray(cellRow) && cellRow.length === cols.length);
+
+      if (!validDimensions) {
+        // Attempt to fix: pad missing cells with empty objects
+        const fixedCells: Array<Array<{ p1?: number; p2?: number; [key: string]: number | undefined }>> = [];
+        for (let i = 0; i < rows.length; i++) {
+          const existingRow = cells[i] || [];
+          const fixedRow: Array<{ p1?: number; p2?: number; [key: string]: number | undefined }> = [];
+          for (let j = 0; j < cols.length; j++) {
+            fixedRow.push(existingRow[j] || {});
+          }
+          fixedCells.push(fixedRow);
+        }
+        return (
+          <PayoffMatrix
+            rows={rows}
+            cols={cols}
+            cells={fixedCells}
+            equilibrium={equilibrium}
+            player1Id={d.player1_id as string | undefined}
+            player2Id={d.player2_id as string | undefined}
+            player1Label={d.player1_label as string}
+            player2Label={d.player2_label as string}
+            extraPlayers={d.extra_players as Array<{ id: string; name: string; actions: string[]; fixed_action: string }> | undefined}
+          />
+        );
+      }
+
       return (
         <PayoffMatrix
-          rows={d.rows as string[]}
-          cols={d.cols as string[]}
-          cells={d.cells as Array<Array<{ p1?: number; p2?: number; [key: string]: number | undefined }>>}
+          rows={rows}
+          cols={cols}
+          cells={cells}
           equilibrium={equilibrium}
           player1Id={d.player1_id as string | undefined}
           player2Id={d.player2_id as string | undefined}
@@ -192,6 +233,24 @@ function renderVisualization(
       if (!Array.isArray(nodes) || !Array.isArray(edges)) {
         return <EmptyState message="No game tree data for this analysis." />;
       }
+
+      // Validate node/edge references: every edge's from/to should reference existing node IDs
+      const nodeIds = new Set(nodes.map((n) => n.id));
+      const validEdges = edges.every(
+        (edge) => nodeIds.has(edge.from) && nodeIds.has(edge.to)
+      );
+
+      if (!validEdges) {
+        // Filter out invalid edges rather than failing completely
+        const filteredEdges = edges.filter(
+          (edge) => nodeIds.has(edge.from) && nodeIds.has(edge.to)
+        );
+        if (filteredEdges.length === 0) {
+          return <EmptyState message="Game tree has no valid connections." />;
+        }
+        return <GameTree nodes={nodes} edges={filteredEdges} />;
+      }
+
       return <GameTree nodes={nodes} edges={edges} />;
     }
 
