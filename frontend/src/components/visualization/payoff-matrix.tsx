@@ -25,6 +25,8 @@ interface PayoffMatrixProps {
   cols: string[];
   cells: Array<Array<CellData>>;
   equilibrium?: EquilibriumResult | null;
+  player1Id?: string;
+  player2Id?: string;
   player1Label?: string;
   player2Label?: string;
   extraPlayers?: ExtraPlayer[];
@@ -36,20 +38,34 @@ function isEquilibriumCell(
   rowIndex: number,
   colIndex: number,
   rows: string[],
-  cols: string[]
+  cols: string[],
+  player1Id?: string,
+  player2Id?: string,
 ): boolean {
   if (!equilibrium?.strategies) return false;
-  const strategies = Object.values(equilibrium.strategies);
   const rowStrategy = rows[rowIndex];
   const colStrategy = cols[colIndex];
-  if (strategies.length >= 2) {
-    const [s1, s2] = strategies;
-    return (
-      (rowStrategy === s1 && colStrategy === s2) ||
-      (rowStrategy === s2 && colStrategy === s1)
-    );
+
+  // Ordered matching: use player IDs to look up the correct strategy per axis.
+  // Rows always correspond to player 1, cols to player 2.
+  if (player1Id && player2Id) {
+    const p1Eq = equilibrium.strategies[player1Id];
+    const p2Eq = equilibrium.strategies[player2Id];
+    return rowStrategy === p1Eq && colStrategy === p2Eq;
   }
-  return strategies[0] === rowStrategy && strategies[0] === colStrategy;
+
+  // Legacy fallback when player IDs aren't available:
+  // Try both key orderings since Object.entries order may vary.
+  const entries = Object.entries(equilibrium.strategies);
+  if (entries.length >= 2) {
+    const [, s1] = entries[0];
+    const [, s2] = entries[1];
+    return rowStrategy === s1 && colStrategy === s2;
+  }
+  if (entries.length === 1) {
+    return rowStrategy === entries[0][1] && colStrategy === entries[0][1];
+  }
+  return false;
 }
 
 /** Get payoff at the equilibrium cell for deviation comparison. */
@@ -57,12 +73,14 @@ function getEquilibriumCellPayoffs(
   equilibrium: EquilibriumResult | null | undefined,
   rows: string[],
   cols: string[],
-  cells: Array<Array<CellData>>
+  cells: Array<Array<CellData>>,
+  player1Id?: string,
+  player2Id?: string,
 ): { p1: number; p2: number } | null {
   if (!equilibrium?.strategies) return null;
   for (let i = 0; i < rows.length; i++) {
     for (let j = 0; j < cols.length; j++) {
-      if (isEquilibriumCell(equilibrium, i, j, rows, cols)) {
+      if (isEquilibriumCell(equilibrium, i, j, rows, cols, player1Id, player2Id)) {
         const cell = cells[i]?.[j];
         const p1 = typeof cell?.p1 === "number" ? cell.p1 : 0;
         const p2 = typeof cell?.p2 === "number" ? cell.p2 : 0;
@@ -78,6 +96,8 @@ export function PayoffMatrix({
   cols,
   cells,
   equilibrium,
+  player1Id,
+  player2Id,
   player1Label = "Player 1",
   player2Label = "Player 2",
   extraPlayers,
@@ -89,56 +109,28 @@ export function PayoffMatrix({
     data: CellData;
   } | null>(null);
 
-  // Multi-player slice selector state
-  const [sliceSelections, setSliceSelections] = React.useState<Record<string, string>>(() => {
-    if (!extraPlayers) return {};
-    return Object.fromEntries(
-      extraPlayers.map((ep) => [ep.id, ep.fixed_action])
-    );
-  });
-
-  const handleSliceChange = (playerId: string, action: string) => {
-    setSliceSelections((prev) => ({ ...prev, [playerId]: action }));
-  };
-
   const hasExtraPlayers = extraPlayers && extraPlayers.length > 0;
   const eqPayoffs = React.useMemo(
-    () => getEquilibriumCellPayoffs(equilibrium ?? null, rows, cols, cells),
-    [equilibrium, rows, cols, cells]
+    () => getEquilibriumCellPayoffs(equilibrium ?? null, rows, cols, cells, player1Id, player2Id),
+    [equilibrium, rows, cols, cells, player1Id, player2Id]
   );
 
   return (
     <GlassCard className={cn("w-full max-w-full p-4 overflow-x-auto", className)}>
-      {/* Multi-player slice selector */}
+      {/* Multi-player context note */}
       {hasExtraPlayers && (
-        <div className="mb-4 space-y-2">
-          <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider">
-            Showing 2-player slice. Fix other players&apos; strategies:
-          </p>
-          <div className="flex flex-wrap gap-3">
+        <div className="mb-3 rounded-md border border-zinc-700/50 bg-zinc-800/30 px-3 py-2">
+          <p className="text-xs text-foreground-muted">
+            Showing 2-player slice ({player1Label} vs {player2Label}).
             {extraPlayers.map((ep) => (
-              <div key={ep.id} className="flex items-center gap-2">
-                <span className="text-xs text-foreground">{ep.name}:</span>
-                <div className="flex gap-1">
-                  {ep.actions.map((action) => (
-                    <button
-                      key={action}
-                      type="button"
-                      onClick={() => handleSliceChange(ep.id, action)}
-                      className={cn(
-                        "px-2 py-0.5 rounded text-xs transition-colors",
-                        sliceSelections[ep.id] === action
-                          ? "bg-primary text-white"
-                          : "bg-zinc-800 text-foreground-muted hover:bg-zinc-700"
-                      )}
-                    >
-                      {action}
-                    </button>
-                  ))}
-                </div>
-              </div>
+              <span key={ep.id} className="ml-1.5">
+                <span className="font-medium text-foreground">{ep.name}</span>
+                {" plays "}
+                <span className="font-medium text-primary">{ep.fixed_action}</span>
+                {"."}
+              </span>
             ))}
-          </div>
+          </p>
         </div>
       )}
 
@@ -150,34 +142,57 @@ export function PayoffMatrix({
         <div
           className="grid gap-1.5 text-center w-full"
           style={{
-            gridTemplateColumns: `auto repeat(${cols.length}, minmax(0, 1fr))`,
+            gridTemplateColumns: `auto auto repeat(${cols.length}, minmax(0, 1fr))`,
             maxWidth: "100%",
           }}
         >
-          {/* Row 0: Jordan (player 2) in top-left, between left edge and its strategies; strategies in same row */}
-          <div className="flex items-center justify-center py-1.5 text-xs font-medium text-amber-400">
+          {/* Row 0: Player 2 label spanning above column strategies */}
+          <div className="col-span-2" /> {/* Empty space for Player 1 label area */}
+          <div
+            className="text-xs font-medium text-amber-400 py-1"
+            style={{ gridColumn: `span ${cols.length}` }}
+          >
             {player2Label}
           </div>
+
+          {/* Row 1: Empty + empty + column strategy headers */}
+          <div /> {/* Player 1 label row space */}
+          <div /> {/* Row label space */}
           {cols.map((col, j) => (
             <div
               key={j}
-              className="text-xs font-medium truncate px-1.5 text-amber-400/90"
+              className="text-xs font-medium truncate px-1.5 py-1 text-amber-400/90"
               title={col}
             >
               {col}
             </div>
           ))}
+
+          {/* Data rows: Player 1 label (spanning) + row labels + cells */}
           {rows.map((rowLabel, i) => (
             <React.Fragment key={i}>
-              <div
-                className="text-xs font-medium truncate py-1.5 pr-1.5 flex items-center justify-end text-blue-400/90"
-                title={rowLabel}
-              >
-                {i === 0 && (
-                  <span className="mr-1.5 text-[10px] text-blue-400 hidden sm:inline" style={{ writingMode: "vertical-rl", textOrientation: "mixed" }}>
+              {/* Player 1 label - only on first row, spans all rows */}
+              {i === 0 && (
+                <div
+                  className="flex items-center justify-center text-xs font-medium text-blue-400 pr-2"
+                  style={{ gridRow: `span ${rows.length}` }}
+                >
+                  <span
+                    style={{
+                      writingMode: "vertical-rl",
+                      textOrientation: "mixed",
+                      transform: "rotate(180deg)",
+                    }}
+                  >
                     {player1Label}
                   </span>
-                )}
+                </div>
+              )}
+              {/* Row strategy label */}
+              <div
+                className="text-xs font-medium truncate py-1.5 pr-2 flex items-center justify-end text-blue-400/90"
+                title={rowLabel}
+              >
                 {rowLabel}
               </div>
               {cols.map((_, j) => {
@@ -187,7 +202,9 @@ export function PayoffMatrix({
                   i,
                   j,
                   rows,
-                  cols
+                  cols,
+                  player1Id,
+                  player2Id,
                 );
                 const isHovered =
                   hovered?.row === i && hovered?.col === j;
@@ -289,7 +306,10 @@ export function PayoffMatrix({
             <span className="text-foreground-muted ml-1.5">
               Payoffs: {Object.entries(hovered.data)
                 .filter(([, v]) => typeof v === "number")
-                .map(([k, v]) => `${k}: ${formatDisplayNumber(v as number)}`)
+                .map(([k, v]) => {
+                  const label = k === "p1" ? player1Label : k === "p2" ? player2Label : k;
+                  return `${label}: ${formatDisplayNumber(v as number)}`;
+                })
                 .join(", ")}
             </span>
           </div>
@@ -300,7 +320,7 @@ export function PayoffMatrix({
               const p2 = typeof hp.p2 === "number" ? hp.p2 : null;
               const d1 = p1 !== null ? p1 - eqPayoffs.p1 : null;
               const d2 = p2 !== null ? p2 - eqPayoffs.p2 : null;
-              const isEqCell = isEquilibriumCell(equilibrium ?? null, hovered.row, hovered.col, rows, cols);
+              const isEqCell = isEquilibriumCell(equilibrium ?? null, hovered.row, hovered.col, rows, cols, player1Id, player2Id);
               if (isEqCell) {
                 return (
                   <div className="pt-1 border-t border-zinc-700/50 text-primary font-medium">

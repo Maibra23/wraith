@@ -69,6 +69,11 @@ export interface MatrixVizData {
   rows: string[];
   cols: string[];
   cells: Array<Array<{ p1?: number; p2?: number; [key: string]: number | undefined }>>;
+  /** Player IDs used for ordered equilibrium matching. */
+  player1_id?: string;
+  player2_id?: string;
+  player1_label?: string;
+  player2_label?: string;
   /** For multi-player games: extra players' fixed strategies for slicing. */
   extra_players?: Array<{
     id: string;
@@ -163,6 +168,15 @@ export interface ShapleyVizData {
   grand_coalition_value: number;
 }
 
+/** Bid strategy curve for auction games. */
+export interface BidStrategyVizData {
+  curve_points: Array<{ value: number; bid: number }>;
+  bidder_points: Array<{ label: string; value: number; bid: number }>;
+  x_label: string;
+  y_label: string;
+  curve_type: string;
+}
+
 /** Union of all possible viz data shapes. */
 export type VizDataMap = {
   matrix: MatrixVizData;
@@ -172,6 +186,7 @@ export type VizDataMap = {
   timeline: TimelineVizData;
   strategy_simplex: StrategySimplexVizData;
   shapley_breakdown: ShapleyVizData;
+  bid_strategy: BidStrategyVizData;
   none: Record<string, never>;
 };
 

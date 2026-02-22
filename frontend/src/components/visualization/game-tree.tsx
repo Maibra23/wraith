@@ -379,6 +379,10 @@ interface GameTreeProps {
   className?: string;
 }
 
+const ZOOM_MIN = 0.3;
+const ZOOM_MAX = 3.0;
+const ZOOM_STEP = 0.25;
+
 export function GameTree({ nodes, edges, className }: GameTreeProps) {
   const { laid, svgW, svgH } = React.useMemo(() => buildLayout(nodes, edges), [nodes, edges]);
   const sym = React.useMemo(() => buildSymbolicMap(nodes, edges), [nodes, edges]);
@@ -400,6 +404,56 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
   }, [nodes]);
 
   const [tip, setTip] = React.useState<TipState | null>(null);
+
+  // ── Zoom & pan state ──
+  const [zoom, setZoom] = React.useState(1);
+  const [pan, setPan] = React.useState({ x: 0, y: 0 });
+  const isPanning = React.useRef(false);
+  const panStart = React.useRef({ x: 0, y: 0, panX: 0, panY: 0 });
+  const containerRef = React.useRef<HTMLDivElement>(null);
+
+  // Reset zoom/pan when tree data changes
+  React.useEffect(() => {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }, [nodes, edges]);
+
+  function handleZoomIn() {
+    setZoom((z) => Math.min(ZOOM_MAX, z + ZOOM_STEP));
+  }
+  function handleZoomOut() {
+    setZoom((z) => Math.max(ZOOM_MIN, z - ZOOM_STEP));
+  }
+  function handleZoomReset() {
+    setZoom(1);
+    setPan({ x: 0, y: 0 });
+  }
+
+  // Mouse wheel zoom (ctrl/meta + wheel or plain wheel)
+  function handleWheel(e: React.WheelEvent) {
+    e.preventDefault();
+    const delta = e.deltaY > 0 ? -ZOOM_STEP : ZOOM_STEP;
+    setZoom((z) => clamp(z + delta, ZOOM_MIN, ZOOM_MAX));
+  }
+
+  // Pan via mouse drag
+  function handlePointerDown(e: React.PointerEvent) {
+    // Only pan with middle-click or when holding space (detected via cursor style)
+    // For simplicity, allow any drag on the SVG background
+    if (e.button !== 0 && e.button !== 1) return;
+    isPanning.current = true;
+    panStart.current = { x: e.clientX, y: e.clientY, panX: pan.x, panY: pan.y };
+    (e.target as HTMLElement).setPointerCapture?.(e.pointerId);
+  }
+  function handlePointerMove(e: React.PointerEvent) {
+    if (!isPanning.current) return;
+    const dx = e.clientX - panStart.current.x;
+    const dy = e.clientY - panStart.current.y;
+    setPan({ x: panStart.current.panX + dx, y: panStart.current.panY + dy });
+  }
+  function handlePointerUp() {
+    isPanning.current = false;
+  }
 
   // Dismiss tooltip on Escape; clear on unmount (portal cleanup)
   React.useEffect(() => {
@@ -428,15 +482,65 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
     );
   }
 
+  const needsZoom = svgW > 600 || svgH > 520 || laid.length > 8;
+  const zoomPct = Math.round(zoom * 100);
+
   return (
-    <GlassCard className={cn("p-4 overflow-x-auto", className)}>
+    <GlassCard className={cn("p-4", className)}>
       <Legend items={sym.legend} />
 
-      <div onMouseLeave={() => setTip(null)}>
+      {/* Zoom controls */}
+      {needsZoom && (
+        <div className="flex items-center gap-1.5 mb-2">
+          <button
+            onClick={handleZoomOut}
+            className="w-7 h-7 flex items-center justify-center rounded-md border border-zinc-700 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors text-sm font-mono"
+            title="Zoom out"
+            aria-label="Zoom out"
+          >
+            &minus;
+          </button>
+          <button
+            onClick={handleZoomReset}
+            className="h-7 px-2 flex items-center justify-center rounded-md border border-zinc-700 bg-zinc-800/60 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-100 transition-colors text-[10px] font-mono"
+            title="Reset zoom"
+            aria-label="Reset zoom"
+          >
+            {zoomPct}%
+          </button>
+          <button
+            onClick={handleZoomIn}
+            className="w-7 h-7 flex items-center justify-center rounded-md border border-zinc-700 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors text-sm font-mono"
+            title="Zoom in"
+            aria-label="Zoom in"
+          >
+            +
+          </button>
+          <span className="text-[10px] text-zinc-500 ml-1.5">Scroll to zoom &middot; Drag to pan</span>
+        </div>
+      )}
+
+      <div
+        ref={containerRef}
+        className="overflow-hidden rounded-lg"
+        style={{ cursor: isPanning.current ? "grabbing" : needsZoom ? "grab" : "default" }}
+        onMouseLeave={() => { setTip(null); isPanning.current = false; }}
+        onWheel={needsZoom ? handleWheel : undefined}
+        onPointerDown={needsZoom ? handlePointerDown : undefined}
+        onPointerMove={needsZoom ? handlePointerMove : undefined}
+        onPointerUp={needsZoom ? handlePointerUp : undefined}
+        onPointerCancel={needsZoom ? handlePointerUp : undefined}
+      >
         <svg
           viewBox={`0 0 ${svgW} ${svgH}`}
           className="w-full"
-          style={{ minWidth: 280, maxHeight: 520 }}
+          style={{
+            minWidth: 280,
+            maxHeight: needsZoom ? undefined : 520,
+            transform: needsZoom ? `scale(${zoom}) translate(${pan.x / zoom}px, ${pan.y / zoom}px)` : undefined,
+            transformOrigin: "center center",
+            transition: isPanning.current ? "none" : "transform 0.15s ease-out",
+          }}
           role="img"
           aria-label="Game tree showing sequential decisions and equilibrium path"
         >
@@ -690,6 +794,12 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
 
       {/* Floating tooltip — rendered outside SVG to avoid clip issues */}
       {tip && <Tooltip t={tip} />}
+
+      {needsZoom && zoom !== 1 && (
+        <p className="text-[10px] text-zinc-500 mt-1.5 text-center">
+          Viewing at {zoomPct}% &mdash; click the percentage to reset
+        </p>
+      )}
     </GlassCard>
   );
 }

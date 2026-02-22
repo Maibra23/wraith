@@ -96,8 +96,18 @@ export function BidStrategyChart({
             }}
             labelStyle={{ color: "#fafafa" }}
             itemStyle={{ color: "#e4e4e7" }}
-            formatter={(value: number | undefined) => [value != null ? formatDisplayNumber(value) : "", ""]}
-            labelFormatter={(label) => `${xLabel}: ${label}`}
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null;
+              const pt = payload[0]?.payload as { value?: number; bid?: number; label?: string } | undefined;
+              if (!pt) return null;
+              return (
+                <div className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs shadow-lg">
+                  {pt.label && <p className="font-medium text-zinc-200 mb-1">{pt.label}</p>}
+                  <p className="text-zinc-300">{xLabel}: {pt.value != null ? formatDisplayNumber(pt.value) : "n/a"}</p>
+                  <p className="text-zinc-300">{yLabel}: {pt.bid != null ? formatDisplayNumber(pt.bid) : "n/a"}</p>
+                </div>
+              );
+            }}
           />
           {curvePoints.length > 0 && (
             <Line

@@ -113,7 +113,17 @@ export function StrategySimplex({
                   }}
                   labelStyle={{ color: "#fafafa" }}
                   itemStyle={{ color: "#e4e4e7" }}
-                  formatter={(value: number | undefined) => [value != null ? `${value}%` : "", "Probability"]}
+                  content={({ active, payload }) => {
+                    if (!active || !payload?.length) return null;
+                    const pt = payload[0]?.payload as { action?: string; probability?: number } | undefined;
+                    if (!pt) return null;
+                    return (
+                      <div className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs shadow-lg">
+                        <p className="font-medium text-zinc-200 mb-0.5">{pt.action}</p>
+                        <p className="text-zinc-300">Play with {pt.probability != null ? `${pt.probability}%` : "n/a"} probability</p>
+                      </div>
+                    );
+                  }}
                 />
                 <Bar dataKey="probability" radius={[0, 4, 4, 0]}>
                   {chartData.map((_, i) => (

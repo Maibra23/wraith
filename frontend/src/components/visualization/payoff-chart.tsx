@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { formatDisplayNumber } from "@/lib/format-display-number";
 
 interface PayoffChartProps {
   data: Array<{ name: string; [key: string]: string | number }>;
@@ -65,9 +66,15 @@ export function PayoffChart({
               backgroundColor: "#27272a",
               border: "1px solid #3f3f46",
               borderRadius: "8px",
+              fontSize: 12,
             }}
             labelStyle={{ color: "#fafafa" }}
             itemStyle={{ color: "#e4e4e7" }}
+            formatter={(value: number | undefined, name: string | undefined) => [
+              value != null ? formatDisplayNumber(value) : "n/a",
+              name ?? "Payoff",
+            ]}
+            labelFormatter={(label) => `${label}`}
           />
           <Legend
             wrapperStyle={{ fontSize: 12 }}
