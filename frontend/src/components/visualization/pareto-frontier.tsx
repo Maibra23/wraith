@@ -52,12 +52,18 @@ export function ParetoFrontier({
   // Sort frontier points by x for a smooth line
   const sortedFrontier = [...frontierPoints].sort((a, b) => a.x - b.x);
 
-  // If disagreement and solution overlap, offset solution slightly for visibility
+  // If disagreement and solution overlap, offset solution slightly for visibility.
+  // Use 3% of the axis range so the offset scales with the data.
+  const allPoints = [...feasiblePoints, ...frontierPoints, disagreementPoint, solutionPoint];
+  const allX = allPoints.map((p) => p.x);
+  const allY = allPoints.map((p) => p.y);
+  const xRange = Math.max(1, Math.max(...allX) - Math.min(...allX));
+  const yRange = Math.max(1, Math.max(...allY) - Math.min(...allY));
   const pointsOverlap =
-    Math.abs(disagreementPoint.x - solutionPoint.x) < 0.01 &&
-    Math.abs(disagreementPoint.y - solutionPoint.y) < 0.01;
+    Math.abs(disagreementPoint.x - solutionPoint.x) < 0.01 * xRange &&
+    Math.abs(disagreementPoint.y - solutionPoint.y) < 0.01 * yRange;
   const displaySolution = pointsOverlap
-    ? { ...solutionPoint, x: solutionPoint.x + 0.5, y: solutionPoint.y + 0.5 }
+    ? { ...solutionPoint, x: solutionPoint.x + 0.03 * xRange, y: solutionPoint.y + 0.03 * yRange }
     : solutionPoint;
 
   return (
@@ -90,7 +96,20 @@ export function ParetoFrontier({
             }}
             labelStyle={{ color: "#fafafa" }}
             itemStyle={{ color: "#e4e4e7" }}
-            formatter={(value: number | undefined, name: string | undefined) => [value != null ? formatDisplayNumber(value) : "", name ?? ""]}
+            content={({ active, payload }) => {
+              if (!active || !payload?.length) return null;
+              const pt = payload[0]?.payload as { x?: number; y?: number; label?: string } | undefined;
+              if (!pt) return null;
+              const series = payload[0]?.name ?? "";
+              return (
+                <div className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs shadow-lg">
+                  {series && <p className="font-medium text-zinc-200 mb-1">{series}</p>}
+                  {pt.label && <p className="text-zinc-400 mb-1">{pt.label}</p>}
+                  <p className="text-zinc-300">{xLabel}: {pt.x != null ? formatDisplayNumber(pt.x) : "n/a"}</p>
+                  <p className="text-zinc-300">{yLabel}: {pt.y != null ? formatDisplayNumber(pt.y) : "n/a"}</p>
+                </div>
+              );
+            }}
           />
 
           {/* Feasible set points */}

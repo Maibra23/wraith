@@ -12,6 +12,7 @@ import {
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { formatDisplayNumber } from "@/lib/format-display-number";
 
 const PLAYER_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7"];
 
@@ -66,6 +67,10 @@ export function StrategyTimeline({
             }}
             labelStyle={{ color: "#fafafa" }}
             itemStyle={{ color: "#e4e4e7" }}
+            formatter={(value: number | undefined, name: string | undefined) => [
+              value != null ? formatDisplayNumber(value) : "n/a",
+              name ?? "Player",
+            ]}
             labelFormatter={(v) => `Round ${v}`}
           />
           <Legend

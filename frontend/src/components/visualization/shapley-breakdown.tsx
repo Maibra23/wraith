@@ -111,10 +111,20 @@ export function ShapleyBreakdown({
                 }}
                 labelStyle={{ color: "#fafafa" }}
                 itemStyle={{ color: "#e4e4e7" }}
-                formatter={(value: number | undefined, name: string | undefined) => [
-                  value != null ? formatDisplayNumber(value) : "",
-                  "Shapley Value",
-                ]}
+                content={({ active, payload }) => {
+                  if (!active || !payload?.length) return null;
+                  const pt = payload[0]?.payload as { name?: string; value?: number; percentage?: number } | undefined;
+                  if (!pt) return null;
+                  return (
+                    <div className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs shadow-lg">
+                      <p className="font-medium text-zinc-200 mb-1">{pt.name}</p>
+                      <p className="text-zinc-300">Shapley Value: {pt.value != null ? formatDisplayNumber(pt.value) : "n/a"}</p>
+                      {pt.percentage != null && (
+                        <p className="text-zinc-400">Share: {formatDisplayPercent(pt.percentage)}</p>
+                      )}
+                    </div>
+                  );
+                }}
               />
               <Bar dataKey="value" radius={[4, 4, 0, 0]}>
                 {barData.map((_, i) => (
@@ -156,7 +166,20 @@ export function ShapleyBreakdown({
                 }}
                 labelStyle={{ color: "#fafafa" }}
                 itemStyle={{ color: "#e4e4e7" }}
-                formatter={(value: number | undefined) => [value != null ? formatDisplayNumber(value) : "", "Value"]}
+                content={({ active, payload }) => {
+                  if (!active || !payload?.length) return null;
+                  const pt = payload[0]?.payload as { name?: string; value?: number } | undefined;
+                  if (!pt) return null;
+                  const total = grandCoalitionValue || 1;
+                  const pct = pt.value != null ? (pt.value / total) * 100 : 0;
+                  return (
+                    <div className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs shadow-lg">
+                      <p className="font-medium text-zinc-200 mb-1">{pt.name}</p>
+                      <p className="text-zinc-300">Value: {pt.value != null ? formatDisplayNumber(pt.value) : "n/a"}</p>
+                      <p className="text-zinc-400">Share: {formatDisplayPercent(pct)}</p>
+                    </div>
+                  );
+                }}
               />
             </PieChart>
           </ResponsiveContainer>
