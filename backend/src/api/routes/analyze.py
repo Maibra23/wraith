@@ -51,13 +51,13 @@ _USER_FRIENDLY_ERRORS = {
         "coordination games, auctions, and sequential games (like ultimatum). "
         "Try rephrasing to match one of these structures."
     ),
+    "Inference timeout": (
+        "The AI model took too long to respond. "
+        "Please try again in a moment. On slower hardware, try a shorter scenario or set WRAITH_INFERENCE_TIMEOUT (default 300s)."
+    ),
     "LLM returned invalid": (
         "The AI model returned an unexpected response. "
         "Please try again — results may vary between attempts."
-    ),
-    "Inference timeout": (
-        "The AI model took too long to respond. "
-        "Please try again in a moment."
     ),
     "Bargaining requires outside_options": (
         "This looks like a negotiation but we couldn't identify the fallback options (BATNAs). "

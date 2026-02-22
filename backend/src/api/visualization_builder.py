@@ -435,9 +435,17 @@ def _build_game_tree_viz(
                 "payoffs": payoffs,
             })
             
-            # Receiver edge: highlight when this is the equilibrium response for this signal
-            # (so contingent strategy is visible); when no per-signal data, use full path.
-            receiver_edge_eq = is_eq_a2 if receiver_by_signal is not None else (is_eq_path and is_eq_a1)
+            # Receiver edge: highlight when BOTH sender took equilibrium action AND
+            # this is the equilibrium response for this signal. This ensures we only
+            # highlight the true equilibrium path, not off-equilibrium best responses.
+            # When no per-signal data available, use the full path check.
+            if receiver_by_signal is not None:
+                # For signaling games: only highlight receiver edge if sender's action
+                # was the equilibrium action AND receiver's response matches equilibrium
+                receiver_edge_eq = is_eq_a1 and is_eq_a2
+            else:
+                # For non-signaling sequential games: use full path logic
+                receiver_edge_eq = is_eq_path and is_eq_a1
             edges.append({
                 "from": mid_id,
                 "to": terminal_id,
@@ -589,6 +597,46 @@ def _build_pareto_viz(
     )
 
 
+def _extract_stage_game_payoffs(
+    context: GameContext,
+    equilibrium_strategies: Optional[Dict[str, str]] = None,
+) -> Dict[str, float]:
+    """
+    Extract per-round payoffs from the stage game for repeated games.
+
+    Looks for payoffs matching the equilibrium strategies in context.payoffs.
+    Falls back to average payoffs if no equilibrium match found.
+    """
+    if not context.payoffs or len(context.players) < 2:
+        return {}
+
+    per_round: Dict[str, float] = {}
+    p1_id = context.players[0].id
+    p2_id = context.players[1].id
+
+    # If we have equilibrium strategies, find the matching outcome
+    if equilibrium_strategies:
+        s1 = equilibrium_strategies.get(p1_id, "")
+        s2 = equilibrium_strategies.get(p2_id, "")
+        if s1 and s2:
+            for pf in context.payoffs:
+                outcome = pf.outcome.lower()
+                # Check if this outcome matches the equilibrium strategies
+                if (s1.lower() in outcome and s2.lower() in outcome) or \
+                   (_action_in_outcome(s1, pf.outcome) and _action_in_outcome(s2, pf.outcome)):
+                    per_round[pf.player] = pf.value
+
+    # Fallback: use payoffs from mutual cooperation or first matching outcome
+    if not per_round:
+        coop_patterns = ["both cooperate", "both high", "mutual", "together"]
+        for pf in context.payoffs:
+            outcome = pf.outcome.lower()
+            if any(p in outcome for p in coop_patterns):
+                per_round[pf.player] = pf.value
+
+    return per_round
+
+
 def _build_timeline_viz(
     context: GameContext,
     solution: Optional[SolverResult],
@@ -606,23 +654,38 @@ def _build_timeline_viz(
     player_names = [p.label or p.id for p in players]
     eq = solution.equilibrium if solution else None
 
-    rounds_data: List[Dict[str, Any]] = []
-    cumulative = {name: 0.0 for name in player_names}
+    # Try to get per-round payoffs from multiple sources
+    per_round_payoffs: Dict[str, float] = {}
+
+    # First priority: equilibrium payoffs from solver (if they represent per-round)
+    if eq and eq.payoffs:
+        for p in players:
+            val = eq.payoffs.get(p.id, 0.0)
+            if val != 0.0:
+                per_round_payoffs[p.id] = val
+
+    # Second priority: extract from stage game based on equilibrium strategies
+    if not per_round_payoffs or all(v == 0 for v in per_round_payoffs.values()):
+        stage_payoffs = _extract_stage_game_payoffs(
+            context,
+            eq.strategies if eq else None
+        )
+        if stage_payoffs:
+            per_round_payoffs = stage_payoffs
 
     # Check whether any player has a non-zero per-round payoff.
     # If all are zero the timeline would be flat lines — not useful.
-    has_nonzero = False
-    for p in players:
-        if eq and eq.payoffs.get(p.id, 0.0) != 0.0:
-            has_nonzero = True
-            break
+    has_nonzero = any(v != 0.0 for v in per_round_payoffs.values())
     if not has_nonzero:
         return Visualization(type="none", data={})
+
+    rounds_data: List[Dict[str, Any]] = []
+    cumulative = {name: 0.0 for name in player_names}
 
     for r in range(1, num_rounds + 1):
         entry: Dict[str, Any] = {"round": r}
         for i, p in enumerate(players):
-            per_round = eq.payoffs.get(p.id, 0.0) if eq else 0.0
+            per_round = per_round_payoffs.get(p.id, 0.0)
             cumulative[player_names[i]] += per_round
             entry[player_names[i]] = round(cumulative[player_names[i]], 2)
         rounds_data.append(entry)

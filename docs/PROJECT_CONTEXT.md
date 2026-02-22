@@ -31,7 +31,7 @@
 - **Page:** `frontend/src/app/page.tsx`
 - **Components:** HeroSection, ScenarioInput, QuickExamples, ExampleTemplates, AnalysisProgress
 - **Flow:** User types scenario (min 10 chars) → clicks "Analyze scenario" → `analyzeScenario(scenario)` from `frontend/src/lib/api.ts`
-- **API call:** POST `/analyze/` with `{ scenario }` body. Timeout: 300s.
+- **API call:** POST `/analyze/` with `{ scenario }` body. Timeout: 600s (10 min).
 
 ### 2. Backend Receives Request
 
@@ -229,6 +229,7 @@ WRAITH_CTX_SIZE=8192
 WRAITH_GPU_LAYERS=-1
 WRAITH_TEMPERATURE=0.7
 WRAITH_MAX_TOKENS=2048
+WRAITH_INFERENCE_TIMEOUT=300   # Per-call LLM inference timeout in seconds (default 300s)
 
 # API
 API_HOST=0.0.0.0
@@ -278,3 +279,5 @@ cd frontend && npm run dev
 - **VISUALIZATION_COVERAGE.md** — All 35 game types, 7 viz types
 - **LOCAL_LLM_ISSUES_AND_FIXES.md** — Troubleshooting local LLM
 - **SECURITY.md** — Security guide
+- **ROBUSTNESS_VALIDATION_REPORT.md** — LLM-driven end-to-end validation results
+- **SCENARIO_ANALYSIS_CHANGELOG.md** — Recent fixes (BATNA warnings, coalition parsing, auction assumptions)

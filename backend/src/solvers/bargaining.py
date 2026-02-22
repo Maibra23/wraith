@@ -163,6 +163,24 @@ class BargainingSolver(SolverBase):
         pid2 = context.players[1].id
         d1 = outside.get(pid1, 0.0)
         d2 = outside.get(pid2, 0.0)
+
+        # Warn if BATNAs appear to be costs (negative or scenario mentions "pay" or "cost")
+        warnings: List[str] = []
+        scenario_lower = (context.raw_scenario or "").lower()
+        if d1 < 0 or d2 < 0:
+            warnings.append(
+                "One or more BATNAs are negative. Ensure BATNA represents the value "
+                "of the outside option, not a cost to be paid."
+            )
+        elif ("repair" in scenario_lower or "pay" in scenario_lower) and (d1 > 0 or d2 > 0):
+            # Check for potential cost-as-BATNA confusion
+            if "batna" in scenario_lower and ("$" in scenario_lower or "cost" in scenario_lower):
+                warnings.append(
+                    "BATNA should be the value of the outside option to the player. "
+                    "If the alternative involves a cost (e.g., 'pay $100 to repair'), "
+                    "the BATNA value might be negative or zero, not the cost amount."
+                )
+
         total_value = self._infer_total_value(context, d1, d2)
         power = estimate_bargaining_power(context)
         setup = BargainingSetup(
@@ -178,6 +196,7 @@ class BargainingSolver(SolverBase):
             bargaining_solution=solution,
             solver_name=self.name,
             computation_time_ms=elapsed_ms,
+            warnings=warnings,
         )
 
     def _infer_total_value(self, context: GameContext, d1: float, d2: float) -> float:

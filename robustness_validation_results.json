@@ -1,0 +1,156 @@
+{
+  "scenarios": [
+    {
+      "id": "test1_bargaining",
+      "name": "Nash Bargaining - Patent Split",
+      "passed": true,
+      "errors": [],
+      "elapsed_sec": 81.4,
+      "response": {
+        "analysis_id": "57cd2100-f892-4984-bf93-abd94ad45ced",
+        "classification": {
+          "primary_classification": "nash_bargaining",
+          "confidence": 0.7055,
+          "reasoning": "Two-player negotiation with outside options. Matched: ['split']"
+        },
+        "solution": {
+          "recommended_strategy": "Split: {'player_1': 61295.454545454544, 'player_2': 38704.545454545456}",
+          "expected_outcome": "Total surplus: 45000.0, Deal reached: True",
+          "success_probability": 1.0,
+          "equilibrium": {
+            "strategies": {},
+            "payoffs": {
+              "player_1": 61295.454545454544,
+              "player_2": 38704.545454545456
+            },
+            "type": "bargaining_solution"
+          }
+        },
+        "explanation_summary": "You and your business partner, Alex and Jordan, are splitting $100,000 from a jointly owned patent. Each of you has an alternative option if the deal fails: Alex can sell his share to another buyer for $30,000, while Jordan could license her portion independently for $25,000. This is a negotiation where both of you want to maximize your own payoff, but the total value available from the joint sale — after accounting for these outside options — is only $45,000. The analysis finds that under ratio",
+        "explanation_action": "You should aim to reach a deal where Alex gets $61,300 and Jordan gets $38,700. This outcome is derived from game theory principles that balance both parties’ outside options and their relative bargaining power. Since Alex has a higher outside option ($30,000 vs. $25,000), he holds more influence in the negotiation — especially because he moves first. By accepting this split, you ensure both of you get significantly better than your backup options without either side having to walk away with les",
+        "warnings": [],
+        "visualization_types": [
+          "pareto_frontier",
+          "bar"
+        ],
+        "visualization_count": 2,
+        "metadata": {
+          "processing_time_ms": 79365,
+          "model_used": "Qwen3-4B-Instruct-2507-F16.gguf",
+          "verification_passed": true,
+          "verification_status": "verified",
+          "verification_scope": "bargaining_solution",
+          "verification_was_checked": true
+        }
+      },
+      "analysis_id": "57cd2100-f892-4984-bf93-abd94ad45ced"
+    },
+    {
+      "id": "test2_cooperative",
+      "name": "Cooperative Game - Shapley Value Subscription",
+      "passed": true,
+      "errors": [],
+      "elapsed_sec": 92.87,
+      "response": {
+        "analysis_id": "5ebd73cc-04c8-4756-9c0f-4a0bb76fd1ae",
+        "classification": {
+          "primary_classification": "cost_sharing_game",
+          "confidence": 0.8085500000000001,
+          "reasoning": "Cost sharing pattern detected"
+        },
+        "solution": {
+          "recommended_strategy": "Shapley allocation",
+          "expected_outcome": "Expected payoffs: {'player_1': 0.0, 'player_2': 0.0, 'player_3': 0.0}",
+          "success_probability": null,
+          "equilibrium": {
+            "strategies": {
+              "player_1": "Shapley allocation",
+              "player_2": "Shapley allocation",
+              "player_3": "Shapley allocation"
+            },
+            "payoffs": {
+              "player_1": 0.0,
+              "player_2": 0.0,
+              "player_3": 0.0
+            },
+            "type": "shapley_value"
+          }
+        },
+        "explanation_summary": "You and two friends—Maya, James, and Sam—are sharing a $40 monthly streaming subscription. Each of you benefits from it differently, and together the group gains extra value when they use it as a team. The fair way to split the cost is based on how much each person adds to the total benefit, not just their individual preferences. This analysis uses game theory to determine a fair share by measuring each person’s contribution to different groups.",
+        "explanation_action": "You should allocate the subscription cost using the Shapley value method, which fairly distributes expenses based on each person's marginal contribution to various combinations of users. According to this calculation, Maya pays $15, James pays $15, and Sam pays $10. This split ensures that everyone contributes in proportion to how much they add to the group’s total benefit—especially when combined with others. You should communicate these numbers clearly so all friends understand why each person",
+        "warnings": [
+          "No coalition values were found in the scenario. For cost sharing / coalition games, add payoffs with outcomes like 'player_1,player_2' or 'Maya,James' and the coalition value."
+        ],
+        "visualization_types": [
+          "shapley_breakdown",
+          "bar"
+        ],
+        "visualization_count": 2,
+        "metadata": {
+          "processing_time_ms": 90833,
+          "model_used": "Qwen3-4B-Instruct-2507-F16.gguf",
+          "verification_passed": true,
+          "verification_status": "skipped",
+          "verification_scope": "not_applicable",
+          "verification_was_checked": false
+        }
+      },
+      "analysis_id": "5ebd73cc-04c8-4756-9c0f-4a0bb76fd1ae"
+    },
+    {
+      "id": "test3_auction",
+      "name": "First-Price Auction - Government Contract",
+      "passed": true,
+      "errors": [],
+      "elapsed_sec": 77.21,
+      "response": {
+        "analysis_id": "ea89a603-ca09-44ec-87bd-4776b967260c",
+        "classification": {
+          "primary_classification": "first_price_auction",
+          "confidence": 0.7016666666666665,
+          "reasoning": "First-price sealed-bid auction detected"
+        },
+        "solution": {
+          "recommended_strategy": "bid 1500000.00",
+          "expected_outcome": "Expected payoffs: {'player_1': 1500000.0, 'player_2': 1350000.0, 'player_3': 1125000.0, 'player_4': 900000.0}",
+          "success_probability": null,
+          "equilibrium": {
+            "strategies": {
+              "player_1": "bid 1500000.00",
+              "player_2": "bid 1350000.00",
+              "player_3": "bid 1125000.00",
+              "player_4": "bid 900000.00"
+            },
+            "payoffs": {
+              "player_1": 1500000.0,
+              "player_2": 1350000.0,
+              "player_3": 1125000.0,
+              "player_4": 900000.0
+            },
+            "type": "bayesian_nash"
+          }
+        },
+        "explanation_summary": "You are one of four companies bidding in a first-price sealed-bid auction for a government contract. Each company submits a single bid without knowing the others’ bids, and the highest bidder wins but must pay their own bid amount. Your firm, TechCorp, values the contract at $2 million — higher than your competitors — so you want to win while maximizing profit.",
+        "explanation_action": "You should bid $1.5 million. This is the optimal strategy under standard assumptions: all bidders are rational and risk-neutral, they have similar beliefs about each other’s valuations, and values are evenly spread across the group. Bidding less than your value might cause you to lose the auction; bidding more risks losing profit because you pay your own bid. The $1.5 million bid balances winning chances with profitability.",
+        "warnings": [
+          "This analysis assumes risk-neutral bidders. Risk-averse bidders typically bid higher (closer to their value) in first-price auctions.",
+          "Optimal bid formula b*(v) = v×(n-1)/n assumes uniform value distribution. With different value distributions, the optimal shading factor may vary."
+        ],
+        "visualization_types": [
+          "bar",
+          "bid_strategy"
+        ],
+        "visualization_count": 2,
+        "metadata": {
+          "processing_time_ms": 75184,
+          "model_used": "Qwen3-4B-Instruct-2507-F16.gguf",
+          "verification_passed": true,
+          "verification_status": "skipped",
+          "verification_scope": "not_applicable",
+          "verification_was_checked": false
+        }
+      },
+      "analysis_id": "ea89a603-ca09-44ec-87bd-4776b967260c"
+    }
+  ]
+}
