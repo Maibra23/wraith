@@ -12,6 +12,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
+import { formatDisplayNumber } from "@/lib/format-display-number";
 import { SlidersHorizontal, Info, RotateCcw, History } from "lucide-react";
 import type { InteractiveParam, EquilibriumResult } from "@/types/analysis";
 
@@ -140,10 +141,10 @@ function PayoffDelta({
             {paramChanges.map(c => `${c.label}: ${c.from}→${c.to}`).join(", ")}
           </span>
           {hasStrategyChange ? (
-            <span className="text-amber-400 ml-1">— strategy shifted</span>
+            <span className="text-amber-400 ml-1">Strategy shifted.</span>
           ) : (
             <span className={cn("ml-1", totalDelta >= 0 ? "text-emerald-400" : "text-red-400")}>
-              — joint payoff {totalDelta >= 0 ? "+" : ""}{totalDelta.toFixed(2)}
+              Joint payoff change: {totalDelta >= 0 ? "+" : ""}{formatDisplayNumber(totalDelta)}
             </span>
           )}
         </div>
@@ -169,7 +170,7 @@ function PayoffDelta({
                   <p className="text-xs text-foreground-muted mb-1">{player}</p>
                   <div className="flex items-baseline gap-2">
                     <span className="text-sm font-medium text-foreground">
-                      {curr.toFixed(2)}
+                      {formatDisplayNumber(curr)}
                     </span>
                     {delta !== 0 && (
                       <span
@@ -180,12 +181,12 @@ function PayoffDelta({
                         )}
                       >
                         {delta > 0 ? "+" : ""}
-                        {delta.toFixed(2)}
+                        {formatDisplayNumber(delta)}
                       </span>
                     )}
                   </div>
                   <div className="text-[10px] text-foreground-muted">
-                    was {prev.toFixed(2)}
+                    was {formatDisplayNumber(prev)}
                   </div>
                 </div>
               );

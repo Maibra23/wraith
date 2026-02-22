@@ -4,6 +4,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { formatDisplayNumber } from "@/lib/format-display-number";
 import type { GameTreeNode, GameTreeEdge } from "@/types/analysis";
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -99,7 +100,7 @@ function buildSymbolicMap(nodes: GameTreeNode[], edges: GameTreeEdge[]): Symboli
   }
   for (const [id, code] of terminalMap) {
     const n = nodes.find((x) => x.id === id);
-    const payStr = n?.payoffs ? `(${Object.values(n.payoffs).join(", ")})` : "";
+    const payStr = n?.payoffs ? `(${Object.values(n.payoffs).map((v) => formatDisplayNumber(v)).join(", ")})` : "";
     legend.push({ code, text: payStr || n?.label || id, colorClass: "muted" });
   }
 
@@ -568,7 +569,7 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
                 if (entries.length) {
                   lines.push(""); // spacer
                   for (const [p, v] of entries) {
-                    lines.push(`  ${p}: ${v}`);
+                    lines.push(`  ${p}: ${typeof v === "number" ? formatDisplayNumber(v) : v}`);
                   }
                 } else {
                   lines.push("No payoff data available");
@@ -678,7 +679,7 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
                     fill={isEq ? "#60a5fa" : "#71717a"}
                     fontWeight={isEq ? 600 : 400}
                   >
-                    ({Object.values(n.payoffs).join(", ")})
+                    ({Object.values(n.payoffs).map((v) => formatDisplayNumber(v)).join(", ")})
                   </text>
                 )}
               </g>

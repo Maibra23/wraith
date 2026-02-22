@@ -15,6 +15,7 @@ import {
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { formatDisplayNumber, formatDisplayPercent } from "@/lib/format-display-number";
 
 const COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#ec4899", "#06b6d4"];
 
@@ -82,7 +83,7 @@ export function ShapleyBreakdown({
           Grand Coalition Value
         </span>
         <span className="text-lg font-semibold text-foreground">
-          {grandCoalitionValue.toFixed(2)}
+          {formatDisplayNumber(grandCoalitionValue)}
         </span>
       </div>
 
@@ -111,7 +112,7 @@ export function ShapleyBreakdown({
                 labelStyle={{ color: "#fafafa" }}
                 itemStyle={{ color: "#e4e4e7" }}
                 formatter={(value: number | undefined, name: string | undefined) => [
-                  value != null ? value.toFixed(2) : "",
+                  value != null ? formatDisplayNumber(value) : "",
                   "Shapley Value",
                 ]}
               />
@@ -138,7 +139,7 @@ export function ShapleyBreakdown({
                 innerRadius={40}
                 paddingAngle={2}
                 label={({ name, percent }) =>
-                  `${name} ${((percent ?? 0) * 100).toFixed(0)}%`
+                  `${name} ${formatDisplayPercent(percent ?? 0)}`
                 }
                 labelLine={false}
               >
@@ -155,7 +156,7 @@ export function ShapleyBreakdown({
                 }}
                 labelStyle={{ color: "#fafafa" }}
                 itemStyle={{ color: "#e4e4e7" }}
-                formatter={(value: number | undefined) => [value != null ? value.toFixed(2) : "", "Value"]}
+                formatter={(value: number | undefined) => [value != null ? formatDisplayNumber(value) : "", "Value"]}
               />
             </PieChart>
           </ResponsiveContainer>
@@ -176,7 +177,7 @@ export function ShapleyBreakdown({
             <div className="min-w-0">
               <p className="text-xs font-medium text-foreground truncate">{p.player}</p>
               <p className="text-xs text-foreground-muted">
-                {p.value.toFixed(2)} ({p.percentage.toFixed(1)}%)
+                {formatDisplayNumber(p.value)} ({formatDisplayPercent(p.percentage)})
               </p>
             </div>
           </div>
