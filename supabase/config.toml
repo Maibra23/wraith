@@ -1,0 +1,37 @@
+# =============================================================================
+# Supabase Configuration for Wraith Analytics
+# =============================================================================
+
+[project]
+project_id = "wraith-analytics"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "analytics", "diagnostics", "analytics_private"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+api_url = "http://127.0.0.1"
+
+[inbucket]
+enabled = false
+
+[storage]
+enabled = false
+
+[auth]
+enabled = false
+
+[functions]
+enabled = true
+
+[analytics]
+enabled = false
