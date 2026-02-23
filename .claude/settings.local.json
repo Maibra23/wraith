@@ -27,7 +27,8 @@
       "Bash(npx eslint:*)",
       "Bash(dir:*)",
       "Bash(ping:*)",
-      "Bash(start \"\" /b cmd /c \"python -m uvicorn src.main:app --host 0.0.0.0 --port 8000 >nul 2>&1\")"
+      "Bash(start \"\" /b cmd /c \"python -m uvicorn src.main:app --host 0.0.0.0 --port 8000 >nul 2>&1\")",
+      "Bash(xargs:*)"
     ]
   }
 }
