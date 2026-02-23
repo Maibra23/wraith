@@ -28,7 +28,23 @@
       "Bash(dir:*)",
       "Bash(ping:*)",
       "Bash(start \"\" /b cmd /c \"python -m uvicorn src.main:app --host 0.0.0.0 --port 8000 >nul 2>&1\")",
-      "Bash(xargs:*)"
+      "Bash(xargs:*)",
+      "Bash(where:*)",
+      "Bash(openssl req:*)",
+      "Bash(MSYS_NO_PATHCONV=1 openssl req:*)",
+      "Bash(openssl x509:*)",
+      "Bash(if [ ! -f .env ])",
+      "Bash(then cp .env.production .env)",
+      "Bash(else echo \".env already exists\")",
+      "Bash(fi)",
+      "Bash(docker compose:*)",
+      "mcp__claude_ai_Supabase__list_organizations",
+      "mcp__claude_ai_Supabase__list_projects",
+      "mcp__claude_ai_Supabase__apply_migration",
+      "mcp__claude_ai_Supabase__get_advisors",
+      "mcp__claude_ai_Supabase__deploy_edge_function",
+      "mcp__claude_ai_Supabase__list_migrations",
+      "mcp__claude_ai_Supabase__list_edge_functions"
     ]
   }
 }
