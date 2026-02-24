@@ -991,5 +991,49 @@ Migrations are additive; for rollback, use Supabase dashboard to revert specific
 
 ---
 
+---
+
+## Appendix: Supabase Configuration Status
+
+### Project Details
+| Setting | Value |
+|---------|-------|
+| **Project ID** | `dfcdhlmrwsmwicckbirq` |
+| **Region** | `eu-west-3` (Paris) |
+| **Project URL** | `https://dfcdhlmrwsmwicckbirq.supabase.co` |
+
+### Applied Migrations (6 total)
+| Version | Name | Status |
+|---------|------|--------|
+| 20260223183909 | create_analytics_schemas | ✅ Applied |
+| 20260223183928 | create_analytics_events_and_rls | ✅ Applied |
+| 20260223183959 | create_analytics_functions | ✅ Applied |
+| 20260223184016 | create_record_execution_function | ✅ Applied |
+| 20260223184041 | create_materialized_views | ✅ Applied |
+| 20260223184559 | fix_function_search_paths | ✅ Applied |
+
+### Database Objects Created
+- **Schemas**: `analytics`, `diagnostics`, `analytics_private`
+- **Tables**: 8 (users, client_sessions, analysis_sessions, analysis_executions, events, refinements, error_events, scenario_samples)
+- **Materialized Views**: 3 (daily_metrics, game_type_metrics, pipeline_stage_metrics)
+- **Functions**: 10 (all with secure search_path)
+- **RLS**: Enabled on all tables
+
+### Edge Functions
+| Function | Version | Status | JWT Verification |
+|----------|---------|--------|------------------|
+| ingest-events | 1 | ACTIVE | Disabled (public endpoint) |
+
+**Endpoint**: `https://dfcdhlmrwsmwicckbirq.supabase.co/functions/v1/ingest-events`
+
+### Remaining Manual Step
+To complete the setup, retrieve the **service role key** from the Supabase Dashboard:
+1. Go to https://supabase.com/dashboard/project/dfcdhlmrwsmwicckbirq/settings/api
+2. Copy the `service_role` key (keep secret!)
+3. Update `.env` file: `SUPABASE_SERVICE_KEY=<your-service-role-key>`
+
+---
+
 *Document generated: 2026-02-23*
+*Updated: 2026-02-24 - Supabase configuration completed*
 *Implementation complete for Wraith v1.0 production deployment*
