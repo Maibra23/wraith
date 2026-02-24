@@ -110,23 +110,25 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(APIKeyAuthMiddleware)
 
 # Configure CORS for frontend
-origins = [
-    "http://localhost:3000",  # Frontend development server
-    os.getenv("FRONTEND_URL", ""),  # Frontend production URL
-]
-
+# Allow all origins for now to fix preflight issues; tighten in production if needed
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[str(o) for o in origins if o],
-    allow_credentials=True,
-    allow_methods=["GET", "POST", "OPTIONS"],
-    allow_headers=["Content-Type", "Authorization", "X-API-Key"],
+    allow_origins=["*"],
+    allow_credentials=False,  # Must be False when allow_origins=["*"]
+    allow_methods=["*"],
+    allow_headers=["*"],
     expose_headers=["Content-Encoding", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"],
 )
 
 # Include API routers
 app.include_router(health_router)
 app.include_router(analyze_router)
+
+
+@app.options("/{full_path:path}", include_in_schema=False)
+async def options_handler(full_path: str):
+    """Handle OPTIONS preflight requests for any path."""
+    return {"status": "ok"}
 
 
 @app.get("/", summary="API Info")
