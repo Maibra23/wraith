@@ -1,7 +1,18 @@
 # =============================================================================
-# Wraith Production Docker Compose
+# Wraith Production Docker Compose - HYBRID ARCHITECTURE
 # =============================================================================
-# Includes: nginx (reverse proxy + TLS), Redis (sessions), Prometheus, Grafana, Loki
+# HYBRID MODE: Backend runs natively on host (GPU access), infrastructure in Docker
+#
+# Dockerized: nginx, frontend, Redis, Prometheus, Grafana, Loki, Promtail
+# Native:     Backend (FastAPI + llama-cpp-python with GPU)
+#
+# Why Hybrid?
+# - Windows Docker cannot pass through AMD GPU (no ROCm/Vulkan support)
+# - CPU-only inference = 70-120 seconds (unusable)
+# - GPU inference = 2-5 seconds (production-ready)
+# - Keeping GPU workload native eliminates driver/container conflicts
+#
+# See docs/deployment strategy Docker.md for full analysis
 # =============================================================================
 
 networks:
@@ -32,8 +43,9 @@ services:
       - ./infrastructure/nginx/conf.d:/etc/nginx/conf.d:ro
       - ./infrastructure/nginx/ssl:/etc/nginx/ssl:ro
       - nginx-certs:/etc/letsencrypt
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
-      - backend
       - frontend
     networks:
       - wraith-network
@@ -45,43 +57,20 @@ services:
       retries: 3
 
   # ===========================================================================
-  # Backend API - FastAPI with uvicorn
+  # Backend API - RUNS NATIVELY ON HOST (not in Docker)
   # ===========================================================================
-  backend:
-    build:
-      context: .
-      dockerfile: backend/Dockerfile.prod
-    container_name: wraith-backend
-    expose:
-      - "8000"
-    env_file:
-      - .env.production
-    environment:
-      - REDIS_URL=redis://redis:6379/0
-      - RATE_LIMIT_STORAGE=redis://redis:6379/1
-      - SUPABASE_URL=${SUPABASE_URL}
-      - SUPABASE_SERVICE_KEY=${SUPABASE_SERVICE_KEY}
-      - ANALYTICS_ENABLED=true
-    volumes:
-      - ${WRAITH_MODEL_DIR:-./models}:/app/models:ro
-    depends_on:
-      redis:
-        condition: service_healthy
-    networks:
-      - wraith-network
-    restart: unless-stopped
-    healthcheck:
-      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
-      interval: 30s
-      timeout: 10s
-      retries: 3
-      start_period: 30s
-    deploy:
-      resources:
-        limits:
-          memory: 8G
-        reservations:
-          memory: 4G
+  # The backend is NOT containerized in hybrid mode.
+  # It runs directly on the host to access the GPU for fast inference.
+  #
+  # To start the backend:
+  #   1. Open a terminal in the project root
+  #   2. Run: scripts\start-backend.ps1
+  #   OR manually:
+  #   cd backend && python -m uvicorn backend.src.api.main:app --host 0.0.0.0 --port 8000
+  #
+  # The backend connects to Redis at localhost:6379 (exposed by Docker)
+  # nginx proxies /api/* to host.docker.internal:8000
+  # ===========================================================================
 
   # ===========================================================================
   # Frontend - Next.js
@@ -91,7 +80,7 @@ services:
       context: .
       dockerfile: frontend/Dockerfile.prod
       args:
-        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://api.wraith.local}
+        - NEXT_PUBLIC_API_URL=${NEXT_PUBLIC_API_URL:-https://wraith.local}
         - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
         - NEXT_PUBLIC_SUPABASE_ANON_KEY=${NEXT_PUBLIC_SUPABASE_ANON_KEY}
         - NEXT_PUBLIC_ANALYTICS_ENABLED=true
@@ -100,9 +89,6 @@ services:
       - "3000"
     env_file:
       - .env.production
-    depends_on:
-      backend:
-        condition: service_healthy
     networks:
       - wraith-network
     restart: unless-stopped
@@ -115,10 +101,13 @@ services:
   # ===========================================================================
   # Redis - Session storage and rate limiting
   # ===========================================================================
+  # IMPORTANT: Exposed on localhost:6379 so the native backend can connect
   redis:
     image: redis:7-alpine
     container_name: wraith-redis
     command: redis-server --appendonly yes --maxmemory 256mb --maxmemory-policy allkeys-lru
+    ports:
+      - "127.0.0.1:6379:6379"
     volumes:
       - redis-data:/data
     networks:
