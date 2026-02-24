@@ -37,8 +37,9 @@ WRAITH_MODEL_DIR=C:/wraith-llm/models
 REDIS_URL=redis://localhost:6379/0
 RATE_LIMIT_STORAGE=redis://localhost:6379/1
 
-# API URL (nginx serves everything at wraith.local)
-NEXT_PUBLIC_API_URL=https://wraith.local
+# API URL: use same host as the app and include /api so nginx proxies to the backend
+# (e.g. https://wraith.local/api or https://localhost/api)
+NEXT_PUBLIC_API_URL=https://wraith.local/api
 ```
 
 Set your Supabase keys:

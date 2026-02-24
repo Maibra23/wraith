@@ -115,6 +115,9 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
     """
 
     async def dispatch(self, request: Request, call_next) -> Response:
+        # Let CORS preflight through without auth
+        if request.method == "OPTIONS":
+            return await call_next(request)
         # Check if endpoint is public
         if request.url.path in PUBLIC_ENDPOINTS:
             return await call_next(request)
