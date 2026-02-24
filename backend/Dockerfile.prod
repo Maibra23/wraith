@@ -20,9 +20,10 @@ RUN pip install --no-cache-dir --user -r requirements.txt
 # =============================================================================
 FROM python:3.11-slim
 
-# Install runtime dependencies
+# Install runtime dependencies (libgomp for llama-cpp-python)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
+    libgomp1 \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --create-home --shell /bin/bash wraith
 
@@ -33,6 +34,10 @@ WORKDIR /app
 
 # Copy application code
 COPY --chown=wraith:wraith backend/ ./backend/
+
+# Writable logs directory for security/app logging
+RUN mkdir -p /app/logs && chown wraith:wraith /app/logs
+ENV LOG_DIR=/app/logs
 
 # Set environment
 ENV PYTHONPATH=/app
@@ -53,7 +58,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
 CMD ["python", "-m", "uvicorn", "backend.src.api.main:app", \
      "--host", "0.0.0.0", \
      "--port", "8000", \
-     "--workers", "4", \
+     "--workers", "1", \
      "--loop", "uvloop", \
      "--http", "httptools", \
      "--no-access-log"]
