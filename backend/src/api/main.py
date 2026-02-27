@@ -41,6 +41,7 @@ from backend.src.llm.config import LocalLLMConfig
 from backend.src.llm.exceptions import LLMError
 from backend.src.api.routes.analyze import router as analyze_router
 from backend.src.api.routes.health import router as health_router
+from backend.src.api.routes.llm import router as llm_router
 from backend.src.utils.logging_config import setup_logging, get_logger
 
 # Set up logging
@@ -123,6 +124,7 @@ app.add_middleware(
 # Include API routers
 app.include_router(health_router)
 app.include_router(analyze_router)
+app.include_router(llm_router)
 
 
 @app.options("/{full_path:path}", include_in_schema=False)

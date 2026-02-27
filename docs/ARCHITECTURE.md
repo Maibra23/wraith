@@ -35,6 +35,42 @@
             └───────────────────────────────────────────────────────────────────┘
 ```
 
+
+
+## Current Architecture Overview
+
+The Wraith pipeline follows: **Parse -> Classify -> Solve -> Verify -> Explain -> Visualize**
+
+```mermaid
+flowchart TD
+    subgraph LLM_Based["LLM-Based Components"]
+        Parse["1. Parse Scenario"]
+        Disambiguate["3b. LLM Disambiguation"]
+        Explain["5. Explain Solution"]
+        Assumptions["6. Surface Assumptions"]
+    end
+
+    subgraph Deterministic["Deterministic Components"]
+        Classify["3a. Rule-Based Classification"]
+        Solve["4. Mathematical Solvers"]
+        Verify["5. Equilibrium Verifiers"]
+        Visualize["7. Visualization Builder"]
+    end
+
+    Input["User Scenario"] --> Parse
+    Parse --> Classify
+    Classify -->|"confidence < 0.6"| Disambiguate
+    Classify -->|"confidence >= 0.6"| Solve
+    Disambiguate --> Solve
+    Solve --> Verify
+    Verify --> Explain
+    Explain --> Assumptions
+    Assumptions --> Visualize
+    Visualize --> Output["API Response"]
+```
+
+
+
 ## Component overview
 
 ### Frontend

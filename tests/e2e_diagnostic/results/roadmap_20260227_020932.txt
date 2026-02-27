@@ -1,0 +1,27 @@
+======================================================================
+IMPROVEMENT ROADMAP
+======================================================================
+
+## QUICK WINS (Implement First)
+--------------------------------------------------
+  1. Improve Constraint Specification extraction (6 scenarios affected)
+  2. Improve Timing Signals extraction (4 scenarios affected)
+  3. Improve Payoff Completeness extraction (3 scenarios affected)
+
+## CLASSIFICATION IMPROVEMENTS
+--------------------------------------------------
+  - Strengthen signals for 2 scenarios with correct but low-confidence classifications
+
+## PAYOFF EXTRACTION IMPROVEMENTS
+--------------------------------------------------
+  - Friends Helping with Move: No payoffs were extracted from the scenario, despite clear qualitative descriptions of outcomes.
+  - Friends Helping with Move: Payoff matrix is missing player assignment and strategy combinations.
+  - Teammates Presentation Format: No payoffs were extracted from the scenario, despite clear qualitative descriptions of outcomes.
+  - Teammates Presentation Format: Payoff matrix is missing entirely, preventing analysis of strategy combinations or player incentives.
+  - Two Firms Pricing War: No payoffs were extracted from the scenario, despite clear qualitative descriptions of outcomes.
+
+## EXPLANATION CLARITY IMPROVEMENTS
+--------------------------------------------------
+  Explanations are clear and helpful.
+
+======================================================================
