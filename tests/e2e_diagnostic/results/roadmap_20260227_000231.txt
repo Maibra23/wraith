@@ -1,0 +1,31 @@
+======================================================================
+IMPROVEMENT ROADMAP
+======================================================================
+
+## QUICK WINS (Implement First)
+--------------------------------------------------
+  1. Improve Constraint Specification extraction (7 scenarios affected)
+  2. Improve Timing Signals extraction (5 scenarios affected)
+  3. Improve Payoff Completeness extraction (3 scenarios affected)
+
+## CLASSIFICATION IMPROVEMENTS
+--------------------------------------------------
+  - Add rule: Rule: if the scenario involves splitting a fixed sum with individual proposals and a cap on total claims, classify as divide_dollar
+  - Add rule: Rule: if there is no shared goal or alignment of interests beyond avoiding zero payoff, exclude coordination
+  - Add rule: Rule: when players act independently to claim portions of a resource with a hard budget constraint, it's a division game
+  - Add rule: All-pay auction rule: when players pay costs regardless of outcome and only one wins
+  - Add rule: Rule against prisoner's dilemma in absence of mutual defection or coordination failure
+
+## PAYOFF EXTRACTION IMPROVEMENTS
+--------------------------------------------------
+  - Friends Helping with Move: No payoffs were extracted from the scenario, despite clear qualitative descriptions of outcomes.
+  - Friends Helping with Move: Payoff matrix is missing player assignment and strategy combinations.
+  - Teammates Presentation Format: No payoffs were extracted from the scenario, despite clear qualitative descriptions of outcomes.
+  - Teammates Presentation Format: Payoff matrix is missing entirely, preventing analysis of strategy combinations or player incentives.
+  - Two Firms Pricing War: No payoffs were extracted from the scenario, despite clear qualitative descriptions of outcomes.
+
+## EXPLANATION CLARITY IMPROVEMENTS
+--------------------------------------------------
+  Explanations are clear and helpful.
+
+======================================================================
