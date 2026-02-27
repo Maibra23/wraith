@@ -1,0 +1,56 @@
+{
+  "prisoners_dilemma": {
+    "prisoners_dilemma": 1
+  },
+  "coordination": {
+    "coordination": 1
+  },
+  "chicken": {
+    "prisoners_dilemma": 1
+  },
+  "stag_hunt": {
+    "stag_hunt": 1
+  },
+  "nash_bargaining": {
+    "nash_bargaining": 1
+  },
+  "divide_dollar": {
+    "nash_bargaining": 1
+  },
+  "alternating_offers": {
+    "alternating_offers": 1
+  },
+  "ultimatum": {
+    "ultimatum_game": 1
+  },
+  "trust_game": {
+    "trust_game": 1
+  },
+  "entry_deterrence": {
+    "nash_bargaining": 1
+  },
+  "stackelberg": {
+    "entry_deterrence": 1
+  },
+  "repeated_prisoners_dilemma": {
+    "prisoners_dilemma": 1
+  },
+  "tit_for_tat": {
+    "prisoners_dilemma": 1
+  },
+  "job_market_signaling": {
+    "stag_hunt": 1
+  },
+  "cheap_talk": {
+    "harmony": 1
+  },
+  "cost_sharing": {
+    "cost_sharing_game": 1
+  },
+  "voting_game": {
+    "voting_game": 1
+  },
+  "coalition_formation": {
+    "coalition_game": 1
+  }
+}

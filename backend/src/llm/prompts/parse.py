@@ -18,19 +18,51 @@ class ParsePrompt(PromptTemplate):
 IMPORTANT CONSTRAINTS:
 1. Extract ONLY what is explicitly stated or clearly implied
 2. Mark uncertain elements in the "ambiguities" list
-3. For payoffs:
+
+3. TIMING DETECTION (Critical for correct classification):
+   - "simultaneous": Players decide at the same time without knowing others' choices
+   - "sequential": Players move in order, later players observe earlier moves
+   - "repeated": The interaction happens multiple times over time
+
+   REPEATED GAME INDICATORS (set timing="repeated" if ANY of these appear):
+   * "indefinitely", "repeated(ly)", "every day/week/month/year"
+   * "long-term", "ongoing", "for the foreseeable future"
+   * "continue competing", "iterated", "multiple rounds"
+   * "over time", "in the future", "again and again"
+   * References to patterns like "tit-for-tat", "grim trigger"
+
+4. INFORMATION DETECTION:
+   - "complete": All players know all payoffs and the game structure
+   - "incomplete": Some players don't know others' types, values, or private info
+   - "asymmetric": One player knows more than another
+
+   SIGNALING GAME INDICATORS (set information="incomplete" or "asymmetric"):
+   * "can't observe", "signal ability", "credential", "certification"
+   * "hidden type", "private information", "doesn't know"
+   * "cheap talk", "non-binding message", "credibility"
+
+5. For PAYOFFS:
    - If EXACT numeric values are stated, use them.
-   - If the scenario describes RELATIVE outcomes qualitatively (e.g. "both profit", "one gains at the other's expense"),
-     assign reasonable numeric payoff values using a 0-10 scale:
+   - If the scenario describes RELATIVE outcomes qualitatively, assign values on 0-10 scale:
      * 10 = best possible outcome for that player
      * 7-9 = good outcome
      * 4-6 = neutral/acceptable outcome
      * 1-3 = poor outcome
      * 0 = worst possible outcome for that player
-     IMPORTANT: Ensure numeric values preserve the ordinal ranking described (if outcome A > B, its value must be higher).
-   - Only leave payoffs as empty array [] if you truly cannot determine even relative rankings of outcomes.
-4. Do NOT calculate or solve anything - just extract structure
-5. Preserve the original scenario text in raw_scenario
+
+   PAYOFF STRUCTURE REASONING (important for classification):
+   - Prisoner's Dilemma: Temptation to defect (T) > Mutual cooperation (R) > Mutual defection (P) > Being exploited (S)
+     Example: T=5, R=3, P=1, S=0
+   - Chicken: Mutual aggression is WORST. T > R > S > P
+     Example: T=4, R=3, S=1, P=0 (mutual fight/cut is worst at 0)
+   - Stag Hunt: Mutual cooperation is BEST but risky. R > T > P > S
+     Example: R=4, T=3, P=2, S=0
+
+   IMPORTANT: Preserve the ordinal ranking. If the scenario says "worst outcome is when both fight/cut/defect",
+   ensure mutual defection gets the LOWEST value (this indicates Chicken, not PD).
+
+6. Do NOT calculate or solve anything - just extract structure
+7. Preserve the original scenario text in raw_scenario
 
 OUTPUT FORMAT: Valid JSON matching the schema exactly. No markdown, no explanation."""
 
@@ -85,6 +117,39 @@ Extract into JSON with these fields:
 Respond with valid JSON only. No markdown code blocks. No explanation."""
 
     FEW_SHOT_EXAMPLES: List[Dict[str, Any]] = [
+        # Example 1: Repeated game (tit-for-tat pattern)
+        {
+            "scenario": "Two gas stations across the street set prices daily. They've been competing for years and will continue indefinitely. Each day, they can price high or undercut. Over time, they've developed a pattern where each matches whatever the other did yesterday.",
+            "output": {
+                "raw_scenario": "Two gas stations across the street set prices daily. They've been competing for years and will continue indefinitely. Each day, they can price high or undercut. Over time, they've developed a pattern where each matches whatever the other did yesterday.",
+                "players": [
+                    {"id": "player_1", "label": "Gas Station 1", "role": "Gas station setting daily prices"},
+                    {"id": "player_2", "label": "Gas Station 2", "role": "Competing gas station"},
+                ],
+                "actions": {
+                    "player_1": ["Price high", "Undercut"],
+                    "player_2": ["Price high", "Undercut"],
+                },
+                "payoffs": [
+                    {"player": "player_1", "outcome": "Price high, Price high", "value": 7, "unit": "profit"},
+                    {"player": "player_2", "outcome": "Price high, Price high", "value": 7, "unit": "profit"},
+                    {"player": "player_1", "outcome": "Undercut, Price high", "value": 9, "unit": "profit"},
+                    {"player": "player_2", "outcome": "Undercut, Price high", "value": 2, "unit": "profit"},
+                    {"player": "player_1", "outcome": "Price high, Undercut", "value": 2, "unit": "profit"},
+                    {"player": "player_2", "outcome": "Price high, Undercut", "value": 9, "unit": "profit"},
+                    {"player": "player_1", "outcome": "Undercut, Undercut", "value": 4, "unit": "profit"},
+                    {"player": "player_2", "outcome": "Undercut, Undercut", "value": 4, "unit": "profit"},
+                ],
+                "timing": "repeated",
+                "information": "complete",
+                "outside_options": None,
+                "power_dynamics": None,
+                "constraints": ["Daily price setting", "Long-term competition"],
+                "confidence": 0.95,
+                "ambiguities": [],
+            },
+        },
+        # Example 2: Job negotiation
         {
             "scenario": "I just received a job offer for $55,000. My current job pays $50,000. The new employer seems eager to hire me, but I know they have other candidates. I'm wondering if I should try to negotiate for more, accept the offer, or stay at my current job.",
             "output": {
@@ -171,6 +236,66 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
                 "information": "complete",
                 "outside_options": {"player_1": 100000, "player_2": 80000, "player_3": 60000},
                 "power_dynamics": "Company A has highest standalone value",
+                "constraints": [],
+                "confidence": 0.95,
+                "ambiguities": [],
+            },
+        },
+        # Example 5: Signaling game (job market signaling)
+        {
+            "scenario": "A job candidate is deciding whether to get an MBA. High-ability candidates find it easier (cost: $50k) than low-ability candidates (cost: $100k). Employers can't directly observe ability but can see if the candidate has an MBA. The MBA doesn't add skills but may signal ability.",
+            "output": {
+                "raw_scenario": "A job candidate is deciding whether to get an MBA. High-ability candidates find it easier (cost: $50k) than low-ability candidates (cost: $100k). Employers can't directly observe ability but can see if the candidate has an MBA. The MBA doesn't add skills but may signal ability.",
+                "players": [
+                    {"id": "player_1", "label": "Job Candidate", "role": "Worker deciding on education signal"},
+                    {"id": "player_2", "label": "Employer", "role": "Firm that cannot observe ability directly"},
+                ],
+                "actions": {
+                    "player_1": ["Get MBA", "No MBA"],
+                    "player_2": ["Offer high wage", "Offer low wage"],
+                },
+                "payoffs": [
+                    {"player": "player_1", "outcome": "Get MBA, Offer high wage", "value": 8, "unit": "net benefit"},
+                    {"player": "player_2", "outcome": "Get MBA, Offer high wage", "value": 7, "unit": "profit"},
+                    {"player": "player_1", "outcome": "No MBA, Offer low wage", "value": 5, "unit": "net benefit"},
+                    {"player": "player_2", "outcome": "No MBA, Offer low wage", "value": 6, "unit": "profit"},
+                ],
+                "timing": "sequential",
+                "information": "asymmetric",
+                "outside_options": None,
+                "power_dynamics": "Employer has information disadvantage about worker ability",
+                "constraints": ["MBA cost differs by ability type"],
+                "confidence": 0.90,
+                "ambiguities": ["Exact wage levels not specified", "Candidate's true type unknown"],
+            },
+        },
+        # Example 6: Chicken game (price war with worst mutual outcome)
+        {
+            "scenario": "Two firms are deciding whether to maintain prices or start a price war. If both maintain, they profit equally (3, 3). If one cuts while the other maintains, the cutter gains (4, 1). But if both cut prices, they destroy the market and both lose badly (0, 0).",
+            "output": {
+                "raw_scenario": "Two firms are deciding whether to maintain prices or start a price war. If both maintain, they profit equally (3, 3). If one cuts while the other maintains, the cutter gains (4, 1). But if both cut prices, they destroy the market and both lose badly (0, 0).",
+                "players": [
+                    {"id": "player_1", "label": "Firm 1", "role": "Company setting prices"},
+                    {"id": "player_2", "label": "Firm 2", "role": "Competing company"},
+                ],
+                "actions": {
+                    "player_1": ["Maintain prices", "Cut prices"],
+                    "player_2": ["Maintain prices", "Cut prices"],
+                },
+                "payoffs": [
+                    {"player": "player_1", "outcome": "Maintain prices, Maintain prices", "value": 3, "unit": "profit"},
+                    {"player": "player_2", "outcome": "Maintain prices, Maintain prices", "value": 3, "unit": "profit"},
+                    {"player": "player_1", "outcome": "Cut prices, Maintain prices", "value": 4, "unit": "profit"},
+                    {"player": "player_2", "outcome": "Cut prices, Maintain prices", "value": 1, "unit": "profit"},
+                    {"player": "player_1", "outcome": "Maintain prices, Cut prices", "value": 1, "unit": "profit"},
+                    {"player": "player_2", "outcome": "Maintain prices, Cut prices", "value": 4, "unit": "profit"},
+                    {"player": "player_1", "outcome": "Cut prices, Cut prices", "value": 0, "unit": "profit"},
+                    {"player": "player_2", "outcome": "Cut prices, Cut prices", "value": 0, "unit": "profit"},
+                ],
+                "timing": "simultaneous",
+                "information": "complete",
+                "outside_options": None,
+                "power_dynamics": None,
                 "constraints": [],
                 "confidence": 0.95,
                 "ambiguities": [],

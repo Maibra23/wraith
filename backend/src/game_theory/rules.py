@@ -514,12 +514,15 @@ def rule_ultimatum_pattern(context: dict) -> Optional[Tuple[GameType, float, str
 
 def _analyze_payoff_structure(context: dict) -> Optional[str]:
     """
-    Analyze payoff structure to distinguish PD from Stag Hunt.
+    Analyze payoff structure to distinguish between 2x2 game types.
 
-    PD ordering: T > R > P > S (Temptation > Reward > Punishment > Sucker)
-    Stag Hunt ordering: R > T > P > S (Reward > Temptation > Punishment > Sucker)
+    Game type orderings (T=Temptation, R=Reward, P=Punishment, S=Sucker):
+    - PD:        T > R > P > S (defection dominates, mutual cooperation better than mutual defection)
+    - Stag Hunt: R > T > P > S (mutual cooperation is best but risky)
+    - Chicken:   T > R > S > P (mutual defection is WORST outcome)
+    - Harmony:   R > T > S > P and R > S (both prefer cooperation, no dilemma)
 
-    Returns: "pd", "stag_hunt", or None if structure unclear.
+    Returns: "pd", "stag_hunt", "chicken", "harmony", or None if structure unclear.
     """
     payoffs = context.get("payoffs", [])
     if not payoffs or len(payoffs) < 4:
@@ -527,14 +530,18 @@ def _analyze_payoff_structure(context: dict) -> Optional[str]:
 
     # Try to extract payoff values by outcome pattern
     # Look for cooperation/defection language in outcomes
-    coop_patterns = ["both help", "both cooperate", "mutual", "together", "both high"]
-    defect_patterns = ["both skip", "both defect", "neither", "both low"]
+    coop_patterns = ["both help", "both cooperate", "mutual coop", "together", "both high",
+                    "both maintain", "both show", "both work"]
+    defect_patterns = ["both skip", "both defect", "neither", "both low", "both cut",
+                      "both fight", "price war", "mutual defect", "both flake"]
 
     # Asymmetric outcome patterns
     # T (temptation): defector in asymmetric outcome - gets the benefit
-    tempt_indicators = ["skip", "defect", "free", "bail", "cheat"]
-    # S (sucker): cooperator in asymmetric outcome - left alone
-    sucker_indicators = ["helper", "alone", "left", "stuck", "exhausted"]
+    tempt_indicators = ["skipper", "defector", "free", "bail", "cheat", "cutter", "gains",
+                       "one cut", "one defect", "market share"]
+    # S (sucker): cooperator in asymmetric outcome - left alone / exploited
+    sucker_indicators = ["helper", "alone", "left", "stuck", "exhausted", "maintains",
+                        "wasted", "exploited", "stood up"]
 
     values_by_type: dict = {"R": [], "P": [], "T": [], "S": []}
     asymmetric_values: list = []
@@ -554,25 +561,69 @@ def _analyze_payoff_structure(context: dict) -> Optional[str]:
             has_tempt = any(t in outcome for t in tempt_indicators)
             has_sucker = any(s in outcome for s in sucker_indicators)
 
-            if has_tempt or has_sucker:
+            if has_tempt:
+                values_by_type["T"].append(value)
+            elif has_sucker:
+                values_by_type["S"].append(value)
+            elif has_tempt or has_sucker:
                 asymmetric_values.append(value)
 
-    # For asymmetric outcomes, higher value = T, lower value = S
-    if len(asymmetric_values) >= 2:
+    # For remaining asymmetric outcomes, higher value = T, lower value = S
+    if len(asymmetric_values) >= 2 and (not values_by_type["T"] or not values_by_type["S"]):
         sorted_vals = sorted(asymmetric_values, reverse=True)
-        # Top half are T values, bottom half are S values
         mid = len(sorted_vals) // 2
-        values_by_type["T"].extend(sorted_vals[:mid])
-        values_by_type["S"].extend(sorted_vals[mid:])
+        if not values_by_type["T"]:
+            values_by_type["T"].extend(sorted_vals[:mid])
+        if not values_by_type["S"]:
+            values_by_type["S"].extend(sorted_vals[mid:])
 
-    # If we have R and T values, compare them
-    if values_by_type["R"] and values_by_type["T"]:
-        avg_r = sum(values_by_type["R"]) / len(values_by_type["R"])
-        avg_t = sum(values_by_type["T"]) / len(values_by_type["T"])
-        if avg_t > avg_r:
+    # Calculate averages for comparison
+    def avg(lst):
+        return sum(lst) / len(lst) if lst else None
+
+    R = avg(values_by_type["R"])
+    P = avg(values_by_type["P"])
+    T = avg(values_by_type["T"])
+    S = avg(values_by_type["S"])
+
+    # Determine game type based on ordinal relationships
+    if R is not None and T is not None and P is not None and S is not None:
+        # Full TRPS available - check ordering
+
+        # Chicken: T > R > S > P (mutual defection worst)
+        if T > R and R > S and S > P:
+            return "chicken"
+
+        # PD: T > R > P > S (defection dominates)
+        if T > R and R > P and P > S:
             return "pd"
-        elif avg_r > avg_t:
+
+        # Stag Hunt: R > T > P > S (mutual cooperation best)
+        if R > T and T > P and P > S:
             return "stag_hunt"
+
+        # Harmony: R > T and S > P (cooperation dominates)
+        if R > T and S > P:
+            return "harmony"
+
+    # Partial information - use what we have
+    if R is not None and T is not None:
+        if T > R:
+            # Could be PD or Chicken
+            if P is not None and S is not None:
+                if S > P:
+                    return "chicken"
+                else:
+                    return "pd"
+            return "pd"  # Default when P vs S unknown
+        elif R > T:
+            return "stag_hunt"
+
+    # Check for Chicken pattern: mutual defection worst (P is minimum)
+    if P is not None and S is not None and T is not None:
+        all_vals = [v for v in [R, P, T, S] if v is not None]
+        if all_vals and P == min(all_vals):
+            return "chicken"
 
     return None
 
@@ -765,13 +816,131 @@ def rule_repeated_game_pattern(context: dict) -> Optional[Tuple[GameType, float,
     )
 
 
+def rule_divide_dollar_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Divide-the-dollar game - splitting a fixed sum with proposals.
+
+    Key characteristics:
+    - Fixed amount to be divided (e.g., $100, a pot, a prize)
+    - Each player proposes/claims a portion
+    - If claims exceed the total, both/all get zero
+    - No bargaining or negotiation - just simultaneous claims
+
+    Distinct from:
+    - Nash Bargaining: involves outside options and utility functions
+    - Coordination: focuses on matching actions, not dividing resources
+
+    Args:
+        context: Game context dictionary
+
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_is_two_player(context):
+        return None
+
+    scenario = context.get("raw_scenario", "").lower()
+
+    import re
+
+    # Divide dollar patterns
+    divide_patterns = [
+        r"split(ting)? (the |a )?\$?\d+",
+        r"divide (the |a )?\$?\d+",
+        r"(each |both )?(propose|claim|demand)",
+        r"(sum|total|claims?) (exceed|greater|more than)",
+        r"neither gets (anything|nothing|zero)",
+        r"both get (zero|nothing|0)",
+        r"fixed (amount|sum|pot)",
+        r"gift card",
+        r"if.*(sum|total|claims).*(exceed|over)",
+    ]
+
+    matches = [p for p in divide_patterns if re.search(p, scenario)]
+
+    # Also check for negative indicators - NOT divide dollar
+    bargaining_indicators = ["negotiate", "outside option", "batna", "utility", "counter"]
+    has_bargaining = any(ind in scenario for ind in bargaining_indicators)
+
+    if len(matches) >= 2 and not has_bargaining:
+        return (
+            GameType.DIVIDE_DOLLAR,
+            0.85,
+            f"Divide-the-dollar pattern: {matches[:2]}"
+        )
+
+    if len(matches) >= 3:  # Strong match even with some bargaining language
+        return (
+            GameType.DIVIDE_DOLLAR,
+            0.75,
+            f"Divide-the-dollar pattern (strong): {matches[:3]}"
+        )
+
+    return None
+
+
+def rule_all_pay_from_scenario(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: All-pay auction detection without explicit 'auction' keyword.
+
+    All-pay characteristics:
+    - Multiple players invest/pay/spend effort
+    - Costs are sunk regardless of outcome
+    - Only one winner gets the prize
+    - Examples: contests, lobbying, R&D races, grant competitions
+
+    Args:
+        context: Game context dictionary
+
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    scenario = context.get("raw_scenario", "").lower()
+
+    import re
+
+    # All-pay patterns (without "auction" keyword)
+    all_pay_patterns = [
+        r"(all |everyone )?(invest|pay|spend).*(regardless|lost|sunk)",
+        r"(investment|effort|cost)s? (are |is )?(lost|sunk)",
+        r"only (one|the winner|winner) (gets|wins|receives)",
+        r"contest",
+        r"compete for (a |the )?(single|one) (prize|grant|award)",
+        r"(best|winning) (proposal|entry|submission)",
+        r"lobbying",
+        r"r&d race",
+        r"patent race",
+        r"research grant",
+        r"(effort|investment) (wasted|lost) (if|unless|regardless)",
+    ]
+
+    matches = [p for p in all_pay_patterns if re.search(p, scenario)]
+
+    # Strong indicators
+    strong_indicators = [
+        "all pay", "everyone pays", "investments are lost",
+        "effort is lost", "regardless of outcome", "sunk cost"
+    ]
+    strong_match = any(ind in scenario for ind in strong_indicators)
+
+    if len(matches) >= 2 or strong_match:
+        confidence = 0.85 if strong_match else 0.75
+        return (
+            GameType.ALL_PAY_AUCTION,
+            confidence,
+            f"All-pay auction pattern (contest): {matches[:2] if matches else strong_indicators[:1]}"
+        )
+
+    return None
+
+
 def rule_auction_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
     """
     Rule: Bidding/auction structure -> Appropriate auction type.
-    
+
     Args:
         context: Game context dictionary
-        
+
     Returns:
         Classification result or None if rule doesn't match
     """
@@ -1195,6 +1364,395 @@ def rule_alternating_offers_pattern(context: dict) -> Optional[Tuple[GameType, f
 
 
 # ============================================================================
+# ENHANCED RULES FOR BETTER DETECTION (Phase 2 fixes)
+# ============================================================================
+
+def rule_repeated_game_from_scenario(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Detect repeated games from scenario text even when timing isn't set.
+
+    This rule fires on textual signals of repetition, regardless of the
+    structured 'timing' field, to catch cases where the LLM parser
+    didn't extract timing correctly.
+
+    Args:
+        context: Game context dictionary
+
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    scenario = context.get("raw_scenario", "").lower()
+
+    # Strong repeated game indicators
+    repeated_indicators = [
+        r"indefinitely",
+        r"repeated(ly)?",
+        r"every (day|week|month|year|weekend|round)",
+        r"long[- ]term",
+        r"ongoing relationship",
+        r"future (interaction|round|game)",
+        r"over (time|years|months)",
+        r"again and again",
+        r"multiple rounds",
+        r"for the foreseeable future",
+        r"will continue",
+        r"continuing",
+        r"iterated",
+        r"series of",
+        r"(daily|weekly|monthly|yearly)",
+    ]
+
+    # Count how many indicators match
+    import re
+    matched_indicators = [ind for ind in repeated_indicators if re.search(ind, scenario)]
+
+    if len(matched_indicators) < 1:
+        return None
+
+    # Check for specific strategy patterns
+    if "tit" in scenario and "tat" in scenario:
+        if "forgiv" in scenario:
+            return (
+                GameType.FORGIVING_TIT_FOR_TAT,
+                0.92,
+                f"Forgiving tit-for-tat pattern with repetition signals: {matched_indicators[:2]}"
+            )
+        return (
+            GameType.TIT_FOR_TAT,
+            0.92,
+            f"Tit-for-tat pattern with repetition signals: {matched_indicators[:2]}"
+        )
+
+    # Check for matching/reciprocating behavior
+    match_patterns = [
+        r"match(es|ed|ing)? (what|whatever)",
+        r"reciprocat",
+        r"copy(ing)? (the|what)",
+        r"do(es)? (what|the same)",
+        r"mirrors?",
+    ]
+    if any(re.search(p, scenario) for p in match_patterns):
+        return (
+            GameType.TIT_FOR_TAT,
+            0.85,
+            f"Matching/reciprocating behavior in repeated context: {matched_indicators[:2]}"
+        )
+
+    if "grim" in scenario or "trigger" in scenario or "punish forever" in scenario:
+        return (
+            GameType.GRIM_TRIGGER,
+            0.88,
+            f"Grim trigger strategy with repetition signals: {matched_indicators[:2]}"
+        )
+
+    # Check for PD-like structure in repeated context
+    pd_indicators = ["cooperate", "defect", "betray", "trust", "cheat", "confess",
+                     "silent", "free-ride", "free ride", "flake", "show up"]
+    if any(kw in scenario for kw in pd_indicators):
+        confidence = 0.80 if len(matched_indicators) >= 2 else 0.70
+        return (
+            GameType.REPEATED_PRISONERS_DILEMMA,
+            confidence,
+            f"Repeated PD pattern with: {matched_indicators[:2]}"
+        )
+
+    # Generic repeated game - check if it looks like PD structure
+    if len(matched_indicators) >= 2:
+        return (
+            GameType.REPEATED_PRISONERS_DILEMMA,
+            0.60,
+            f"Repeated game pattern detected: {matched_indicators[:2]}"
+        )
+
+    return None
+
+
+def rule_signaling_from_scenario(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Detect signaling games from scenario text without requiring flags.
+
+    Many signaling scenarios don't have 'incomplete' info flag set, but
+    contain clear textual signals about signaling, credentials, and
+    information asymmetry.
+
+    Args:
+        context: Game context dictionary
+
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    scenario = context.get("raw_scenario", "").lower()
+
+    # Job market signaling patterns
+    job_market_patterns = [
+        r"signal(s|ing)? (ability|quality|type|skill)",
+        r"can'?t (directly )?observe",
+        r"(credential|certification|degree|diploma|mba)",
+        r"(employer|firm|company) (can'?t|cannot|doesn'?t) (see|observe|know)",
+        r"(costly|expensive) signal",
+        r"screening",
+        r"high[- ]ability",
+        r"low[- ]ability",
+        r"separate(s|ing)? (type|worker)",
+        r"pool(s|ing)? (equilibrium)?",
+    ]
+
+    import re
+    job_matches = [p for p in job_market_patterns if re.search(p, scenario)]
+
+    if len(job_matches) >= 2:
+        return (
+            GameType.JOB_MARKET_SIGNALING,
+            0.90,
+            f"Job market signaling pattern: {job_matches[:2]}"
+        )
+
+    # Cheap talk patterns
+    cheap_talk_patterns = [
+        r"cheap talk",
+        r"non[- ]?binding",
+        r"costless (message|communication|signal)",
+        r"say anything",
+        r"credib(le|ility)",
+        r"(message|recommendation|advice).*(believe|ignore|trust)",
+        r"interests (align|conflict|diverge)",
+        r"babbling",
+    ]
+
+    cheap_talk_matches = [p for p in cheap_talk_patterns if re.search(p, scenario)]
+
+    if len(cheap_talk_matches) >= 2:
+        return (
+            GameType.CHEAP_TALK,
+            0.85,
+            f"Cheap talk pattern: {cheap_talk_matches[:2]}"
+        )
+
+    # Check for single strong signal + supporting context
+    if "cheap talk" in scenario:
+        return (
+            GameType.CHEAP_TALK,
+            0.90,
+            "Explicit 'cheap talk' mention"
+        )
+
+    if any(re.search(p, scenario) for p in [r"signal(s|ing)? ability", r"can'?t observe"]):
+        if any(kw in scenario for kw in ["mba", "degree", "education", "credential", "hire", "salary"]):
+            return (
+                GameType.JOB_MARKET_SIGNALING,
+                0.80,
+                "Signaling + job market context"
+            )
+
+    # Generic signaling
+    signal_patterns = [
+        r"signal(s|ing)?",
+        r"reveal(s|ing)? (type|information)",
+        r"(private|hidden) (type|information)",
+        r"(sender|receiver)",
+    ]
+    signal_matches = [p for p in signal_patterns if re.search(p, scenario)]
+
+    if len(signal_matches) >= 2:
+        # Check if it's more like beer-quiche
+        if any(kw in scenario for kw in ["tough", "wimpy", "beer", "quiche", "fight", "duel"]):
+            return (
+                GameType.BEER_QUICHE,
+                0.75,
+                f"Beer-quiche style signaling: {signal_matches[:2]}"
+            )
+        return (
+            GameType.JOB_MARKET_SIGNALING,
+            0.70,
+            f"Generic signaling pattern: {signal_matches[:2]}"
+        )
+
+    return None
+
+
+def rule_chicken_from_payoff_structure(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Detect Chicken game from payoff structure (mutual aggression is worst).
+
+    Chicken (aka Hawk-Dove) is distinguished from PD by:
+    - PD: T > R > P > S (mutual defection is bad but not worst)
+    - Chicken: T > R > S > P (mutual defection/aggression is WORST)
+
+    This means in Chicken, both players aggressively competing (both defect)
+    is the worst possible outcome for both, worse than being exploited.
+
+    Args:
+        context: Game context dictionary
+
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_is_simultaneous(context):
+        return None
+    if not check_is_two_player(context):
+        return None
+
+    scenario = context.get("raw_scenario", "").lower()
+    payoffs = context.get("payoffs", [])
+
+    # First check textual indicators for chicken
+    chicken_text_patterns = [
+        r"price war",
+        r"destructive",
+        r"both (cut|slash|lower)",
+        r"race to the bottom",
+        r"both lose badly",
+        r"worst.*(both|mutual)",
+        r"collision",
+        r"crash",
+        r"(0,\s*0)",  # explicit (0,0) payoff for mutual defection
+        r"brinkmanship",
+        r"escalat",
+    ]
+
+    import re
+    text_matches = [p for p in chicken_text_patterns if re.search(p, scenario)]
+
+    # Also check scenario for structure: mutual aggressive action is worst
+    worst_mutual_indicators = [
+        "both cut prices", "both fight", "both aggressive",
+        "mutual price", "price war", "both lose badly",
+        "destructive", "worst outcome", "both crash"
+    ]
+    worst_mutual_count = sum(1 for ind in worst_mutual_indicators if ind in scenario)
+
+    # Try to analyze payoff structure
+    if payoffs and len(payoffs) >= 4:
+        # Look for (0, 0) or lowest payoffs for mutual defection
+        mutual_defect_values = []
+        asymmetric_values = []
+
+        for pf in payoffs:
+            outcome = getattr(pf, "outcome", "") if hasattr(pf, "outcome") else pf.get("outcome", "")
+            value = getattr(pf, "value", 0) if hasattr(pf, "value") else pf.get("value", 0)
+            outcome = (outcome or "").lower()
+
+            # Look for mutual aggression/defection outcomes
+            defect_patterns = ["both cut", "both fight", "both defect", "both low",
+                            "price war", "both aggressive", "(0", "0)"]
+            if any(p in outcome for p in defect_patterns):
+                mutual_defect_values.append(value)
+
+            # Asymmetric outcomes
+            elif any(p in outcome for p in ["one cut", "cutter", "maintains", "swerve"]):
+                asymmetric_values.append(value)
+
+        # In Chicken, mutual defection should have lowest values
+        if mutual_defect_values and asymmetric_values:
+            min_mutual = min(mutual_defect_values)
+            min_asymm = min(asymmetric_values)
+            if min_mutual < min_asymm:
+                # Mutual defection is worse than being exploited -> Chicken!
+                return (
+                    GameType.CHICKEN,
+                    0.88,
+                    f"Payoff structure indicates Chicken: mutual defection ({min_mutual}) < exploitation ({min_asymm})"
+                )
+
+    # Fall back to text patterns
+    if len(text_matches) >= 2 or worst_mutual_count >= 2:
+        return (
+            GameType.CHICKEN,
+            0.80,
+            f"Chicken/brinkmanship pattern: {text_matches[:2] if text_matches else worst_mutual_indicators[:2]}"
+        )
+
+    if len(text_matches) >= 1 and worst_mutual_count >= 1:
+        return (
+            GameType.CHICKEN,
+            0.70,
+            f"Chicken pattern with worst-mutual-outcome structure"
+        )
+
+    return None
+
+
+def rule_stackelberg_vs_entry(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Better distinguish Stackelberg from Entry Deterrence.
+
+    Key differences:
+    - Entry Deterrence: Potential entrant vs incumbent, entry/stay out decision
+    - Stackelberg: Both firms are active competitors, quantity/price leadership
+
+    Args:
+        context: Game context dictionary
+
+    Returns:
+        Classification result or None if rule doesn't match
+    """
+    if not check_is_sequential(context):
+        return None
+    if not check_is_two_player(context):
+        return None
+
+    scenario = context.get("raw_scenario", "").lower()
+
+    import re
+
+    # Entry deterrence - focus on entry/stay out decision
+    entry_patterns = [
+        r"(potential |new )?entrant",
+        r"enter(s|ing)? (the |a )?market",
+        r"stay(s|ing)? out",
+        r"incumbent",
+        r"monopol",
+        r"deter(rence|ring)?",
+        r"fight or accommodate",
+        r"accommodate or fight",
+        r"barrier",
+        r"threat(en)? to",
+    ]
+    entry_score = sum(1 for p in entry_patterns if re.search(p, scenario))
+
+    # Stackelberg - focus on leader-follower quantity/price
+    stackelberg_patterns = [
+        r"leader.*(follow|second)",
+        r"follow.*(leader|first)",
+        r"first[- ]mover",
+        r"(choose|set|select)s? (quantity|output|price|production) first",
+        r"commit(s|ting)? to (a |an )?(quantity|output|price|level)",
+        r"observe(s|d)?.*(then|and) (choose|decide|set)",
+        r"cournot",
+        r"bertrand",
+        r"duopol",
+        r"(firm|company) (a|1|one).*(firm|company) (b|2|two)",
+        r"both (firm|compan|produc)",
+        r"market price.*(total|depends)",
+    ]
+    stackelberg_score = sum(1 for p in stackelberg_patterns if re.search(p, scenario))
+
+    # Decisive keywords
+    if "stay out" in scenario or "potential entrant" in scenario or "monopoly profit" in scenario:
+        entry_score += 3
+    if "quantity competition" in scenario or "production quantity" in scenario or "cournot" in scenario:
+        stackelberg_score += 3
+
+    # Make decision
+    if stackelberg_score > entry_score and stackelberg_score >= 2:
+        return (
+            GameType.STACKELBERG,
+            min(0.92, 0.70 + 0.05 * stackelberg_score),
+            f"Stackelberg leader-follower: matched {stackelberg_score} patterns"
+        )
+
+    if entry_score > stackelberg_score and entry_score >= 2:
+        return (
+            GameType.ENTRY_DETERRENCE,
+            min(0.92, 0.70 + 0.05 * entry_score),
+            f"Entry deterrence: matched {entry_score} patterns"
+        )
+
+    # Tie or low scores - don't match
+    return None
+
+
+# ============================================================================
 # CLASSIFIER CLASS
 # ============================================================================
 
@@ -1211,6 +1769,8 @@ class GameClassifier:
     """
     
     # Rules in priority order (higher priority = checked first)
+    # Phase 2 enhancements: Added new rules for better detection of repeated games,
+    # signaling games, chicken, and stackelberg vs entry deterrence
     RULES = [
         ClassificationRule(
             name="ultimatum_pattern",
@@ -1224,11 +1784,25 @@ class GameClassifier:
             check_fn=rule_bargaining_with_batna,
             game_types={GameType.NASH_BARGAINING}
         ),
+        # NEW: Divide-the-dollar detection
+        ClassificationRule(
+            name="divide_dollar_pattern",
+            priority=94,
+            check_fn=rule_divide_dollar_pattern,
+            game_types={GameType.DIVIDE_DOLLAR}
+        ),
         ClassificationRule(
             name="alternating_offers_pattern",
             priority=92,
             check_fn=rule_alternating_offers_pattern,
             game_types={GameType.ALTERNATING_OFFERS}
+        ),
+        # NEW: All-pay auction from scenario text (contests, grants, etc.)
+        ClassificationRule(
+            name="all_pay_from_scenario",
+            priority=91,
+            check_fn=rule_all_pay_from_scenario,
+            game_types={GameType.ALL_PAY_AUCTION}
         ),
         ClassificationRule(
             name="auction_pattern",
@@ -1239,6 +1813,16 @@ class GameClassifier:
                 GameType.ALL_PAY_AUCTION, GameType.COMMON_VALUE_AUCTION
             }
         ),
+        # NEW: Enhanced signaling detection from scenario text (doesn't require flags)
+        ClassificationRule(
+            name="signaling_from_scenario",
+            priority=88,
+            check_fn=rule_signaling_from_scenario,
+            game_types={
+                GameType.BEER_QUICHE, GameType.JOB_MARKET_SIGNALING,
+                GameType.CHEAP_TALK
+            }
+        ),
         ClassificationRule(
             name="signaling_pattern",
             priority=85,
@@ -1246,6 +1830,16 @@ class GameClassifier:
             game_types={
                 GameType.BEER_QUICHE, GameType.JOB_MARKET_SIGNALING,
                 GameType.CHEAP_TALK
+            }
+        ),
+        # NEW: Enhanced repeated game detection from scenario text
+        ClassificationRule(
+            name="repeated_game_from_scenario",
+            priority=83,
+            check_fn=rule_repeated_game_from_scenario,
+            game_types={
+                GameType.REPEATED_PRISONERS_DILEMMA, GameType.GRIM_TRIGGER,
+                GameType.TIT_FOR_TAT, GameType.FORGIVING_TIT_FOR_TAT
             }
         ),
         ClassificationRule(
@@ -1281,6 +1875,15 @@ class GameClassifier:
                 GameType.COST_SHARING_GAME
             }
         ),
+        # NEW: Better Stackelberg vs Entry Deterrence distinction
+        ClassificationRule(
+            name="stackelberg_vs_entry",
+            priority=71,
+            check_fn=rule_stackelberg_vs_entry,
+            game_types={
+                GameType.STACKELBERG, GameType.ENTRY_DETERRENCE
+            }
+        ),
         ClassificationRule(
             name="sequential_leader_follower",
             priority=70,
@@ -1289,6 +1892,13 @@ class GameClassifier:
                 GameType.STACKELBERG, GameType.ENTRY_DETERRENCE,
                 GameType.TRUST_GAME
             }
+        ),
+        # NEW: Chicken detection from payoff structure and text
+        ClassificationRule(
+            name="chicken_from_payoff_structure",
+            priority=67,
+            check_fn=rule_chicken_from_payoff_structure,
+            game_types={GameType.CHICKEN}
         ),
         ClassificationRule(
             name="prisoners_dilemma_pattern",
