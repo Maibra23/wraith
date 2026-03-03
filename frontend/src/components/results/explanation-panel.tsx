@@ -246,6 +246,8 @@ export interface ExplanationPanelProps {
   caveats?: string;
   assumptions?: string[];
   className?: string;
+  /** When true, all sections start expanded (e.g. for export preview). */
+  defaultAllExpanded?: boolean;
 }
 
 export function ExplanationPanel({
@@ -257,6 +259,7 @@ export function ExplanationPanel({
   caveats = "",
   assumptions = [],
   className,
+  defaultAllExpanded = false,
 }: ExplanationPanelProps) {
   // Reset glossary term tracking on each render so first occurrence resets
   annotatedTermsRef.current = new Set<string>();
@@ -270,9 +273,9 @@ export function ExplanationPanel({
     caveats: caveats ?? "",
   };
 
-  // State for each section: all closed by default
+  // State for each section: all closed by default unless defaultAllExpanded
   const [openSections, setOpenSections] = React.useState<Record<string, boolean>>(() =>
-    Object.fromEntries(SECTIONS.map((s) => [s.key, false]))
+    Object.fromEntries(SECTIONS.map((s) => [s.key, defaultAllExpanded]))
   );
 
   const allOpen = SECTIONS.every((s) => openSections[s.key]);

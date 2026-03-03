@@ -142,11 +142,20 @@ class AuctionSolver(SolverBase):
             )
         setup = self._setup_from_context(context, game_type)
         if not setup.valuations:
-            return SolverResult(
-                success=False,
-                solver_name=self.name,
-                error_message="No valuations found in context.",
+            # Minimal fallback: assume equal default valuation per bidder
+            default_val = 50.0
+            setup = AuctionSetup(
+                valuations={p.id: default_val for p in context.players},
+                auction_type=setup.auction_type,
+                num_bidders=setup.num_bidders,
             )
+            warnings: List[str] = []
+            warnings.append(
+                "No valuations found in scenario; using default valuation 50 per bidder. "
+                "Refine with explicit values for accurate recommendations."
+            )
+        else:
+            warnings = []
         auction_type = self._TYPE_MAP.get(game_type, "first_price")
         if game_type == GameType.SECOND_PRICE_AUCTION:
             bids = second_price_equilibrium(setup)
@@ -180,7 +189,6 @@ class AuctionSolver(SolverBase):
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
         # Add warnings about assumptions
-        warnings: List[str] = []
         if game_type in (GameType.FIRST_PRICE_AUCTION, GameType.ALL_PAY_AUCTION):
             warnings.append(
                 "This analysis assumes risk-neutral bidders. Risk-averse bidders "

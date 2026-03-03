@@ -340,9 +340,20 @@ class DiagnosticTestHarness:
         scenario_text: str,
         system_output: dict,
     ) -> ContextAudit:
-        """Run context understanding audit."""
-        context = system_output.get("context", {})
-        extracted_context = json.dumps(context, indent=2)
+        """Run context understanding audit. Extracts context from classification, solution, and visualization (no root 'context' key in API)."""
+        classification = system_output.get("classification", {})
+        solution = system_output.get("solution", {})
+        visualizations = system_output.get("visualization", [])
+
+        matrix_viz = next((v for v in visualizations if v.get("type") == "matrix"), None)
+        context_data = {
+            "game_type": classification.get("primary_type", classification.get("primary_classification", "unknown")),
+            "confidence": classification.get("confidence", 0),
+            "reasoning": classification.get("reasoning", ""),
+            "strategies": solution.get("equilibrium", {}).get("strategies", {}),
+            "payoff_matrix": matrix_viz.get("data", {}) if matrix_viz else {},
+        }
+        extracted_context = json.dumps(context_data, indent=2)
 
         prompt = AuditPrompts.get_prompt(
             "context",
@@ -392,8 +403,17 @@ class DiagnosticTestHarness:
         scenario_text: str,
         system_output: dict,
     ) -> PayoffAudit:
-        """Run payoff/incentive audit."""
-        payoffs = system_output.get("payoffs", {})
+        """Run payoff/incentive audit. Extracts payoffs from solution.equilibrium.payoffs or visualization matrix (no root 'payoffs' key in API)."""
+        solution = system_output.get("solution", {})
+        equilibrium = solution.get("equilibrium", {})
+        visualizations = system_output.get("visualization", [])
+
+        payoffs = equilibrium.get("payoffs", {})
+        if not payoffs:
+            matrix_viz = next((v for v in visualizations if v.get("type") == "matrix"), None)
+            if matrix_viz:
+                payoffs = {"matrix_data": matrix_viz.get("data", {})}
+
         game_type = system_output.get("classification", {}).get("primary_type", "unknown")
         payoff_structure = json.dumps(payoffs, indent=2)
 

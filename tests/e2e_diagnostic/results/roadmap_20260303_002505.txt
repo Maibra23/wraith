@@ -1,0 +1,27 @@
+======================================================================
+IMPROVEMENT ROADMAP
+======================================================================
+
+## QUICK WINS (Implement First)
+--------------------------------------------------
+  1. Improve Constraint Specification extraction (6 scenarios affected)
+  2. Improve Timing Signals extraction (4 scenarios affected)
+  3. Improve Payoff Completeness extraction (3 scenarios affected)
+
+## CLASSIFICATION IMPROVEMENTS
+--------------------------------------------------
+  - Strengthen signals for 2 scenarios with correct but low-confidence classifications
+
+## PAYOFF EXTRACTION IMPROVEMENTS
+--------------------------------------------------
+  - Friends Helping with Move: Payoffs for mutual cooperation (both help) are missing; only the 'both skip' outcome is extracted.
+  - Friends Helping with Move: Payoff values do not reflect the scenario's described outcomes; e.g., mutual cooperation should be 3 each, not 1.
+  - Two Firms Pricing War: Payoffs are incorrectly assigned; the scenario describes (3,3), (4,1), (0,0) but extracted payoffs show only one pair with values 1.0 and 4.0, missing all strategic combinations.
+  - Two Firms Pricing War: Player assignment is incorrect; the extracted values do not reflect the described outcomes where player 1 gains more in cut scenarios and player 2 gains less.
+  - Climate Agreement Cooperation: Only the mutual ambition payoff (4,4) is extracted, missing all other strategy combinations including (ambitious, modest), (modest, ambitious), and (modest, modest)
+
+## EXPLANATION CLARITY IMPROVEMENTS
+--------------------------------------------------
+  Explanations are clear and helpful.
+
+======================================================================

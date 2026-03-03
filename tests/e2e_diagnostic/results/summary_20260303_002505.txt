@@ -1,0 +1,42 @@
+======================================================================
+E2E DIAGNOSTIC TEST REPORT
+Generated: 2026-03-03 00:25:05
+======================================================================
+
+## OVERVIEW
+Total Scenarios Tested: 16
+Stress Tests Run: 0
+
+Average Overall Score: 68.4/100
+Classification Accuracy: 100.0%
+
+## PRIORITY BREAKDOWN
+  CRITICAL: 0
+  HIGH: 10
+  MEDIUM: 5
+  LOW: 1
+
+## CLASSIFICATION RESULTS
+--------------------------------------------------
+  Friends Helping with Move: CORRECT (got: prisoners_dilemma, expected: prisoners_dilemma)
+  Teammates Presentation Format: CORRECT (got: coordination, expected: coordination)
+  Two Firms Pricing War: CORRECT (got: chicken, expected: chicken)
+  Climate Agreement Cooperation: CORRECT (got: stag_hunt, expected: stag_hunt)
+  Roommate Couch Split: CORRECT (got: nash_bargaining, expected: nash_bargaining)
+  Salary Negotiation: CORRECT (got: alternating_offers, expected: alternating_offers)
+  Vendor Contract Take-it-or-leave-it: CORRECT (got: ultimatum_game, expected: ultimatum_game)
+  Classmates Project Trust: CORRECT (got: trust_game, expected: trust_game)
+  Market Entry Deterrence: CORRECT (got: entry_deterrence, expected: entry_deterrence)
+  First Mover Quantity Competition: CORRECT (got: stackelberg, expected: stackelberg)
+  Weekend Hangouts Repeated: CORRECT (got: repeated_prisoners_dilemma, expected: repeated_prisoners_dilemma)
+  MBA Certification Signal: CORRECT (got: job_market_signaling, expected: job_market_signaling)
+  Party Coordination Cheap Talk: CORRECT (got: cheap_talk, expected: cheap_talk)
+  Friends Subscription Split: CORRECT (got: cost_sharing_game, expected: cost_sharing_game)
+  Committee Voting Power: CORRECT (got: voting_game, expected: voting_game)
+  Firms Joint Venture: CORRECT (got: coalition_game, expected: coalition_game)
+
+## INPUT QUALITY ISSUES
+--------------------------------------------------
+  No critical input quality issues found.
+
+======================================================================
