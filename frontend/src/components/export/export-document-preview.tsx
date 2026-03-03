@@ -8,23 +8,31 @@ import { GameTypeBadge } from "@/components/results/game-type-badge";
 import { RecommendationCard } from "@/components/results/recommendation-card";
 import { ExplanationPanel } from "@/components/results/explanation-panel";
 import { normaliseViz, renderVisualization } from "@/components/visualization/visualization-tabs";
+import { PRINT_COLORS } from "@/lib/export/print-styles";
 
 export interface ExportDocumentPreviewProps {
   data: AnalysisResult;
   sections: ExportSections;
   className?: string;
+  /** When true, apply print-optimized classes (white bg, solid border) for print preview. */
+  printMode?: boolean;
 }
 
 function ExportSection({
   title,
   children,
+  printMode,
 }: {
   title: string;
   children: React.ReactNode;
+  printMode?: boolean;
 }) {
   return (
     <section className="space-y-3">
-      <h2 className="text-sm font-semibold uppercase tracking-wider text-foreground-muted">
+      <h2
+        className={cn("text-sm font-semibold uppercase tracking-wider", !printMode && "text-foreground-muted")}
+        style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}
+      >
         {title}
       </h2>
       {children}
@@ -35,28 +43,33 @@ function ExportSection({
 export const ExportDocumentPreview = React.forwardRef<
   HTMLDivElement,
   ExportDocumentPreviewProps
->(function ExportDocumentPreview({ data, sections, className }, ref) {
+>(function ExportDocumentPreview({ data, sections, className, printMode }, ref) {
   const vizList = normaliseViz(data.visualization ?? null, data.solution.equilibrium);
 
   return (
     <div
       ref={ref}
       className={cn(
-        "bg-zinc-950 text-foreground rounded-xl border border-zinc-800/50",
-        "p-6 space-y-6",
+        "rounded-xl border p-6 space-y-6",
+        printMode
+          ? ""
+          : "bg-zinc-950 text-foreground border-zinc-800/50",
         className
       )}
+      style={printMode ? { backgroundColor: PRINT_COLORS.background, color: PRINT_COLORS.text.primary, borderColor: PRINT_COLORS.border } : undefined}
       data-export-root
     >
-      <header className="border-b border-zinc-800/50 pb-4">
-        <h1 className="text-xl font-bold text-foreground">Wraith Analysis Report</h1>
-        <p className="text-sm text-foreground-muted mt-1">
+      <header className={cn("border-b pb-4", printMode ? "" : "border-zinc-800/50")} style={printMode ? { borderColor: PRINT_COLORS.border } : undefined}>
+        <h1 className={cn("text-xl font-bold", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
+          Wraith Analysis Report
+        </h1>
+        <p className={cn("text-sm mt-1", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
           Analysis ID: {data.analysis_id} • Generated {new Date().toLocaleDateString()}
         </p>
       </header>
 
       {sections.classification && (
-        <ExportSection title="Classification">
+        <ExportSection title="Classification" printMode={printMode}>
           <GameTypeBadge
             gameType={data.classification.primary_classification}
             confidence={data.classification.confidence}
@@ -66,7 +79,7 @@ export const ExportDocumentPreview = React.forwardRef<
       )}
 
       {sections.recommendation && (
-        <ExportSection title="Recommendation">
+        <ExportSection title="Recommendation" printMode={printMode}>
           <RecommendationCard
             recommendation={data.solution.recommended_strategy}
             outcome={data.solution.expected_outcome}
@@ -80,13 +93,15 @@ export const ExportDocumentPreview = React.forwardRef<
       )}
 
       {sections.visualizations && vizList.length > 0 && (
-        <ExportSection title="Visualizations">
+        <ExportSection title="Visualizations" printMode={printMode}>
           <div className="space-y-6">
             {vizList.map((viz, i) => (
               <div
                 key={i}
                 className="w-full"
                 style={{ minHeight: 300 }}
+                data-export-viz
+                data-viz-type={viz.type}
               >
                 {renderVisualization(viz, data.solution.equilibrium)}
               </div>
@@ -96,7 +111,7 @@ export const ExportDocumentPreview = React.forwardRef<
       )}
 
       {sections.explanation && (
-        <ExportSection title="Explanation">
+        <ExportSection title="Explanation" printMode={printMode}>
           <ExplanationPanel
             summary={data.explanation.summary}
             action={data.explanation.action}
@@ -111,8 +126,8 @@ export const ExportDocumentPreview = React.forwardRef<
       )}
 
       {sections.metadata && (
-        <ExportSection title="Metadata">
-          <div className="text-sm text-foreground-muted space-y-1">
+        <ExportSection title="Metadata" printMode={printMode}>
+          <div className={cn("text-sm space-y-1", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
             <p>Verification: {data.metadata.verification_passed ? "Passed" : "Not verified"}</p>
             <p>Processing time: {data.metadata.processing_time_ms}ms</p>
             {data.metadata.model_used && <p>Model: {data.metadata.model_used}</p>}
@@ -120,7 +135,7 @@ export const ExportDocumentPreview = React.forwardRef<
         </ExportSection>
       )}
 
-      <footer className="border-t border-zinc-800/50 pt-4 text-xs text-foreground-muted">
+      <footer className={cn("border-t pt-4 text-xs", !printMode && "border-zinc-800/50 text-foreground-muted")} style={printMode ? { borderColor: PRINT_COLORS.border, color: PRINT_COLORS.text.muted } : undefined}>
         Generated by Wraith • wraith.app
       </footer>
     </div>

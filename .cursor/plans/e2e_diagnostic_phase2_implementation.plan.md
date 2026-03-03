@@ -1,3 +1,10 @@
+---
+name: ""
+overview: ""
+todos: []
+isProject: false
+---
+
 # E2E LLM Diagnostic Evaluation - Phase 2 Action Plan
 
 ## Current Status: Post-Harness Fix Baseline Established
@@ -182,12 +189,12 @@ print(f"Nash solution: {solution}")
 
 1. Parser must extract leader/follower actions from scenario text
 2. Or: Infer standard actions (e.g., quantity levels, entry/stay out)
+
 ```python
 # In prompt_parser.py, add action inference
 if game_type in ["stackelberg", "entry_deterrence"]:
     context.actions = infer_sequential_actions(scenario_text, context.players)
 ```
-
 
 #### Step 2.3: Cooperative Games Fix
 
@@ -245,6 +252,7 @@ Current prompt expects matrix-style payoffs. Update to handle:
 - Coalition values
 - Continuous values (bid amounts, quantities)
 - Type-conditional payoffs (signaling)
+
 ```python
 # In prompts.py, update PAYOFF_AUDIT_PROMPT
 """
@@ -257,7 +265,6 @@ For non-matrix games, payoffs may be:
 Score based on whether the relevant payoff structure is captured.
 """
 ```
-
 
 #### Step 3.3: Verification
 
@@ -504,3 +511,4 @@ python -m tests.e2e_diagnostic.run --scenario auction_first_price
 - **500** = HTTP 500 error (backend crash)
 - **0%** = Component completely failing
 - ✓ = Classification correct
+
