@@ -2,25 +2,88 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { Header } from "@/components/layout/header";
 import { Container } from "@/components/layout/container";
-import { ExportCard } from "@/components/export/export-card";
-import { PdfPreview } from "@/components/export/pdf-preview";
+import { ExportDocumentPreview } from "@/components/export/export-document-preview";
 import { ShareDialog } from "@/components/export/share-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { GlassCard } from "@/components/ui/glass-card";
 import { getAnalysis } from "@/lib/api";
+import { toast } from "@/hooks/use-toast";
 import {
   exportToPDF,
   exportToJSON,
   exportToMarkdown,
 } from "@/lib/export";
 import type { AnalysisResult } from "@/types/analysis";
+import type { ExportSections } from "@/types/export";
 import { LAYOUT } from "@/lib/constants";
+import { sectionReveal, fadeIn } from "@/lib/animations";
+import { cn } from "@/lib/utils";
 import { ArrowLeft, FileDown, FileJson, FileText, Share2 } from "lucide-react";
 
 interface ExportPageContentProps {
   sessionId: string;
+}
+
+const DEFAULT_SECTIONS: ExportSections = {
+  classification: true,
+  recommendation: true,
+  visualizations: true,
+  explanation: true,
+  metadata: false,
+};
+
+const SECTION_TOGGLES: Array<{
+  key: keyof ExportSections;
+  label: string;
+  description: string;
+}> = [
+  { key: "classification", label: "Classification", description: "Game type and confidence" },
+  { key: "recommendation", label: "Recommendation", description: "Strategy and expected outcome" },
+  { key: "visualizations", label: "Visualizations", description: "Charts and diagrams" },
+  { key: "explanation", label: "Explanation", description: "Detailed analysis" },
+  { key: "metadata", label: "Metadata & Verification", description: "Verification and timing" },
+];
+
+function SectionToggles({
+  sections,
+  onChange,
+}: {
+  sections: ExportSections;
+  onChange: (sections: ExportSections) => void;
+}) {
+  return (
+    <GlassCard className="p-5">
+      <h2 className="text-sm font-semibold text-foreground mb-4">What to include</h2>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {SECTION_TOGGLES.map(({ key, label, description }) => (
+          <label
+            key={key}
+            className={cn(
+              "flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
+              sections[key]
+                ? "border-primary/50 bg-primary/5"
+                : "border-zinc-800/50 hover:border-zinc-700/50"
+            )}
+          >
+            <input
+              type="checkbox"
+              checked={sections[key]}
+              onChange={(e) => onChange({ ...sections, [key]: e.target.checked })}
+              className="mt-0.5 rounded border-zinc-700"
+            />
+            <div>
+              <span className="text-sm font-medium text-foreground">{label}</span>
+              <p className="text-xs text-foreground-muted">{description}</p>
+            </div>
+          </label>
+        ))}
+      </div>
+    </GlassCard>
+  );
 }
 
 export function ExportPageContent({ sessionId }: ExportPageContentProps) {
@@ -28,7 +91,12 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [shareOpen, setShareOpen] = React.useState(false);
-  const pdfRef = React.useRef<HTMLDivElement>(null);
+  const [sections, setSections] = React.useState<ExportSections>(DEFAULT_SECTIONS);
+  const [exportProgress, setExportProgress] = React.useState<{
+    step: string;
+    percent: number;
+  } | null>(null);
+  const previewRef = React.useRef<HTMLDivElement | null>(null);
 
   const fetchAnalysis = React.useCallback(async () => {
     setLoading(true);
@@ -57,9 +125,27 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
     }
   }, [sessionId]);
 
-  const handlePdf = () => {
+  const handlePdfExport = async () => {
     if (!data) return;
-    exportToPDF(data, pdfRef.current);
+    setExportProgress({ step: "Starting...", percent: 0 });
+    try {
+      await exportToPDF(data, previewRef.current, {
+        sections,
+        onProgress: (step, percent) => setExportProgress({ step, percent }),
+      });
+      toast({
+        title: "PDF exported",
+        description: "Your analysis has been downloaded.",
+      });
+    } catch (err) {
+      toast({
+        variant: "destructive",
+        title: "Export failed",
+        description: err instanceof Error ? err.message : "Something went wrong",
+      });
+    } finally {
+      setExportProgress(null);
+    }
   };
 
   if (loading) {
@@ -77,13 +163,10 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
           </div>
         </Header>
         <main className="pt-[64px]" style={{ paddingTop: LAYOUT.headerHeight + 16 }}>
-          <Container className="py-8 max-w-6xl mx-auto space-y-6">
-            <Skeleton className="h-48 w-full rounded-2xl" />
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-              {[1, 2, 3, 4].map((i) => (
-                <Skeleton key={i} className="h-36 rounded-2xl" />
-              ))}
-            </div>
+          <Container className="py-8 max-w-4xl mx-auto space-y-8">
+            <Skeleton className="h-32 w-full rounded-2xl" />
+            <Skeleton className="h-80 w-full rounded-2xl" />
+            <Skeleton className="h-20 w-full rounded-2xl" />
           </Container>
         </main>
       </div>
@@ -118,6 +201,22 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
 
   return (
     <div className="min-h-screen bg-background">
+      {exportProgress !== null && (
+        <div className="fixed inset-0 bg-background/80 backdrop-blur-sm z-50 flex items-center justify-center">
+          <GlassCard className="p-6 w-80 space-y-4">
+            <h3 className="font-semibold text-foreground">Generating PDF</h3>
+            <p className="text-sm text-foreground-muted">{exportProgress.step}</p>
+            <div className="h-2 bg-zinc-800 rounded-full overflow-hidden">
+              <motion.div
+                className="h-full bg-primary rounded-full"
+                initial={{ width: 0 }}
+                animate={{ width: `${exportProgress.percent}%` }}
+                transition={{ duration: 0.3 }}
+              />
+            </div>
+          </GlassCard>
+        </div>
+      )}
       <Header>
         <div className="h-full flex items-center justify-between px-4 w-full">
           <Button variant="ghost" size="icon" asChild>
@@ -126,61 +225,82 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
             </Link>
           </Button>
           <span className="font-semibold text-foreground">Export</span>
-          <Button variant="ghost" size="icon" asChild>
-            <Link href={`/results/${sessionId}`}>
-              <FileDown className="h-5 w-5" />
-            </Link>
-          </Button>
+          <div className="w-10" />
         </div>
       </Header>
       <main className="pt-[64px]" style={{ paddingTop: LAYOUT.headerHeight + 16 }}>
-        <Container className="py-8 max-w-6xl mx-auto space-y-8">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <div className="lg:col-span-2">
-              <h2 className="text-lg font-semibold text-foreground mb-4">
-                Preview
-              </h2>
-              <div ref={pdfRef}>
-                <PdfPreview result={data} />
+        <motion.div
+          initial="hidden"
+          animate="visible"
+          variants={fadeIn}
+        >
+          <Container className="py-8 max-w-4xl mx-auto space-y-8">
+            <motion.div variants={sectionReveal}>
+              <div className="mb-6">
+                <h1 className="text-xl font-bold text-foreground">Export Your Analysis</h1>
+                <p className="text-sm text-foreground-muted mt-1">
+                  Create a shareable PDF, JSON, or Markdown file
+                </p>
               </div>
-            </div>
-            <div>
-              <h2 className="text-lg font-semibold text-foreground mb-4">
-                Export options
-              </h2>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-4">
-                <ExportCard
-                  icon={FileDown}
-                  formatName="PDF"
-                  description="Download as a styled PDF document."
-                  onDownload={handlePdf}
-                  disabled={!data}
-                />
-                <ExportCard
-                  icon={FileJson}
-                  formatName="JSON"
-                  description="Download raw analysis data as JSON."
-                  onDownload={() => exportToJSON(data)}
-                  disabled={!data}
-                />
-                <ExportCard
-                  icon={FileText}
-                  formatName="Markdown"
-                  description="Download as a Markdown (.md) file."
-                  onDownload={() => exportToMarkdown(data)}
-                  disabled={!data}
-                />
-                <ExportCard
-                  icon={Share2}
-                  formatName="Share"
-                  description="Copy link to share the results page."
-                  onDownload={() => setShareOpen(true)}
-                  disabled={!data}
+              <SectionToggles sections={sections} onChange={setSections} />
+            </motion.div>
+
+            <motion.div variants={sectionReveal}>
+              <h2 className="text-lg font-semibold text-foreground mb-4">Preview</h2>
+              <div className="max-h-[70vh] overflow-auto rounded-xl border border-zinc-800/50">
+                <ExportDocumentPreview
+                  ref={previewRef}
+                  data={data}
+                  sections={sections}
                 />
               </div>
-            </div>
-          </div>
-        </Container>
+            </motion.div>
+
+            <motion.div variants={sectionReveal}>
+              <div className="flex flex-wrap gap-3">
+                <Button
+                  onClick={handlePdfExport}
+                  disabled={!data || exportProgress !== null}
+                  className="flex-1 min-w-[140px] h-auto py-4 flex flex-col gap-2"
+                  size="lg"
+                >
+                  <FileDown className="h-6 w-6" />
+                  <span className="font-semibold">Download PDF</span>
+                  <span className="text-xs opacity-70">Includes charts & diagrams</span>
+                </Button>
+                <div className="flex gap-3 flex-wrap">
+                  <Button
+                    variant="outline"
+                    onClick={() => data && exportToJSON(data)}
+                    disabled={!data}
+                    className="flex items-center gap-2"
+                  >
+                    <FileJson className="h-4 w-4" />
+                    JSON
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => data && exportToMarkdown(data)}
+                    disabled={!data}
+                    className="flex items-center gap-2"
+                  >
+                    <FileText className="h-4 w-4" />
+                    Markdown
+                  </Button>
+                  <Button
+                    variant="outline"
+                    onClick={() => setShareOpen(true)}
+                    disabled={!data}
+                    className="flex items-center gap-2"
+                  >
+                    <Share2 className="h-4 w-4" />
+                    Share
+                  </Button>
+                </div>
+              </div>
+            </motion.div>
+          </Container>
+        </motion.div>
       </main>
       <ShareDialog
         open={shareOpen}

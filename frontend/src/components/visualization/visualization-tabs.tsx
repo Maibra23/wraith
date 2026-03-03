@@ -78,7 +78,7 @@ const TYPE_EXPLANATIONS: Record<VisualizationType, { how: string; why: string }>
 };
 
 /** Normalise backend response: accept single object (legacy) or array. Preserve priority; assign default when missing. */
-function normaliseViz(
+export function normaliseViz(
   raw: VisualizationData[] | VisualizationData | null,
   equilibrium?: EquilibriumResult | null
 ): VisualizationData[] {
@@ -132,7 +132,7 @@ function normaliseViz(
   return filtered;
 }
 
-function renderVisualization(
+export function renderVisualization(
   viz: VisualizationData,
   equilibrium?: EquilibriumResult | null
 ): React.ReactNode {

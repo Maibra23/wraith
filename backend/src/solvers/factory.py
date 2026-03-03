@@ -189,6 +189,14 @@ class SolverFactory:
                 )
             # Add fallback warning
             warnings.append(message)
+            # When matrix solver is used as fallback (e.g. tit_for_tat, public_goods),
+            # ensure context has actions so validate_context passes and canonical matrix can be built.
+            if (
+                game_type not in solver.supported_game_types
+                and len(context.players) == 2
+                and (not context.actions or any(not context.actions.get(p.id) for p in context.players))
+            ):
+                context.actions = {p.id: ["Action 1", "Action 2"] for p in context.players}
 
         result = solver.solve(context, game_type)
 
