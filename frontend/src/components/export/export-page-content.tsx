@@ -16,13 +16,14 @@ import {
   exportToPDF,
   exportToJSON,
   exportToMarkdown,
+  type PdfQualityPreset,
 } from "@/lib/export";
 import type { AnalysisResult } from "@/types/analysis";
 import type { ExportSections } from "@/types/export";
 import { LAYOUT } from "@/lib/constants";
 import { sectionReveal, fadeIn } from "@/lib/animations";
 import { cn } from "@/lib/utils";
-import { ArrowLeft, FileDown, FileJson, FileText, Share2 } from "lucide-react";
+import { ArrowLeft, FileDown, FileJson, FileText, Share2, Eye, Printer } from "lucide-react";
 
 interface ExportPageContentProps {
   sessionId: string;
@@ -46,6 +47,13 @@ const SECTION_TOGGLES: Array<{
   { key: "visualizations", label: "Visualizations", description: "Charts and diagrams" },
   { key: "explanation", label: "Explanation", description: "Detailed analysis" },
   { key: "metadata", label: "Metadata & Verification", description: "Verification and timing" },
+];
+
+const QUALITY_OPTIONS: Array<{ value: PdfQualityPreset; label: string; description: string }> = [
+  { value: "draft", label: "Draft", description: "Quick preview (72 DPI)" },
+  { value: "standard", label: "Standard", description: "Screen viewing (150 DPI)" },
+  { value: "print", label: "Print", description: "Home/office printing (300 DPI)" },
+  { value: "press", label: "Press", description: "Commercial printing (300 DPI, highest quality)" },
 ];
 
 function SectionToggles({
@@ -96,6 +104,8 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
     step: string;
     percent: number;
   } | null>(null);
+  const [quality, setQuality] = React.useState<PdfQualityPreset>("standard");
+  const [previewMode, setPreviewMode] = React.useState<"print" | "screen">("print");
   const previewRef = React.useRef<HTMLDivElement | null>(null);
 
   const fetchAnalysis = React.useCallback(async () => {
@@ -127,10 +137,20 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
 
   const handlePdfExport = async () => {
     if (!data) return;
+    
+    // Temporarily switch to print mode for export if not already
+    const wasPrintMode = previewMode === "print";
+    if (!wasPrintMode) {
+      setPreviewMode("print");
+      // Wait for React to re-render
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    
     setExportProgress({ step: "Starting...", percent: 0 });
     try {
       await exportToPDF(data, previewRef.current, {
         sections,
+        quality,
         onProgress: (step, percent) => setExportProgress({ step, percent }),
       });
       toast({
@@ -243,15 +263,80 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
                 </p>
               </div>
               <SectionToggles sections={sections} onChange={setSections} />
+              <GlassCard className="p-5 mt-4">
+                <h2 className="text-sm font-semibold text-foreground mb-3">PDF quality</h2>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {QUALITY_OPTIONS.map((opt) => (
+                    <label
+                      key={opt.value}
+                      className={cn(
+                        "flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
+                        quality === opt.value
+                          ? "border-primary/50 bg-primary/5"
+                          : "border-zinc-800/50 hover:border-zinc-700/50"
+                      )}
+                    >
+                      <input
+                        type="radio"
+                        name="pdf-quality"
+                        value={opt.value}
+                        checked={quality === opt.value}
+                        onChange={() => setQuality(opt.value)}
+                        className="mt-0.5"
+                      />
+                      <div>
+                        <span className="text-sm font-medium text-foreground">{opt.label}</span>
+                        <p className="text-xs text-foreground-muted">{opt.description}</p>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </GlassCard>
             </motion.div>
 
             <motion.div variants={sectionReveal}>
-              <h2 className="text-lg font-semibold text-foreground mb-4">Preview</h2>
+              <div className="flex items-center justify-between mb-4">
+                <h2 className="text-lg font-semibold text-foreground">Preview</h2>
+                <div className="flex items-center gap-2 text-sm">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode("print")}
+                    className={cn(
+                      "flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-colors",
+                      previewMode === "print"
+                        ? "border-primary/50 bg-primary/10 text-primary"
+                        : "border-zinc-700/50 text-foreground-muted hover:border-zinc-600/50"
+                    )}
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Print
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewMode("screen")}
+                    className={cn(
+                      "flex items-center gap-1.5 px-3 py-1.5 rounded-lg border transition-colors",
+                      previewMode === "screen"
+                        ? "border-primary/50 bg-primary/10 text-primary"
+                        : "border-zinc-700/50 text-foreground-muted hover:border-zinc-600/50"
+                    )}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    Screen
+                  </button>
+                </div>
+              </div>
+              <p className="text-xs text-foreground-muted mb-3">
+                {previewMode === "print"
+                  ? "Showing print preview (white background) - this is what the PDF will look like"
+                  : "Showing screen preview (dark theme) - PDF will use print theme"}
+              </p>
               <div className="max-h-[70vh] overflow-auto rounded-xl border border-zinc-800/50">
                 <ExportDocumentPreview
                   ref={previewRef}
                   data={data}
                   sections={sections}
+                  printMode={previewMode === "print"}
                 />
               </div>
             </motion.div>
