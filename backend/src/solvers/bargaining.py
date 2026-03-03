@@ -147,25 +147,49 @@ class BargainingSolver(SolverBase):
             return False
         return True
 
+    def _infer_batnas_from_payoffs(self, context: GameContext) -> Optional[Dict[str, float]]:
+        """When outside_options is missing, infer BATNAs as min payoff per player (worst-case no-deal proxy)."""
+        if len(context.players) < 2 or not context.payoffs:
+            return None
+        pids = [context.players[0].id, context.players[1].id]
+        min_per_player: Dict[str, float] = {pid: float("inf") for pid in pids}
+        for p in context.payoffs:
+            if p.player in min_per_player and p.value is not None:
+                min_per_player[p.player] = min(min_per_player[p.player], float(p.value))
+        if any(v == float("inf") for v in min_per_player.values()):
+            return None
+        return min_per_player
+
     def solve(self, context: GameContext, game_type: GameType) -> SolverResult:
         t0 = time.perf_counter()
+        warnings: List[str] = []
         valid, err = self.validate_context(context)
         if not valid:
             return SolverResult(success=False, solver_name=self.name, error_message=err)
-        outside = context.outside_options
-        if not outside or len(context.players) < 2:
-            return SolverResult(
-                success=False,
-                solver_name=self.name,
-                error_message="Bargaining requires outside_options (BATNA) for both players.",
-            )
+        outside = context.outside_options or {}
         pid1 = context.players[0].id
         pid2 = context.players[1].id
+        if len(outside) < 2:
+            inferred = self._infer_batnas_from_payoffs(context)
+            if inferred is None:
+                # Divide-the-dollar / Kalai-Smorodinsky: assume BATNA 0 for both if missing
+                if game_type in (GameType.DIVIDE_DOLLAR, GameType.KALAI_SMORODINSKY):
+                    outside = {pid1: 0.0, pid2: 0.0}
+                    warnings.append(
+                        "BATNAs were not specified; assuming 0 for both players (equal split)."
+                    )
+                else:
+                    return SolverResult(
+                        success=False,
+                        solver_name=self.name,
+                        error_message="Bargaining requires outside_options (BATNA) for both players.",
+                    )
+            else:
+                outside = inferred
         d1 = outside.get(pid1, 0.0)
         d2 = outside.get(pid2, 0.0)
 
         # Warn if BATNAs appear to be costs (negative or scenario mentions "pay" or "cost")
-        warnings: List[str] = []
         scenario_lower = (context.raw_scenario or "").lower()
         if d1 < 0 or d2 < 0:
             warnings.append(

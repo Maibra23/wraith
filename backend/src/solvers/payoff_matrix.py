@@ -415,6 +415,12 @@ CANONICAL_PAYOFFS: Dict[str, Tuple[List[List[float]], List[List[float]]]] = {
     "coordination": ([[2, 0], [0, 2]], [[2, 0], [0, 2]]),
     "deadlock": ([[1, 0], [3, 2]], [[1, 3], [0, 2]]),
     "harmony": ([[4, 3], [2, 1]], [[4, 2], [3, 1]]),
+    # Fallback for repeated / multiplayer types (analyzed as stage game)
+    "tit_for_tat": ([[3, 0], [5, 1]], [[3, 5], [0, 1]]),
+    "forgiving_tit_for_tat": ([[3, 0], [5, 1]], [[3, 5], [0, 1]]),
+    "public_goods": ([[2, 0], [3, 1]], [[2, 3], [0, 1]]),  # Contribute / Free-ride
+    "volunteer_dilemma": ([[0, 1], [1, 1]], [[0, 1], [1, 1]]),  # Volunteer / Wait
+    "tragedy_of_commons": ([[2, 0], [3, 1]], [[2, 3], [0, 1]]),  # Restrain / Overuse
 }
 
 

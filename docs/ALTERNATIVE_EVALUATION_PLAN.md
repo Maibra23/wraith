@@ -914,4 +914,32 @@ python -m tests.e2e_diagnostic.report --roadmap
 
 ---
 
+## API Schema Requirements for Evaluation Harness
+
+The backend POST /analyze/ response does **not** include top-level `context` or `payoffs` keys. The evaluation harness must derive context and payoff data from the actual AnalysisResponse schema:
+
+- **Classification**: `response.classification` with `primary_classification`, `confidence`, `reasoning`, `alternative_classifications`. The harness normalises `primary_classification` to `primary_type` for consistency.
+- **Context (for context_understanding audit)**: Build from `classification` + `solution.equilibrium.strategies` + first visualization with `type === "matrix"` (use `visualization[].data`). Do not expect `response.context`.
+- **Payoffs (for payoff_extraction audit)**: Use `solution.equilibrium.payoffs` (player -> payoff). If empty, fall back to the first `visualization` with `type === "matrix"` and use its `data` (e.g. rows, cols, cells).
+- **Solution**: `response.solution` with `recommended_strategy`, `expected_outcome`, `equilibrium` (strategies, payoffs, type). Solution quality is evaluated from this object.
+- **Explanation**: `response.explanation` (object with summary, action, opponent_perspective, outcome, insights, caveats, assumptions).
+
+Lessons learned: 0% scores for context_understanding and payoff_extraction in the diagnostic were caused by the harness reading non-existent keys. After mapping to the schema above, re-run the full scenario set to obtain an accurate baseline.
+
+---
+
+## Root Cause Diagnostic: Solver Failures (0% Solution Quality)
+
+The following game types showed 0% or very low solution quality in evaluation. Root causes are input/context shape, not solver math:
+
+| Game Type | Solver | Root Cause |
+|-----------|--------|------------|
+| nash_bargaining | BargainingSolver | Requires `outside_options` (BATNAs) for both players. Parser often does not extract BATNAs. Mitigation: solver now infers BATNAs from min payoff per player when outside_options is missing. |
+| stackelberg, entry_deterrence | ExtensiveFormSolver | Requires `context.actions` for both players and sequential payoffs. Empty or matrix-only actions cause "Could not build game tree". Improve parsing to populate actions and timing for sequential games. |
+| cost_sharing_game, voting_game, coalition_game | CooperativeSolver | CharacteristicFunction.from_context expects payoffs with coalition-style outcomes (e.g. "player_1,player_2", "Maya,James"). Matrix-style payoffs do not produce coalition values. Parser or scenario format should supply coalition values. |
+
+Recommendation: Re-run evaluation after harness schema fix; then improve scenario parsing (BATNA extraction, sequential actions, coalition outcome format) to raise solution quality for these types.
+
+---
+
 *This evaluation plan prioritizes actionable insights over comprehensive coverage. By testing one scenario at a time with deep LLM analysis, we can identify specific failure modes and generate concrete improvements for each component.*
