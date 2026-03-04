@@ -943,3 +943,24 @@ Recommendation: Re-run evaluation after harness schema fix; then improve scenari
 ---
 
 *This evaluation plan prioritizes actionable insights over comprehensive coverage. By testing one scenario at a time with deep LLM analysis, we can identify specific failure modes and generate concrete improvements for each component.*
+
+FINAL REPORT
+======================================================================
+Total Scenarios: 20
+Average Score: 67.7/100
+Classification Accuracy: 100.0%
+
+Component Scores:
+  input_parsing: 84.1
+  classification: 100.0
+  context_understanding: 69.8
+  payoff_extraction: 29.8
+  solution_quality: 31.6
+  explanation_clarity: 89.5
+
+Reports saved to tests\e2e_diagnostic\results:
+  summary: summary_20260304_004326.txt
+  roadmap: roadmap_20260304_004326.txt
+  confusion_matrix: confusion_matrix_20260304_004326.json
+  heatmap: component_heatmap_20260304_004326.json
+  raw: raw_results_20260304_004326.json

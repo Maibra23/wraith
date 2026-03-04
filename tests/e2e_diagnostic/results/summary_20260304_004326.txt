@@ -1,0 +1,62 @@
+======================================================================
+E2E DIAGNOSTIC TEST REPORT
+Generated: 2026-03-04 00:43:26
+======================================================================
+
+## OVERVIEW
+Total Scenarios Tested: 20
+Stress Tests Run: 17
+
+Average Overall Score: 67.7/100
+Classification Accuracy: 100.0%
+
+## PRIORITY BREAKDOWN
+  CRITICAL: 0
+  HIGH: 13
+  MEDIUM: 6
+  LOW: 1
+
+## CLASSIFICATION RESULTS
+--------------------------------------------------
+  Friends Helping with Move: CORRECT (got: prisoners_dilemma, expected: prisoners_dilemma)
+  Teammates Presentation Format: CORRECT (got: coordination, expected: coordination)
+  Two Firms Pricing War: CORRECT (got: chicken, expected: chicken)
+  Climate Agreement Cooperation: CORRECT (got: stag_hunt, expected: stag_hunt)
+  Roommate Couch Split: CORRECT (got: nash_bargaining, expected: nash_bargaining)
+  Couple Gift Card Split: CORRECT (got: divide_dollar, expected: divide_dollar)
+  Salary Negotiation: CORRECT (got: alternating_offers, expected: alternating_offers)
+  Vendor Contract Take-it-or-leave-it: CORRECT (got: ultimatum_game, expected: ultimatum_game)
+  Classmates Project Trust: CORRECT (got: trust_game, expected: trust_game)
+  Market Entry Deterrence: CORRECT (got: entry_deterrence, expected: entry_deterrence)
+  First Mover Quantity Competition: CORRECT (got: stackelberg, expected: stackelberg)
+  Weekend Hangouts Repeated: CORRECT (got: repeated_prisoners_dilemma, expected: repeated_prisoners_dilemma)
+  Gas Stations Price Matching: CORRECT (got: tit_for_tat, expected: tit_for_tat)
+  MBA Certification Signal: CORRECT (got: job_market_signaling, expected: job_market_signaling)
+  Party Coordination Cheap Talk: CORRECT (got: cheap_talk, expected: cheap_talk)
+  Art Auction First Price: CORRECT (got: first_price_auction, expected: first_price_auction)
+  Research Grant Contest: CORRECT (got: all_pay_auction, expected: all_pay_auction)
+  Friends Subscription Split: CORRECT (got: cost_sharing_game, expected: cost_sharing_game)
+  Committee Voting Power: CORRECT (got: voting_game, expected: voting_game)
+  Firms Joint Venture: CORRECT (got: coalition_game, expected: coalition_game)
+
+## INPUT QUALITY ISSUES
+--------------------------------------------------
+  No critical input quality issues found.
+
+## STRESS TEST RESULTS
+--------------------------------------------------
+  GRACEFUL_FAIL: 7
+  CRASH: 4
+  PASS: 3
+  SILENT_FAIL: 3
+
+  Failures:
+    - Could Be Multiple Types: CRASH
+    - Four-Player Prisoner's Dilemma: CRASH
+    - Asymmetric 2x3 Game: CRASH
+    - All Payoffs Equal: CRASH
+    - Bargaining Without BATNA: SILENT_FAIL
+    - All Zero Payoffs: SILENT_FAIL
+    - Billion-Dollar Payoffs: SILENT_FAIL
+
+======================================================================
