@@ -319,48 +319,56 @@ SCENARIO:
 EXTRACTED PAYOFFS:
 {payoff_structure}
 
+NOTE: EXTRACTED PAYOFFS may be in different formats depending on game type:
+- matrix_data: 2D payoff matrix (row/column player actions and payoffs)
+- game_tree_data: nodes and edges with payoffs for sequential games
+- shapley_data: Shapley value / power index allocation for cooperative games
+- bid_strategy_data: value-to-bid curve and bidder points for auctions
+- bargaining_solution: equilibrium_split, reservation values, total surplus for bargaining
+- Or a direct player_id-to-value map (e.g. equilibrium payoffs or bid amounts)
+
 CLASSIFIED GAME TYPE: {game_type}
 
 TASK: Evaluate payoff extraction accuracy and whether payoffs support the classification.
+Apply the dimensions that fit the payoff structure; omit or adapt dimensions that do not apply.
 
 ## Audit Dimensions:
 
 ### 1. Payoff Identification
-- Were all payoffs correctly identified from the scenario?
-- Are payoffs numeric or need conversion from qualitative descriptions?
+- Were all payoffs (or allocations/bids/splits) correctly identified from the scenario?
+- Are values numeric or need conversion from qualitative descriptions?
 - Are units consistent?
 
-### 2. Player Assignment
-- Are payoffs correctly assigned to the right players?
-- Is the matrix ordering correct (row player, column player)?
+### 2. Player Assignment (matrix games) / Structure (non-matrix)
+- For matrix_data: Are payoffs correctly assigned to the right players? Is matrix ordering correct (row player, column player)?
+- For game_tree_data: Are node/edge payoffs correct? Is outcome coverage complete? Consistent with scenario?
+- For shapley_data: Do allocations sum correctly? Do they reflect coalition values if present?
+- For bid_strategy_data: Is value-to-bid mapping correct? Consistent with auction type (e.g. shading for first-price, truthful for second-price)?
+- For bargaining_solution: Is the split, BATNAs, and surplus consistent with the scenario?
 
-### 3. Outcome Coverage
-- Are all strategy combinations covered?
-- Any missing outcomes?
+### 3. Outcome Coverage (matrix / game tree)
+- For matrix: Are all strategy combinations covered? Any missing outcomes?
+- For game tree: Are all terminal nodes and paths covered?
+- For other structures: Is the extracted structure complete?
 
-### 4. Payoff Relationships (Critical for Classification)
+### 4. Payoff Relationships (when structure is matrix-like)
 - For PD-like games: Is T > R > P > S?
 - For coordination: Is R > T (mutual cooperation preferred)?
 - For zero-sum: Do payoffs sum to zero/constant?
 - For bargaining: Are reservation values sensible?
+- Skip or mark N/A if the payoff structure is not a matrix.
 
 ### 5. BATNA/Outside Options
-- Are reservation values (BATNAs) identified?
+- Are reservation values (BATNAs) identified where relevant (bargaining)?
 - Are they reasonable given the scenario?
 
 ### 6. Incentive Consistency
 - Do extracted payoffs match the described incentives?
-- Are dominant strategies correctly implied by payoffs?
-- Does the payoff structure support the equilibrium analysis?
+- Does the payoff structure support the equilibrium/solution analysis?
 
-### 7. Normalization
-- Should payoffs be normalized?
-- Are scales comparable across players?
-
-### 8. Missing Information
-- What payoff info is missing from the input?
-- What assumptions were made?
-- Are assumptions reasonable?
+### 7. Normalization and Missing Information
+- Should payoffs be normalized? Are scales comparable across players?
+- What payoff info is missing? What assumptions were made? Are they reasonable?
 
 Respond with valid JSON only:
 {{
@@ -375,7 +383,7 @@ Respond with valid JSON only:
   "structure_analysis": {{
     "game_type_implied": "what payoff structure suggests the game type should be",
     "matches_classification": true|false,
-    "relationship_pattern": "e.g., T>R>P>S or R>T>P>S",
+    "relationship_pattern": "e.g., T>R>P>S or R>T>P>S or N/A for non-matrix",
     "mismatch_details": "if doesn't match, explain why"
   }},
   "incentive_alignment": {{

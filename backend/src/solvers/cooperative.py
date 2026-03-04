@@ -197,6 +197,17 @@ class CooperativeSolver(SolverBase):
                 solver_name=self.name,
                 error_message=f"Failed to build characteristic function: {e}",
             )
+        if len(char_func.values) <= 1:
+            return SolverResult(
+                success=False,
+                solver_name=self.name,
+                computation_time_ms=(time.perf_counter() - t0) * 1000.0,
+                error_message=(
+                    "Coalition values not extracted. For cooperative / cost-sharing / voting games, "
+                    "provide payoffs with outcome as coalition identifier (e.g. 'player_1', 'player_1,player_2') "
+                    "and value as the coalition value v(S)."
+                ),
+            )
         players = [p.id for p in context.players]
         allocation = shapley_value(char_func, players)
         if not allocation:
