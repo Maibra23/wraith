@@ -283,11 +283,35 @@ class ExtensiveFormSolver(SolverBase):
             total = max(total, sum(context.outside_options.values()) * 2)
         return GameTree.from_ultimatum(total, proposer_id, responder_id)
 
+    def _infer_actions_from_payoffs(
+        self, context: GameContext, p0_id: str, p1_id: str
+    ) -> Tuple[List[str], List[str]]:
+        """
+        Infer leader and follower action lists from payoff outcomes when context.actions is empty.
+        Outcome format is "Action0, Action1" (comma-separated in player order).
+        """
+        order0: List[str] = []
+        order1: List[str] = []
+        seen0: set = set()
+        seen1: set = set()
+        for pay in context.payoffs or []:
+            outcome = (pay.outcome or "").strip()
+            if "," in outcome:
+                parts = [s.strip() for s in outcome.split(",", 1)]
+                if len(parts) >= 2:
+                    if parts[0] not in seen0:
+                        order0.append(parts[0])
+                        seen0.add(parts[0])
+                    if parts[1] not in seen1:
+                        order1.append(parts[1])
+                        seen1.add(parts[1])
+        return order0, order1
+
     def _build_tree_from_context(self, context: GameContext) -> Optional[GameTree]:
         """
         Build a 2-player sequential tree from context: first player moves first,
         second moves second. Uses PayoffMatrix._outcome_to_indices for robust
-        outcome parsing.
+        outcome parsing. Infers actions from payoffs when context.actions is empty.
         """
         from backend.src.solvers.payoff_matrix import PayoffMatrix
 
@@ -296,10 +320,14 @@ class ExtensiveFormSolver(SolverBase):
             return None
         p0_id = players[0].id
         p1_id = players[1].id
-        actions0 = context.actions.get(p0_id, [])
-        actions1 = context.actions.get(p1_id, [])
+        actions0 = list(context.actions.get(p0_id, []))
+        actions1 = list(context.actions.get(p1_id, []))
         if not actions0 or not actions1:
-            return None
+            inferred0, inferred1 = self._infer_actions_from_payoffs(context, p0_id, p1_id)
+            if inferred0 and inferred1:
+                actions0, actions1 = inferred0, inferred1
+            else:
+                return None
         n0, n1 = len(actions0), len(actions1)
         # Build payoff matrix from context.payoffs using robust parsing
         payoff_map: Dict[Tuple[int, int], Dict[str, float]] = {}
