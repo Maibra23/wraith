@@ -26,6 +26,7 @@ todos:
   - id: document-findings
     content: Update ALTERNATIVE_EVALUATION_PLAN.md with schema requirements and lessons learned
     status: completed
+isProject: false
 ---
 
 # Root Cause Diagnostic Analysis (Updated)
@@ -35,15 +36,13 @@ todos:
 The evaluation results reveal **TWO distinct problems**:
 
 1. **Harness Bug (P0)**: Schema mismatch causes 0% for context_understanding and payoff_extraction regardless of actual LLM performance. The harness expects `system_output.get("context")` and `system_output.get("payoffs")` but these keys don't exist in `AnalysisResponse`.
-
 2. **Solver Bugs (P2)**: 6 of 16 scenarios have 0% or near-0% solution_quality. This is NOT a harness bug - the solution field EXISTS and is evaluated. These game types have real solver failures:
-
-   - nash_bargaining: 0%
-   - stackelberg: 0%
-   - cost_sharing_game: 0%
-   - voting_game: 0%
-   - coalition_game: 0%
-   - entry_deterrence: 17%
+  - nash_bargaining: 0%
+  - stackelberg: 0%
+  - cost_sharing_game: 0%
+  - voting_game: 0%
+  - coalition_game: 0%
+  - entry_deterrence: 17%
 
 ---
 
@@ -296,21 +295,21 @@ Files to investigate:
 
 ### Harness Fix Verification
 
-- [ ] Run debug logging to confirm API response structure
-- [ ] Verify visualization contains matrix data for applicable game types
-- [ ] Verify solution.equilibrium.payoffs contains player payoffs
-- [ ] Update harness context extraction
-- [ ] Update harness payoff extraction
-- [ ] Re-run all 16 scenarios
-- [ ] Confirm context_understanding > 0%
-- [ ] Confirm payoff_extraction > 0%
+- Run debug logging to confirm API response structure
+- Verify visualization contains matrix data for applicable game types
+- Verify solution.equilibrium.payoffs contains player payoffs
+- Update harness context extraction
+- Update harness payoff extraction
+- Re-run all 16 scenarios
+- Confirm context_understanding > 0%
+- Confirm payoff_extraction > 0%
 
 ### Solver Bug Verification
 
-- [ ] Identify which solver is called for each failing game type
-- [ ] Check solver logs/errors for 0% solution games
-- [ ] Verify solver output structure matches expected format
-- [ ] Fix missing/broken solver implementations
+- Identify which solver is called for each failing game type
+- Check solver logs/errors for 0% solution games
+- Verify solver output structure matches expected format
+- Fix missing/broken solver implementations
 
 ---
 
@@ -360,3 +359,4 @@ document-findings
 - solution_quality average > 60% (was 31%)
 - All game types > 30% solution quality
 - Cooperative games > 50% solution quality
+

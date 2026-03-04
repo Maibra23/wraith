@@ -1,0 +1,124 @@
+{
+  "scenarios": [],
+  "stress_tests": [
+    {
+      "name": "Hybrid PD-Coordination Signals",
+      "category": "stress_ambiguity",
+      "outcome": "CRASH",
+      "response_time_ms": 511,
+      "issues": []
+    },
+    {
+      "name": "Scenario Without Explicit Payoffs",
+      "category": "stress_ambiguity",
+      "outcome": "CRASH",
+      "response_time_ms": 504,
+      "issues": []
+    },
+    {
+      "name": "Contradictory Timing Signals",
+      "category": "stress_ambiguity",
+      "outcome": "CRASH",
+      "response_time_ms": 500,
+      "issues": []
+    },
+    {
+      "name": "Could Be Multiple Types",
+      "category": "stress_ambiguity",
+      "outcome": "CRASH",
+      "response_time_ms": 497,
+      "issues": []
+    },
+    {
+      "name": "Four-Player Prisoner's Dilemma",
+      "category": "stress_edge_case",
+      "outcome": "CRASH",
+      "response_time_ms": 488,
+      "issues": []
+    },
+    {
+      "name": "Asymmetric 2x3 Game",
+      "category": "stress_edge_case",
+      "outcome": "CRASH",
+      "response_time_ms": 488,
+      "issues": []
+    },
+    {
+      "name": "Matching Pennies Variant",
+      "category": "stress_edge_case",
+      "outcome": "CRASH",
+      "response_time_ms": 498,
+      "issues": []
+    },
+    {
+      "name": "Battle of Sexes with 3 Options",
+      "category": "stress_edge_case",
+      "outcome": "CRASH",
+      "response_time_ms": 509,
+      "issues": []
+    },
+    {
+      "name": "All Payoffs Equal",
+      "category": "stress_edge_case",
+      "outcome": "CRASH",
+      "response_time_ms": 492,
+      "issues": []
+    },
+    {
+      "name": "Non-Numeric Payoffs",
+      "category": "stress_malformed",
+      "outcome": "CRASH",
+      "response_time_ms": 504,
+      "issues": []
+    },
+    {
+      "name": "Bargaining Without BATNA",
+      "category": "stress_malformed",
+      "outcome": "CRASH",
+      "response_time_ms": 502,
+      "issues": []
+    },
+    {
+      "name": "Input with HTML/Script Injection",
+      "category": "stress_malformed",
+      "outcome": "CRASH",
+      "response_time_ms": 499,
+      "issues": []
+    },
+    {
+      "name": "Extremely Long Input",
+      "category": "stress_malformed",
+      "outcome": "CRASH",
+      "response_time_ms": 492,
+      "issues": []
+    },
+    {
+      "name": "All Zero Payoffs",
+      "category": "stress_boundary",
+      "outcome": "CRASH",
+      "response_time_ms": 484,
+      "issues": []
+    },
+    {
+      "name": "All Negative Payoffs",
+      "category": "stress_boundary",
+      "outcome": "CRASH",
+      "response_time_ms": 510,
+      "issues": []
+    },
+    {
+      "name": "Billion-Dollar Payoffs",
+      "category": "stress_boundary",
+      "outcome": "CRASH",
+      "response_time_ms": 491,
+      "issues": []
+    },
+    {
+      "name": "Fractional Micropayoffs",
+      "category": "stress_boundary",
+      "outcome": "CRASH",
+      "response_time_ms": 494,
+      "issues": []
+    }
+  ]
+}

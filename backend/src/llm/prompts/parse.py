@@ -81,7 +81,9 @@ Extract into JSON with these fields:
    - label: Human-readable name (e.g., "Employee", "Employer")
    - role: Brief description of their situation (optional)
 
-3. actions: Object mapping player IDs to their available actions
+3. actions: Object mapping player IDs to their available actions. REQUIRED for every player.
+   - For simultaneous games: each player's list of strategies (e.g. High/Low, Cooperate/Defect).
+   - For sequential / Stackelberg: first mover (leader) and second mover (follower) BOTH need explicit action lists (e.g. leader: ["Quantity 10", "Quantity 20"], follower: ["Match", "Undercut"]). Extract BOTH leader and follower actions so the game tree can be built.
    Example: {{"player_1": ["Accept", "Reject"], "player_2": ["Offer high", "Offer low"]}}
 
 4. payoffs: Array of known payoffs (ONLY if explicitly stated in scenario)
@@ -96,6 +98,7 @@ Extract into JSON with these fields:
    - Example (3 players): "Join coalition, Stay independent, Join coalition"
    - Do NOT use descriptions like "both cooperate" or "mutual defection" — use action names directly
    - Do NOT include player labels in the outcome — only action names
+   - For COALITION / COST-SHARING / VOTING games: include payoffs where outcome is the COALITION IDENTIFIER and value is the coalition value v(S). Use player IDs or labels: e.g. "player_1", "player_2", "player_1,player_2" for v({1}), v({2}), v({1,2}). Example: {{"player": "player_1", "outcome": "player_1,player_2", "value": 100, "unit": "USD"}} for the full coalition value. This allows Shapley value and power index calculations.
    Leave as empty array [] if no payoffs are explicitly stated.
 
 5. timing: One of "simultaneous", "sequential", or "repeated"
@@ -104,6 +107,8 @@ Extract into JSON with these fields:
 
 7. outside_options: Object mapping player IDs to their BATNA values (if stated)
    Example: {{"player_1": 50000, "player_2": 0}}
+   For bargaining / negotiation scenarios, always extract reservation values or BATNAs when the scenario states them (e.g. "current job pays 50k", "employer's alternative is 0"); fill outside_options so the Nash bargaining solution can use them.
+   For AUCTION scenarios, extract each bidder's valuation (willingness to pay) as payoffs (one payoff per player with value = that bidder's valuation) or in outside_options so the auction solver and bid-strategy visualization can compute optimal bids.
    Set to null if not stated.
 
 8. power_dynamics: Description of power imbalances (string or null)
@@ -298,6 +303,71 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
                 "power_dynamics": None,
                 "constraints": [],
                 "confidence": 0.95,
+                "ambiguities": [],
+            },
+        },
+        # Example 7: Sequential / Stackelberg (leader moves first, follower observes and responds)
+        {
+            "scenario": "A market leader chooses output level High or Low. A follower then observes the leader's choice and decides to Match or Undercut. If leader goes High and follower Matches, payoffs are (5, 3); if follower Undercuts, (2, 4). If leader goes Low and follower Matches, (4, 4); if Undercuts, (1, 5).",
+            "output": {
+                "raw_scenario": "A market leader chooses output level High or Low. A follower then observes the leader's choice and decides to Match or Undercut.",
+                "players": [
+                    {"id": "player_1", "label": "Leader", "role": "Moves first"},
+                    {"id": "player_2", "label": "Follower", "role": "Observes leader then moves"},
+                ],
+                "actions": {
+                    "player_1": ["High", "Low"],
+                    "player_2": ["Match", "Undercut"],
+                },
+                "payoffs": [
+                    {"player": "player_1", "outcome": "High, Match", "value": 5, "unit": "profit"},
+                    {"player": "player_2", "outcome": "High, Match", "value": 3, "unit": "profit"},
+                    {"player": "player_1", "outcome": "High, Undercut", "value": 2, "unit": "profit"},
+                    {"player": "player_2", "outcome": "High, Undercut", "value": 4, "unit": "profit"},
+                    {"player": "player_1", "outcome": "Low, Match", "value": 4, "unit": "profit"},
+                    {"player": "player_2", "outcome": "Low, Match", "value": 4, "unit": "profit"},
+                    {"player": "player_1", "outcome": "Low, Undercut", "value": 1, "unit": "profit"},
+                    {"player": "player_2", "outcome": "Low, Undercut", "value": 5, "unit": "profit"},
+                ],
+                "timing": "sequential",
+                "information": "complete",
+                "outside_options": None,
+                "power_dynamics": "Leader moves first",
+                "constraints": [],
+                "confidence": 0.9,
+                "ambiguities": [],
+            },
+        },
+        # Example 8: Coalition / cost-sharing (payoffs with coalition identifiers for Shapley)
+        {
+            "scenario": "Three towns can build a shared water plant. Alone each gets 0. Town 1 and 2 together get 80; 1 and 3 get 60; 2 and 3 get 50; all three together get 100.",
+            "output": {
+                "raw_scenario": "Three towns can build a shared water plant. Alone each gets 0. Town 1 and 2 together get 80; 1 and 3 get 60; 2 and 3 get 50; all three together get 100.",
+                "players": [
+                    {"id": "player_1", "label": "Town 1", "role": "Town"},
+                    {"id": "player_2", "label": "Town 2", "role": "Town"},
+                    {"id": "player_3", "label": "Town 3", "role": "Town"},
+                ],
+                "actions": {
+                    "player_1": ["Build alone", "Join coalition"],
+                    "player_2": ["Build alone", "Join coalition"],
+                    "player_3": ["Build alone", "Join coalition"],
+                },
+                "payoffs": [
+                    {"player": "player_1", "outcome": "player_1", "value": 0, "unit": "value"},
+                    {"player": "player_2", "outcome": "player_2", "value": 0, "unit": "value"},
+                    {"player": "player_3", "outcome": "player_3", "value": 0, "unit": "value"},
+                    {"player": "player_1", "outcome": "player_1,player_2", "value": 80, "unit": "value"},
+                    {"player": "player_1", "outcome": "player_1,player_3", "value": 60, "unit": "value"},
+                    {"player": "player_1", "outcome": "player_2,player_3", "value": 50, "unit": "value"},
+                    {"player": "player_1", "outcome": "player_1,player_2,player_3", "value": 100, "unit": "value"},
+                ],
+                "timing": "simultaneous",
+                "information": "complete",
+                "outside_options": None,
+                "power_dynamics": None,
+                "constraints": [],
+                "confidence": 0.9,
                 "ambiguities": [],
             },
         },

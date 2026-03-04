@@ -225,7 +225,12 @@ class DiagnosticTestHarness:
                 data = response.json()
                 return self._normalize_analysis_response(data)
         except httpx.HTTPStatusError as e:
-            return {"error": f"HTTP {e.response.status_code}", "details": str(e)}
+            try:
+                body = e.response.json()
+                detail = body.get("detail", str(e))
+            except Exception:
+                detail = str(e)
+            return {"error": f"HTTP {e.response.status_code}", "details": detail}
         except Exception as e:
             return {"error": "Request failed", "details": str(e)}
 
@@ -398,21 +403,58 @@ class DiagnosticTestHarness:
             recommendations=result.get("recommendations", []),
         )
 
+    def _extract_payoff_structure(self, system_output: dict) -> dict:
+        """
+        Extract payoff structure for audit from equilibrium, visualizations, or solution.
+        Supports matrix, game_tree, shapley_breakdown, bid_strategy, and bargaining_solution.
+        """
+        solution = system_output.get("solution", {})
+        equilibrium = solution.get("equilibrium", {})
+        visualizations = system_output.get("visualization", []) or []
+
+        payoffs = equilibrium.get("payoffs", {})
+        if payoffs:
+            return dict(payoffs) if not isinstance(payoffs, dict) else payoffs
+
+        matrix_viz = next((v for v in visualizations if v.get("type") == "matrix"), None)
+        if matrix_viz and matrix_viz.get("data"):
+            return {"matrix_data": matrix_viz.get("data", {})}
+
+        collected: dict = {}
+        game_tree_viz = next((v for v in visualizations if v.get("type") == "game_tree"), None)
+        if game_tree_viz and game_tree_viz.get("data"):
+            collected["game_tree_data"] = game_tree_viz.get("data", {})
+
+        shapley_viz = next((v for v in visualizations if v.get("type") == "shapley_breakdown"), None)
+        if shapley_viz and shapley_viz.get("data"):
+            collected["shapley_data"] = shapley_viz.get("data", {})
+
+        bid_viz = next((v for v in visualizations if v.get("type") == "bid_strategy"), None)
+        if bid_viz and bid_viz.get("data"):
+            collected["bid_strategy_data"] = bid_viz.get("data", {})
+
+        bargaining = solution.get("bargaining_solution")
+        if bargaining:
+            collected["bargaining_solution"] = bargaining
+        elif equilibrium.get("type") == "bargaining_solution" and equilibrium.get("payoffs"):
+            collected["bargaining_solution"] = {
+                "equilibrium_split": equilibrium.get("payoffs", {}),
+                "type": "bargaining_solution",
+            }
+
+        return collected if collected else {}
+
     async def _run_payoff_audit(
         self,
         scenario_text: str,
         system_output: dict,
     ) -> PayoffAudit:
-        """Run payoff/incentive audit. Extracts payoffs from solution.equilibrium.payoffs or visualization matrix (no root 'payoffs' key in API)."""
+        """Run payoff/incentive audit. Extracts payoffs from equilibrium, matrix viz, or non-matrix viz/solution."""
         solution = system_output.get("solution", {})
         equilibrium = solution.get("equilibrium", {})
         visualizations = system_output.get("visualization", [])
 
-        payoffs = equilibrium.get("payoffs", {})
-        if not payoffs:
-            matrix_viz = next((v for v in visualizations if v.get("type") == "matrix"), None)
-            if matrix_viz:
-                payoffs = {"matrix_data": matrix_viz.get("data", {})}
+        payoffs = self._extract_payoff_structure(system_output)
 
         game_type = system_output.get("classification", {}).get("primary_type", "unknown")
         payoff_structure = json.dumps(payoffs, indent=2)

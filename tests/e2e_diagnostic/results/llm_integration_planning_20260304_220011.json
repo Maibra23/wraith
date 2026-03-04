@@ -1,0 +1,21 @@
+{
+  "timestamp": "20260304_220011",
+  "total_scenarios": 0,
+  "average_score": 0.0,
+  "classification_accuracy": 0.0,
+  "component_scores": {},
+  "game_type_breakdown": {},
+  "problem_scenarios": {
+    "payoff_extraction": {},
+    "solution_quality": {}
+  },
+  "stress_test_outcomes": {
+    "CRASH": 17
+  },
+  "llm_integration_candidates": {
+    "critical_replace": [],
+    "high_augment": [],
+    "medium_complement": [],
+    "low_working": []
+  }
+}
