@@ -41,6 +41,9 @@ htmlcov/
 # IDEs
 .idea/
 .vscode/
+
+# Editor MCP config (may contain tokens)
+.cursor/mcp.json
 *.swp
 *.swo
 *~
