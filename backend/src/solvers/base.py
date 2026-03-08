@@ -18,6 +18,25 @@ from backend.src.models.game import (
 
 
 @dataclass
+class SolverMetadata:
+    """
+    Metadata about how a result was produced.
+
+    Attributes:
+        solver_type: "deterministic" or "llm_fallback"
+        verified: Whether mathematical verification passed
+        verification_errors: List of verification failures (if any)
+        llm_model: Name of LLM model used (if llm_fallback)
+        confidence: Confidence score 0.0-1.0 (lower for LLM fallback)
+    """
+    solver_type: str = "deterministic"
+    verified: bool = False
+    verification_errors: List[str] = field(default_factory=list)
+    llm_model: Optional[str] = None
+    confidence: float = 1.0
+
+
+@dataclass
 class SolverResult:
     """
     Result of a solver run.
@@ -31,6 +50,7 @@ class SolverResult:
         computation_time_ms: Wall-clock time in milliseconds.
         warnings: Non-fatal warnings (e.g. incomplete payoffs).
         error_message: Fatal error message when success is False.
+        metadata: Information about solver type and verification status.
     """
 
     success: bool
@@ -41,6 +61,7 @@ class SolverResult:
     computation_time_ms: float = 0.0
     warnings: List[str] = field(default_factory=list)
     error_message: Optional[str] = None
+    metadata: Optional[SolverMetadata] = None
 
 
 class SolverBase(ABC):

@@ -53,6 +53,7 @@ class LLMBase(ABC):
         schema: Dict[str, Any],
         system_prompt: Optional[str] = None,
         temperature: float = 0.3,
+        max_tokens: Optional[int] = None,
     ) -> Dict[str, Any]:
         """
         Generate a JSON completion matching the schema.

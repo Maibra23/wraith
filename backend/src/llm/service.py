@@ -67,6 +67,7 @@ class LLMService:
                 schema=schema,
                 system_prompt=self.parse_prompt.system_prompt,
                 temperature=0.3,
+                max_tokens=4096,
             )
         except (json.JSONDecodeError, RuntimeError) as e:
             raise ParsingError(f"LLM returned invalid or failed response: {e}") from e
