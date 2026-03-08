@@ -79,11 +79,23 @@ async def lifespan(app: FastAPI):
     logger.info("Shutdown complete")
 
 
+# Environment configuration
+ENV = os.getenv("ENV", "development")
+IS_PRODUCTION = ENV == "production"
+
+# Disable OpenAPI docs in production for security
+docs_url = None if IS_PRODUCTION else "/docs"
+redoc_url = None if IS_PRODUCTION else "/redoc"
+openapi_url = None if IS_PRODUCTION else "/openapi.json"
+
 app = FastAPI(
     title="Wraith API",
     description="Strategic Decision Intelligence",
     version="1.0.0",
     lifespan=lifespan,
+    docs_url=docs_url,
+    redoc_url=redoc_url,
+    openapi_url=openapi_url,
 )
 
 # Add rate limiter state to app
@@ -111,13 +123,23 @@ app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(APIKeyAuthMiddleware)
 
 # Configure CORS for frontend
-# Allow all origins for now to fix preflight issues; tighten in production if needed
+# In production, restrict to specific origins; in development, allow localhost
+_default_origins = "http://localhost:3000,http://127.0.0.1:3000"
+_allowed_origins_str = os.getenv("ALLOWED_ORIGINS", _default_origins)
+ALLOWED_ORIGINS = [origin.strip() for origin in _allowed_origins_str.split(",") if origin.strip()]
+
+# Validate that we have allowed origins configured
+if IS_PRODUCTION and not ALLOWED_ORIGINS:
+    logger.warning("ALLOWED_ORIGINS not configured in production - CORS will block all requests")
+
+logger.info(f"CORS allowed origins: {ALLOWED_ORIGINS}")
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=False,  # Must be False when allow_origins=["*"]
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=True,  # Can be True when origins are explicitly listed
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "Authorization", "X-API-Key", "X-Request-ID"],
     expose_headers=["Content-Encoding", "X-RateLimit-Limit", "X-RateLimit-Remaining", "X-RateLimit-Reset", "Retry-After"],
 )
 

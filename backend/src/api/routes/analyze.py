@@ -20,6 +20,7 @@ from backend.src.models.responses import (
     Explanation,
     InteractiveParam,
     Metadata,
+    PlayerInfo,
     Solution,
     Visualization,
     Equilibrium,
@@ -292,6 +293,14 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
     if result.game_context and hasattr(result.game_context, 'coercion_warnings'):
         all_warnings.extend(result.game_context.coercion_warnings)
 
+    # Expose player id and display name for recommendation labels
+    players_response: Optional[List[PlayerInfo]] = None
+    if result.game_context and getattr(result.game_context, "players", None):
+        players_response = [
+            PlayerInfo(id=p.id, name=getattr(p, "label", None) or p.id)
+            for p in result.game_context.players
+        ]
+
     return AnalysisResponse(
         analysis_id=result.session_id,
         classification=classification_response,
@@ -301,6 +310,7 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         visualization=visualization_response,
         metadata=metadata_response,
         warnings=all_warnings,
+        players=players_response,
     )
 
 

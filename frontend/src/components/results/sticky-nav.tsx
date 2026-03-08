@@ -74,14 +74,14 @@ export function StickyNav({ classification, confidence, onSectionClick }: Sticky
       className="fixed top-0 left-0 right-0 z-40 pointer-events-none"
     >
       <div className={cn("bg-background/95 backdrop-blur-xl border-b border-zinc-800/50 shadow-lg", navVisible ? "pointer-events-auto" : "pointer-events-none")}>
-        <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-center gap-4">
+        <div className="max-w-4xl mx-auto px-2 sm:px-4 py-2 sm:py-3 flex items-center justify-center gap-1 sm:gap-4 overflow-x-auto">
           {SECTIONS.map((section) => (
             <button
               key={section.id}
               type="button"
               onClick={() => handleSectionClick(section.id)}
               className={cn(
-                "text-sm font-medium transition-colors rounded-md px-2 py-1",
+                "text-xs sm:text-sm font-medium transition-colors rounded-md px-2 py-1 whitespace-nowrap shrink-0",
                 activeSection === section.id
                   ? "text-primary bg-primary/10"
                   : "text-foreground-muted hover:text-foreground hover:bg-zinc-800/50"
