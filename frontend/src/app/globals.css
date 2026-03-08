@@ -81,3 +81,121 @@
     @apply bg-gradient-to-r from-blue-500 to-purple-500 bg-clip-text text-transparent;
   }
 }
+
+/* ============================================================================
+   Print Stylesheet - Converts dark theme to print-friendly light theme
+   ============================================================================ */
+@media print {
+  /* Reset dark theme for print */
+  html,
+  body {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* Hide non-essential UI elements */
+  .no-print,
+  header:not([data-export-header]),
+  nav,
+  button:not([data-print-include]),
+  .fixed {
+    display: none !important;
+  }
+
+  /* Convert dark backgrounds to light */
+  .bg-background,
+  .bg-zinc-900,
+  .bg-zinc-950,
+  .dark {
+    background: #ffffff !important;
+  }
+
+  /* Glass cards for print */
+  .glass-card {
+    background: #ffffff !important;
+    border: 1px solid #e5e5e5 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+  }
+
+  /* Text colors for print */
+  .text-foreground {
+    color: #1a1a1a !important;
+  }
+
+  .text-foreground-muted {
+    color: #666666 !important;
+  }
+
+  .text-primary {
+    color: #0066cc !important;
+  }
+
+  /* Borders for print */
+  .border-zinc-800\/50,
+  .border-zinc-700\/50,
+  .border-zinc-700\/40 {
+    border-color: #e5e5e5 !important;
+  }
+
+  /* Background elevated areas */
+  .bg-zinc-800\/50,
+  .bg-zinc-800\/30,
+  .bg-zinc-800\/40,
+  .bg-background-elevated {
+    background: #f5f5f5 !important;
+  }
+
+  /* Status colors - ensure they print with proper contrast */
+  .text-emerald-400 {
+    color: #059669 !important;
+  }
+
+  .text-amber-400 {
+    color: #d97706 !important;
+  }
+
+  .text-rose-400,
+  .text-red-400 {
+    color: #dc2626 !important;
+  }
+
+  .text-green-400 {
+    color: #16a34a !important;
+  }
+
+  /* Gradient bars convert to solid for print */
+  .bg-gradient-to-r {
+    background: #0066cc !important;
+  }
+
+  /* Page breaks */
+  .page-break-before {
+    page-break-before: always;
+  }
+
+  .page-break-after {
+    page-break-after: always;
+  }
+
+  .avoid-break {
+    page-break-inside: avoid;
+  }
+
+  /* Export preview specific */
+  [data-export-root] {
+    background: #ffffff !important;
+    color: #1a1a1a !important;
+    border: none !important;
+    box-shadow: none !important;
+    padding: 0 !important;
+  }
+
+  /* Charts should maintain some color but be print-friendly */
+  .recharts-wrapper {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+}

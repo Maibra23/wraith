@@ -5,24 +5,77 @@ import { useRouter } from "next/navigation";
 import { Container } from "@/components/layout/container";
 import { HeroSection } from "@/components/input/hero-section";
 import { ScenarioInput } from "@/components/input/scenario-input";
-import { QuickExamples } from "@/components/input/quick-examples";
 import { ExampleTemplates } from "@/components/input/example-templates";
 import { AnalysisProgress } from "@/components/input/analysis-progress";
+import { GuidedWizard } from "@/components/input/guided-wizard";
+import { ValidationDialog, validateScenario } from "@/components/input/validation-dialog";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/hooks/use-toast";
 import { analyzeScenario, ApiError } from "@/lib/api";
 import { motion } from "framer-motion";
 import { fadeIn, slideUp } from "@/lib/animations";
+import { cn } from "@/lib/utils";
+import { Swords, Handshake, GitBranch, Gavel, Users, HelpCircle, Sparkles } from "lucide-react";
 
 const MIN_SCENARIO_LENGTH = 10;
+
+// Template selector options
+const SCENARIO_TEMPLATES = [
+  {
+    id: "competition",
+    label: "Competition",
+    icon: Swords,
+    description: "Two sides choosing strategies",
+    scaffold: "Two competitors, [Player A] and [Player B], must each decide between [Strategy 1] and [Strategy 2]. If both choose [Strategy 1], each earns [payoff]. If both choose [Strategy 2], each earns [payoff]. If they choose differently, [describe outcomes and payoffs].",
+  },
+  {
+    id: "negotiation",
+    label: "Negotiation",
+    icon: Handshake,
+    description: "Splitting value or reaching agreement",
+    scaffold: "[Party A] and [Party B] are negotiating over [what]. The total value is [amount]. [Party A]'s best alternative if no deal (BATNA) is [value]. [Party B]'s BATNA is [value]. They need to agree on how to split the value.",
+  },
+  {
+    id: "sequential",
+    label: "Sequential",
+    icon: GitBranch,
+    description: "One moves, then the other responds",
+    scaffold: "[First mover] decides between [Option A] and [Option B]. After observing this choice, [Second mover] then decides between [Response 1] and [Response 2]. The payoffs are: [describe outcomes for each combination].",
+  },
+  {
+    id: "auction",
+    label: "Auction",
+    icon: Gavel,
+    description: "Bidding for something",
+    scaffold: "[Number] bidders are competing in a [first-price/second-price] sealed-bid auction for [item]. Each bidder privately values the item at [range of values]. Bidders submit their bids simultaneously, and the highest bidder wins.",
+  },
+  {
+    id: "coalition",
+    label: "Coalition",
+    icon: Users,
+    description: "Groups forming to share costs/benefits",
+    scaffold: "[Number] players can form coalitions to share costs or benefits. If all cooperate, the total value is [amount]. Individual players can achieve [amount] alone. Subgroups of [describe] can achieve [amounts]. How should the value be divided fairly?",
+  },
+  {
+    id: "other",
+    label: "Not sure",
+    icon: HelpCircle,
+    description: "Describe freely",
+    scaffold: "",
+  },
+];
 
 export default function InputPage() {
   const router = useRouter();
   const [scenario, setScenario] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [analyzeStartTime, setAnalyzeStartTime] = useState<number | null>(null);
+  const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
+  const [wizardOpen, setWizardOpen] = useState(false);
+  const [validationOpen, setValidationOpen] = useState(false);
+  const [beginnerMode, setBeginnerMode] = useState(false);
 
-  const handleSubmit = async () => {
+  const runAnalysis = async () => {
     const trimmed = scenario.trim();
     if (trimmed.length < MIN_SCENARIO_LENGTH || isLoading) return;
 
@@ -50,14 +103,43 @@ export default function InputPage() {
     }
   };
 
+  const handleSubmit = () => {
+    const trimmed = scenario.trim();
+    if (trimmed.length < MIN_SCENARIO_LENGTH || isLoading) return;
+
+    // Validate scenario and show dialog if incomplete
+    const validation = validateScenario(trimmed);
+    const allPassed = validation.playersDetected && validation.actionsDetected &&
+                      validation.payoffsDetected && validation.timingDetected;
+
+    if (allPassed || trimmed.length >= 300) {
+      // Good scenario or long enough - proceed directly
+      runAnalysis();
+    } else {
+      // Show validation dialog
+      setValidationOpen(true);
+    }
+  };
+
   const handleExampleSelect = (fullScenario: string) => {
     setScenario(fullScenario);
+    setSelectedTemplate(null);
+  };
+
+  const handleTemplateSelect = (templateId: string) => {
+    const template = SCENARIO_TEMPLATES.find((t) => t.id === templateId);
+    if (template) {
+      setSelectedTemplate(templateId);
+      if (template.scaffold) {
+        setScenario(template.scaffold);
+      }
+    }
   };
 
   return (
     <div className="min-h-screen bg-background">
-      <main className="pt-12">
-        <Container className="py-12 max-w-4xl mx-auto">
+      <main className="pt-8 sm:pt-12">
+        <Container className="py-8 sm:py-12 max-w-4xl mx-auto">
           {isLoading && analyzeStartTime ? (
             <AnalysisProgress startTime={analyzeStartTime} />
           ) : (
@@ -66,56 +148,102 @@ export default function InputPage() {
               animate="visible"
               variants={fadeIn}
             >
-              {/* Split layout: value prop left, input right */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-12 items-start">
-                {/* Left: value proposition */}
-                <motion.div variants={slideUp} className="space-y-6 lg:sticky lg:top-24">
-                  <HeroSection />
-                  <ul className="space-y-3 text-foreground-muted">
-                    <li className="flex items-start gap-3">
-                      <span className="mt-1 h-2 w-2 rounded-full bg-primary shrink-0" />
-                      <span className="text-sm">Describe any competitive scenario in plain language and get optimal strategies backed by game theory</span>
-                    </li>
-                    <li className="flex items-start gap-3">
-                      <span className="mt-1 h-2 w-2 rounded-full bg-success shrink-0" />
-                      <span className="text-sm">Visualize payoff matrices, game trees, Pareto frontiers, and more</span>
-                    </li>
-                    <li className="flex items-start gap-3">
-                      <span className="mt-1 h-2 w-2 rounded-full bg-warning shrink-0" />
-                      <span className="text-sm">Adjust assumptions with interactive sliders and see how outcomes shift in real time</span>
-                    </li>
-                  </ul>
-                </motion.div>
+              {/* Vertical layout: hero (with feature bullets) at top, then input */}
+              <motion.div variants={slideUp}>
+                <HeroSection />
+              </motion.div>
 
-                {/* Right: input area */}
-                <motion.div variants={slideUp} className="space-y-6">
-                  <ScenarioInput
-                    value={scenario}
-                    onChange={setScenario}
-                    onSubmit={handleSubmit}
-                    disabled={isLoading}
-                  />
-                  <QuickExamples onSelect={handleExampleSelect} />
-                  <div className="flex flex-col items-center gap-3">
-                    <Button
-                      onClick={handleSubmit}
-                      disabled={scenario.trim().length < MIN_SCENARIO_LENGTH || isLoading}
-                      size="lg"
-                      className="w-full"
-                    >
-                      Analyze scenario
-                    </Button>
-                    <span className="text-sm text-foreground-muted">
-                      At least {MIN_SCENARIO_LENGTH} characters
-                    </span>
+              {/* Input section */}
+              <motion.div variants={slideUp} className="mt-10 max-w-2xl mx-auto space-y-5">
+                {/* Template selector - only in beginner mode */}
+                {beginnerMode && (
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between">
+                      <p className="text-sm font-medium text-foreground">What type of situation is this?</p>
+                      <button
+                        type="button"
+                        onClick={() => setWizardOpen(true)}
+                        className="flex items-center gap-1.5 text-xs text-primary hover:text-primary/80 transition-colors"
+                      >
+                        <Sparkles className="h-3 w-3" />
+                        Need help?
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                      {SCENARIO_TEMPLATES.map((template) => {
+                        const Icon = template.icon;
+                        const isSelected = selectedTemplate === template.id;
+                        return (
+                          <button
+                            key={template.id}
+                            type="button"
+                            onClick={() => handleTemplateSelect(template.id)}
+                            className={cn(
+                              "flex items-center gap-2 px-3 py-2 rounded-lg border text-left transition-colors",
+                              isSelected
+                                ? "border-primary/50 bg-primary/10 text-primary"
+                                : "border-zinc-700/50 hover:border-zinc-600/50 hover:bg-zinc-800/30 text-foreground-muted"
+                            )}
+                          >
+                            <Icon className="h-4 w-4 shrink-0" />
+                            <div className="min-w-0">
+                              <p className={cn("text-sm font-medium truncate", isSelected && "text-primary")}>
+                                {template.label}
+                              </p>
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {selectedTemplate && selectedTemplate !== "other" && (
+                      <p className="text-xs text-foreground-muted">
+                        {SCENARIO_TEMPLATES.find((t) => t.id === selectedTemplate)?.description} — fill in the brackets below
+                      </p>
+                    )}
                   </div>
-                </motion.div>
-              </div>
+                )}
 
-              {/* Examples: horizontal scrollable strip */}
-              <div className="mt-16">
+                <ScenarioInput
+                  value={scenario}
+                  onChange={setScenario}
+                  onSubmit={handleSubmit}
+                  disabled={isLoading}
+                  showComplexityMeter={beginnerMode}
+                />
+
+                <div className="flex flex-col items-center gap-2">
+                  <Button
+                    onClick={handleSubmit}
+                    disabled={scenario.trim().length < MIN_SCENARIO_LENGTH || isLoading}
+                    size="lg"
+                    className="w-full"
+                  >
+                    Analyze scenario
+                  </Button>
+                  {!beginnerMode ? (
+                    <button
+                      type="button"
+                      onClick={() => setBeginnerMode(true)}
+                      className="text-sm text-foreground-muted hover:text-primary transition-colors"
+                    >
+                      New to game theory? Let us guide you →
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setBeginnerMode(false)}
+                      className="text-sm text-foreground-muted hover:text-primary transition-colors"
+                    >
+                      I'm comfortable with game theory — hide guidance
+                    </button>
+                  )}
+                </div>
+              </motion.div>
+
+              {/* Examples: card grid - visible on all sizes but more prominent on desktop */}
+              <div className="mt-12 sm:mt-16">
                 <h2 className="text-lg font-semibold text-foreground mb-4">
-                  Try an example
+                  Or start with an example
                 </h2>
                 <ExampleTemplates onSelect={handleExampleSelect} />
               </div>
@@ -123,6 +251,27 @@ export default function InputPage() {
           )}
         </Container>
       </main>
+
+      {/* Guided Wizard Modal */}
+      <GuidedWizard
+        open={wizardOpen}
+        onOpenChange={setWizardOpen}
+        onComplete={(generatedScenario) => {
+          setScenario(generatedScenario);
+          setSelectedTemplate(null);
+        }}
+      />
+
+      {/* Validation Dialog */}
+      <ValidationDialog
+        open={validationOpen}
+        onOpenChange={setValidationOpen}
+        validation={validateScenario(scenario)}
+        onContinue={runAnalysis}
+        onEdit={() => {
+          // Focus will return to textarea
+        }}
+      />
     </div>
   );
 }

@@ -76,9 +76,9 @@ const BAND_COLORS: Record<ConfidenceBand, string> = {
 };
 
 const BAND_EXPLANATIONS: Record<ConfidenceBand, string> = {
-  high: "This scenario strongly matches the identified game type. The structural features and keywords are a clear fit.",
-  moderate: "This scenario has features consistent with this game type, but some elements could fit other classifications.",
-  low: "The classification is uncertain. The scenario may fit multiple game types. Consider the recommendation as one possible interpretation.",
+  high: "Your scenario clearly matches this type of strategic situation. The analysis is well-suited to your description.",
+  moderate: "Your scenario fits this category, though some details could suggest other interpretations as well.",
+  low: "Your scenario could fit several different categories. The recommendation reflects one reasonable interpretation.",
 };
 
 export function GameTypeBadge({

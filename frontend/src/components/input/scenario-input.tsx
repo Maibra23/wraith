@@ -3,6 +3,7 @@
 import * as React from "react";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import { Info, AlertCircle, CheckCircle2, Lightbulb } from "lucide-react";
 
 interface ScenarioInputProps {
   value: string;
@@ -11,11 +12,120 @@ interface ScenarioInputProps {
   disabled?: boolean;
   placeholder?: string;
   className?: string;
+  showComplexityMeter?: boolean;
 }
 
-// Single line to avoid hydration mismatch (server \r\n vs client \n). Use ASCII apostrophe only.
+// Shorter, more focused placeholder
 const DEFAULT_PLACEHOLDER =
-  "Who's involved? (e.g. you and a friend, two teammates, you and your employer.) When do they decide: at the same time, one-after-the-other, or over and over? What can each person do? List every combination of choices and what each person gets or loses (payoffs). If it's a negotiation, what's each side's best option if no deal is reached (BATNA)? Example: Alex and Sam splitting a $60 dinner bill; each can pay $30 or leave it to the other; if both pay $30, both are fine; if one pays $60, the other pays $0; if both refuse, the waiter is stiffed and both feel bad.";
+  "Example: Alice and Bob must decide whether to cooperate or compete. If both cooperate, each earns $50. If both compete, each earns $10. If one cooperates while the other competes, the competitor earns $80 and the cooperator earns $0.";
+
+// Validation thresholds
+const MIN_LENGTH = 10;
+const SHORT_LENGTH = 100;
+const IDEAL_LENGTH = 200;
+const MAX_LENGTH = 3000;
+
+// Check if scenario contains numeric values
+function hasNumbers(text: string): boolean {
+  return /\d+/.test(text);
+}
+
+// Detect scenario elements for complexity meter
+function detectElements(text: string): {
+  playersDetected: boolean;
+  actionsDetected: boolean;
+  payoffsDetected: boolean;
+  timingDetected: boolean;
+} {
+  const lower = text.toLowerCase();
+
+  // Players: look for player-like patterns
+  const playersDetected = /\b(player|firm|company|bidder|party|alice|bob|buyer|seller|you|opponent|i |we )\b/i.test(text) ||
+    /\b(and|vs\.?|versus)\b/i.test(text);
+
+  // Actions: look for action-related words
+  const actionsDetected = /\b(choose|decide|can|option|strategy|action|cooperate|defect|accept|reject|bid|enter|stay|high|low)\b/i.test(text);
+
+  // Payoffs: look for numeric values with context
+  const payoffsDetected = /\$?\d+(\.\d+)?(%|k|m|points?|years?|dollars?)?/i.test(text) ||
+    /\b(earns?|gets?|receives?|wins?|loses?|payoff|profit|cost|value)\b.*\d/i.test(text);
+
+  // Timing: look for timing indicators
+  const timingDetected = /\b(simultaneous|sequen|first|then|after|before|observ|repeated|round|turn)\b/i.test(text);
+
+  return { playersDetected, actionsDetected, payoffsDetected, timingDetected };
+}
+
+// Get validation feedback based on input state
+function getValidationFeedback(value: string): {
+  type: "empty" | "too-short" | "short" | "no-numbers" | "long" | "good";
+  message: string;
+  icon: React.ReactNode;
+  color: string;
+} {
+  const len = value.trim().length;
+
+  if (len === 0) {
+    return {
+      type: "empty",
+      message: "Start with: Who are the players? What can they do?",
+      icon: <Lightbulb className="h-3.5 w-3.5" />,
+      color: "text-foreground-muted",
+    };
+  }
+
+  if (len < MIN_LENGTH) {
+    return {
+      type: "too-short",
+      message: `Add ${MIN_LENGTH - len} more characters to analyze`,
+      icon: <AlertCircle className="h-3.5 w-3.5" />,
+      color: "text-amber-400",
+    };
+  }
+
+  if (len < SHORT_LENGTH) {
+    return {
+      type: "short",
+      message: "Add more detail: payoffs, timing, alternatives",
+      icon: <Info className="h-3.5 w-3.5" />,
+      color: "text-foreground-muted",
+    };
+  }
+
+  if (!hasNumbers(value)) {
+    return {
+      type: "no-numbers",
+      message: "Tip: Numeric payoffs improve analysis accuracy",
+      icon: <Lightbulb className="h-3.5 w-3.5" />,
+      color: "text-blue-400",
+    };
+  }
+
+  if (len > MAX_LENGTH) {
+    return {
+      type: "long",
+      message: "Consider simplifying. Very long scenarios may process slowly.",
+      icon: <AlertCircle className="h-3.5 w-3.5" />,
+      color: "text-amber-400",
+    };
+  }
+
+  if (len >= IDEAL_LENGTH) {
+    return {
+      type: "good",
+      message: "Looking good! Ready to analyze.",
+      icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+      color: "text-emerald-400",
+    };
+  }
+
+  return {
+    type: "good",
+    message: "",
+    icon: null,
+    color: "",
+  };
+}
 
 export function ScenarioInput({
   value,
@@ -24,6 +134,7 @@ export function ScenarioInput({
   disabled = false,
   placeholder = DEFAULT_PLACEHOLDER,
   className,
+  showComplexityMeter: showComplexityMeterProp = false,
 }: ScenarioInputProps) {
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
@@ -31,6 +142,12 @@ export function ScenarioInput({
       onSubmit();
     }
   };
+
+  const feedback = getValidationFeedback(value);
+  const elements = detectElements(value);
+  const elementCount = [elements.playersDetected, elements.actionsDetected, elements.payoffsDetected, elements.timingDetected].filter(Boolean).length;
+  // Show green parameter badges for all users once they have typed a bit (so filling players/actions/payoffs/timing turns green)
+  const showComplexityMeterUI = value.trim().length >= 30;
 
   return (
     <div className={cn("space-y-2", className)}>
@@ -40,14 +157,68 @@ export function ScenarioInput({
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         disabled={disabled}
-        rows={4}
-        minLength={10}
-        className="min-h-[120px] resize-y text-base"
+        rows={5}
+        minLength={MIN_LENGTH}
+        className={cn(
+          "min-h-[140px] resize-y text-base transition-colors",
+          feedback.type === "good" && "border-emerald-500/30 focus:border-emerald-500/50"
+        )}
       />
-      <div className="flex justify-between items-center text-sm text-foreground-muted">
-        <span>{value.length} characters</span>
-        <span className="text-xs">Cmd+Enter or Ctrl+Enter to submit</span>
+      <div className="flex justify-between items-start gap-4">
+        <div className="flex items-center gap-2 min-h-[20px]">
+          {feedback.message && (
+            <>
+              <span className={cn("shrink-0", feedback.color)}>{feedback.icon}</span>
+              <span className={cn("text-xs", feedback.color)}>{feedback.message}</span>
+            </>
+          )}
+        </div>
+        <div className="flex items-center gap-3 text-xs text-foreground-muted shrink-0">
+          <span className="tabular-nums">{value.length} chars</span>
+          <span className="hidden sm:inline">Ctrl+Enter to submit</span>
+        </div>
       </div>
+
+      {/* Complexity meter - shows detected elements (opt-in) */}
+      {showComplexityMeterUI && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          <span className={cn(
+            "inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border",
+            elements.playersDetected
+              ? "text-emerald-400 border-emerald-500/30 bg-emerald-500/5"
+              : "text-foreground-muted/50 border-zinc-700/30"
+          )}>
+            {elements.playersDetected ? "✓" : "○"} Players
+          </span>
+          <span className={cn(
+            "inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border",
+            elements.actionsDetected
+              ? "text-emerald-400 border-emerald-500/30 bg-emerald-500/5"
+              : "text-foreground-muted/50 border-zinc-700/30"
+          )}>
+            {elements.actionsDetected ? "✓" : "○"} Actions
+          </span>
+          <span className={cn(
+            "inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border",
+            elements.payoffsDetected
+              ? "text-emerald-400 border-emerald-500/30 bg-emerald-500/5"
+              : "text-foreground-muted/50 border-zinc-700/30"
+          )}>
+            {elements.payoffsDetected ? "✓" : "○"} Payoffs
+          </span>
+          <span className={cn(
+            "inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border",
+            elements.timingDetected
+              ? "text-emerald-400 border-emerald-500/30 bg-emerald-500/5"
+              : "text-foreground-muted/50 border-zinc-700/30"
+          )}>
+            {elements.timingDetected ? "✓" : "○"} Timing
+          </span>
+          {elementCount === 4 && (
+            <span className="text-[10px] text-emerald-400 ml-1">Complete!</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

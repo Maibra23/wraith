@@ -45,6 +45,10 @@ export const ExportDocumentPreview = React.forwardRef<
   ExportDocumentPreviewProps
 >(function ExportDocumentPreview({ data, sections, className, printMode }, ref) {
   const vizList = normaliseViz(data.visualization ?? null, data.solution.equilibrium);
+  const playerLabels =
+    data.players?.length
+      ? Object.fromEntries(data.players.map((p) => [p.id, p.name ?? p.id]))
+      : undefined;
 
   return (
     <div
@@ -88,6 +92,8 @@ export const ExportDocumentPreview = React.forwardRef<
             equilibrium={data.solution.equilibrium}
             caveats={data.explanation.caveats}
             className="pointer-events-none"
+            showVizLink={false}
+            playerLabels={playerLabels}
           />
         </ExportSection>
       )}

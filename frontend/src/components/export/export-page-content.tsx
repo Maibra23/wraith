@@ -49,11 +49,11 @@ const SECTION_TOGGLES: Array<{
   { key: "metadata", label: "Metadata & Verification", description: "Verification and timing" },
 ];
 
-const QUALITY_OPTIONS: Array<{ value: PdfQualityPreset; label: string; description: string }> = [
-  { value: "draft", label: "Draft", description: "Quick preview (72 DPI)" },
-  { value: "standard", label: "Standard", description: "Screen viewing (150 DPI)" },
-  { value: "print", label: "Print", description: "Home/office printing (300 DPI)" },
-  { value: "press", label: "Press", description: "Commercial printing (300 DPI, highest quality)" },
+const QUALITY_OPTIONS: Array<{ value: PdfQualityPreset; label: string; description: string; estimate: string }> = [
+  { value: "draft", label: "Draft", description: "Quick preview, smaller file", estimate: "~200KB" },
+  { value: "standard", label: "Standard", description: "Recommended for sharing", estimate: "~500KB" },
+  { value: "print", label: "Print", description: "Best for home/office printing", estimate: "~1MB" },
+  { value: "press", label: "Press", description: "Maximum quality for professional use", estimate: "~1.5MB" },
 ];
 
 function SectionToggles({
@@ -284,8 +284,11 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
                         onChange={() => setQuality(opt.value)}
                         className="mt-0.5"
                       />
-                      <div>
-                        <span className="text-sm font-medium text-foreground">{opt.label}</span>
+                      <div className="flex-1">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium text-foreground">{opt.label}</span>
+                          <span className="text-xs text-foreground-muted/70">{opt.estimate}</span>
+                        </div>
                         <p className="text-xs text-foreground-muted">{opt.description}</p>
                       </div>
                     </label>

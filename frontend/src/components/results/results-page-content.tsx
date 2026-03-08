@@ -73,9 +73,9 @@ function getCompatInfo(gameType: string): CompatInfo {
       badge: "Fully compatible",
       badgeColor: "text-emerald-400",
       limitation:
-        "Payoff scaling and BATNA adjustments fully recalculate the equilibrium. All sliders produce deterministic, mathematically consistent results.",
+        "Adjusting sliders will fully recalculate the recommended strategy. Results are accurate and consistent with your changes.",
       nextStep:
-        "Scale payoffs to test how stake size changes strategy. Adjust BATNA values (outside options) to shift negotiation leverage. For structural changes — different players or actions — start a new analysis.",
+        "Try scaling payoffs to see how higher or lower stakes affect the outcome. Adjust backup options to shift bargaining leverage. For bigger changes like different players, start a new analysis.",
     };
   }
   if (_SIGNALING.has(gameType)) {
@@ -84,9 +84,9 @@ function getCompatInfo(gameType: string): CompatInfo {
       badge: "Partial support",
       badgeColor: "text-amber-400",
       limitation:
-        "Payoff scaling recalculates equilibrium and belief updates recompute automatically. The signal/type space is fixed — the set of signals and player types cannot be changed here.",
+        "Payoff changes recalculate correctly, but you cannot change what signals are available or add new player types here.",
       nextStep:
-        "Scale payoffs to test how signaling incentives shift. To model a different signal structure or add new signal types, describe the updated setup as a fresh scenario.",
+        "Scale payoffs to see how incentives shift. For a different signaling structure, describe the new setup in a fresh scenario.",
     };
   }
   if (_REPEATED.has(gameType)) {
@@ -95,9 +95,9 @@ function getCompatInfo(gameType: string): CompatInfo {
       badge: "Partial support",
       badgeColor: "text-amber-400",
       limitation:
-        "Repeated games are solved as the single-round stage game. Payoff scale and discount factor apply to that stage game; long-run folk-theorem dynamics are not recomputed.",
+        "Changes apply to each round individually. Long-term cooperation dynamics across many rounds are not recalculated here.",
       nextStep:
-        "Try discount factor to explore when cooperation becomes sustainable. For multi-round dynamics, include 'played N rounds' in your scenario text.",
+        "Try the discount factor to explore when cooperation becomes worthwhile. For complex multi-round strategies, describe them in your scenario text.",
     };
   }
   if (_PARTIAL_COMPAT.has(gameType)) {
@@ -106,9 +106,9 @@ function getCompatInfo(gameType: string): CompatInfo {
       badge: "Partial support",
       badgeColor: "text-amber-400",
       limitation:
-        "Payoff scaling recalculates the backward-induction solution. The game tree structure — actions and move order — is fixed.",
+        "Payoff changes recalculate the result, but the sequence of moves and available choices remain fixed.",
       nextStep:
-        "Scale payoffs to find strategic thresholds. To model different action options or a different mover order, start a new analysis.",
+        "Scale payoffs to find key thresholds. To model different choices or move order, start a new analysis.",
     };
   }
   return {
@@ -116,9 +116,9 @@ function getCompatInfo(gameType: string): CompatInfo {
     badge: "Limited support",
     badgeColor: "text-red-400",
     limitation:
-      "Parameter adjustments may not fully reflect the underlying structure for this game type. Results should be treated as approximate.",
-    nextStep:
-      "For the most accurate results, start a new analysis with updated scenario text that reflects your modified assumptions.",
+        "For this game type, slider adjustments may only approximate the true impact. Results should be treated as rough estimates.",
+      nextStep:
+        "For accurate results, start a new analysis with your updated assumptions described in the scenario text.",
   };
 }
 
@@ -309,6 +309,10 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
     verification_was_checked: false,
   };
   const warnings = data.warnings ?? [];
+  const playerLabels =
+    data.players?.length ?
+      Object.fromEntries(data.players.map((p) => [p.id, p.name ?? p.id])) :
+      undefined;
 
   return (
     <div className="min-h-screen bg-background">
@@ -410,6 +414,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                       verificationScope={metadata.verification_scope}
                       equilibrium={solution.equilibrium}
                       caveats={explanation.caveats}
+                      playerLabels={playerLabels}
                     />
                   </motion.div>
                 </div>
@@ -477,8 +482,8 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                         </TooltipTrigger>
                         <TooltipContent side="bottom" className="max-w-xs space-y-1">
                           <p className="text-xs font-medium text-foreground">How to use</p>
-                          <p className="text-xs text-foreground-muted">Adjust the sliders to change an assumption — payoff scale, negotiation leverage, or discount rate — then hit <span className="font-medium text-foreground">Re-analyze</span> to see how the equilibrium shifts.</p>
-                          <p className="text-xs text-foreground-muted">The payoff delta and strategy change (if any) appear immediately below the button.</p>
+                          <p className="text-xs text-foreground-muted">Move the sliders to change your assumptions, then click <span className="font-medium text-foreground">Re-analyze</span> to see how the outcome changes.</p>
+                          <p className="text-xs text-foreground-muted">Any changes to payoffs or strategy will appear below the button.</p>
                         </TooltipContent>
                       </Tooltip>
                     </TooltipProvider>
@@ -520,6 +525,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                     isRefining={refining}
                     previousEquilibrium={previousEquilibrium}
                     currentEquilibrium={solution.equilibrium}
+                    sessionId={sessionId}
                   />
                 </div>
               </RevealSection>

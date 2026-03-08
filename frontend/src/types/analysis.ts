@@ -211,6 +211,12 @@ export interface MetadataResult {
   verification_was_checked: boolean;
 }
 
+/** Player id and optional display name for recommendation labels. */
+export interface PlayerInfo {
+  id: string;
+  name?: string;
+}
+
 export interface AnalysisResult {
   analysis_id: string;
   classification: ClassificationResult;
@@ -220,4 +226,6 @@ export interface AnalysisResult {
   visualization: VisualizationData[];
   metadata: MetadataResult;
   warnings: string[];
+  /** Player id and display name for recommendation section (from game context). */
+  players?: PlayerInfo[];
 }
