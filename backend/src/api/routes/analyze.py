@@ -24,7 +24,8 @@ from backend.src.models.responses import (
     Visualization,
     Equilibrium,
 )
-from backend.src.api.visualization_builder import build_visualizations
+from backend.src.api.visualization_builder import build_visualizations, build_visualizations_async
+from backend.src.llm.payoff_extractor import LLMPayoffExtractor
 
 router = APIRouter(prefix="/analyze", tags=["Analysis"])
 
@@ -141,7 +142,7 @@ def _parse_explanation_sections(text: str) -> Dict[str, str]:
     return sections
 
 
-def _format_response(result: AnalysisResult, provider: Any = None) -> AnalysisResponse:
+async def _format_response(result: AnalysisResult, provider: Any = None) -> AnalysisResponse:
     """Convert internal AnalysisResult to external AnalysisResponse. provider is used for model_used in metadata."""
 
     if not result.success and result.error_message:
@@ -261,11 +262,13 @@ def _format_response(result: AnalysisResult, provider: Any = None) -> AnalysisRe
                     label=display_label,
                 )
 
-    visualization_response = build_visualizations(
+    llm_extractor = LLMPayoffExtractor(provider) if provider is not None else None
+    visualization_response = await build_visualizations_async(
         classification_name=result.classification.primary_classification
         if result.classification else "unknown",
         context=result.game_context,
         solution=result.solution,
+        llm_extractor=llm_extractor,
     )
 
     model_used = provider.active_model if (provider is not None and hasattr(provider, "active_model")) else "Qwen3-4B-Instruct-2507-F16.gguf"
@@ -318,7 +321,7 @@ async def analyze_scenario(
     """Analyze a game theory scenario."""
     analysis_result = await analyzer.analyze(analyze_request.scenario)
     session_store.save(analysis_result)
-    formatted = _format_response(analysis_result, provider)
+    formatted = await _format_response(analysis_result, provider)
     return JSONResponse(content=formatted.model_dump(mode="json"))
 
 
@@ -350,7 +353,7 @@ async def get_analysis(
     analysis_result = session_store.get(session_id)
     if not analysis_result:
         raise SessionNotFoundError("Session not found")
-    formatted = _format_response(analysis_result)
+    formatted = await _format_response(analysis_result)
     response_dict = formatted.model_dump(mode="json")
     cache.set(_cache_key(session_id), response_dict, TTL_ANALYSIS_RESULT)
     return JSONResponse(content=response_dict)
@@ -384,5 +387,5 @@ async def refine_analysis(
     refined_result = await analyzer.refine(session_id, refine_request.param_adjustments)
     session_store.save(refined_result)
     cache.delete(_cache_key(session_id))
-    formatted = _format_response(refined_result, provider)
+    formatted = await _format_response(refined_result, provider)
     return JSONResponse(content=formatted.model_dump(mode="json"))

@@ -100,3 +100,13 @@ frontend/tsconfig.tsbuildinfo
 # Windows reserved names (e.g. nul, con) — cannot be added on Windows
 nul
 backend/nul
+
+# Test results
+results/
+
+# MCP servers (local setup with node_modules)
+mcp-servers/
+
+# Cursor IDE artifacts
+.cursor/plans/
+.cursor/README-MCP.md

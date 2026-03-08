@@ -168,7 +168,8 @@ class Analyzer:
 
             result.current_step = AnalysisStep.SOLVING
             step_start = time.perf_counter()
-            solver_result = self.solvers.solve(context, game_type)
+            _solve = self.solvers.solve(context, game_type)
+            solver_result = (await _solve) if asyncio.iscoroutine(_solve) else _solve
             elapsed = (time.perf_counter() - step_start) * 1000
             solver_name = getattr(solver_result, "solver_name", "unknown")
             logger.info("[SOLVE] completed in %.1fms (solver=%s)", elapsed, solver_name)
@@ -292,7 +293,8 @@ class Analyzer:
             game_type = GameType(previous.classification.primary_classification)
 
             result.current_step = AnalysisStep.SOLVING
-            solver_result = self.solvers.solve(context, game_type)
+            _solve = self.solvers.solve(context, game_type)
+            solver_result = (await _solve) if asyncio.iscoroutine(_solve) else _solve
             if not solver_result.success:
                 result.error_message = solver_result.error_message
                 result.total_time_ms = (time.perf_counter() - start_time) * 1000

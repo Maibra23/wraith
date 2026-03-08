@@ -39,6 +39,7 @@ class LocalLLMProvider(LLMBase):
         self._model: Optional[Llama] = None
         self._active_model_path: Optional[Path] = None
         self._active_model_name: str = "none"
+        self._actual_gpu_layers: int = -1  # set on load: 0 = CPU, >0 = GPU layers
         self._executor = ThreadPoolExecutor(max_workers=1)
         self._load_lock = asyncio.Lock()
         self._is_loaded = False
@@ -183,13 +184,23 @@ class LocalLLMProvider(LLMBase):
         return None
 
     def _safe_gpu_layers(self) -> int:
-        """Return the configured GPU layers, or 0 if GPU usage already exceeds the cap."""
+        """Return GPU layers to use, respecting VRAM cap. When over cap, use partial GPU offload instead of CPU."""
         if self.config.n_gpu_layers == 0:
             return 0
         usage = self._get_gpu_usage()
         if usage is not None and usage >= self.config.max_gpu_usage:
-            logger.warning(f"GPU VRAM usage {usage:.0%} >= {self.config.max_gpu_usage:.0%} cap, loading on CPU")
-            return 0
+            partial = getattr(self.config, "gpu_layers_when_over_cap", 24)
+            if partial <= 0:
+                logger.warning(
+                    "GPU VRAM usage %.0f%% >= %.0f%% cap; gpu_layers_when_over_cap=0, loading on CPU",
+                    usage * 100, self.config.max_gpu_usage * 100,
+                )
+                return 0
+            logger.warning(
+                "GPU VRAM usage %.0f%% >= %.0f%% cap; using %d GPU layers (partial offload)",
+                usage * 100, self.config.max_gpu_usage * 100, partial,
+            )
+            return partial
         return self.config.n_gpu_layers
 
     async def _load_model(self, model_path: Path) -> bool:
@@ -225,6 +236,7 @@ class LocalLLMProvider(LLMBase):
                 timeout=self.config.load_timeout_seconds
             )
             self._active_model_path = model_path
+            self._actual_gpu_layers = n_gpu_layers
             logger.info(f"Model loaded ({mode}): {model_path.name}")
             return True
         except asyncio.TimeoutError:
@@ -282,24 +294,107 @@ class LocalLLMProvider(LLMBase):
         schema: Dict[str, Any],
         system_prompt: Optional[str] = None,
         temperature: float = 0.3,
+        max_retries: int = 3,
+        max_tokens: Optional[int] = None,
     ) -> Dict[str, Any]:
-        """Generate JSON completion matching schema."""
+        """Generate JSON completion matching schema with retry on failure."""
         schema_text = json.dumps(schema, indent=2)
-        json_instruction = (
-            "/no_think\n"  # Disable Qwen3 thinking mode for JSON output
-            "You MUST respond with ONLY valid JSON matching this schema. "
-            "No thinking, no markdown, no explanation, no text before or after. "
-            "Start your response directly with the opening brace {.\n"
-            f"SCHEMA:\n{schema_text}"
+        tokens = max_tokens if max_tokens is not None else 2048
+
+        # Progressively stronger JSON instructions (4 attempts)
+        instructions = [
+            # Attempt 1: Standard instruction
+            (
+                "/no_think\n"
+                "You MUST respond with ONLY valid JSON matching this schema. "
+                "No thinking, no markdown, no explanation, no text before or after. "
+                "Start your response directly with the opening brace {.\n"
+                f"SCHEMA:\n{schema_text}"
+            ),
+            # Attempt 2: Even more explicit
+            (
+                "/no_think\n"
+                "CRITICAL: Output ONLY a JSON object. No other text.\n"
+                "- Start with { on the first character\n"
+                "- End with } on the last character\n"
+                "- No markdown code blocks\n"
+                "- No explanations\n"
+                f"REQUIRED SCHEMA:\n{schema_text}"
+            ),
+            # Attempt 3: Minimal temperature, forced format
+            (
+                "/no_think\n"
+                "OUTPUT FORMAT: Raw JSON only.\n"
+                "EXAMPLE START: {\"key\": \"value\"}\n"
+                f"YOUR SCHEMA:\n{schema_text}\n"
+                "BEGIN JSON OUTPUT:"
+            ),
+            # Attempt 4: Minimal instruction
+            (
+                "/no_think\n"
+                "Reply with only a JSON object. Start with { and end with }. No other text.\n"
+                f"SCHEMA:\n{schema_text}"
+            ),
+        ]
+
+        last_error = None
+        last_raw_text = ""
+
+        for attempt in range(max_retries + 1):
+            instruction = instructions[min(attempt, len(instructions) - 1)]
+            full_prompt = f"{prompt}\n\n{instruction}"
+
+            # Lower temperature on retries
+            temp = max(0.1, temperature - (attempt * 0.1))
+
+            try:
+                text = await self.complete(
+                    prompt=full_prompt,
+                    system_prompt=system_prompt,
+                    temperature=temp,
+                    max_tokens=tokens,
+                )
+                last_raw_text = text
+
+                if not text or not text.strip():
+                    logger.warning(f"JSON attempt {attempt + 1}: Empty response from LLM")
+                    continue
+
+                result = self._extract_json(text)
+                if attempt > 0:
+                    logger.info(f"JSON extraction succeeded on attempt {attempt + 1}")
+                return result
+
+            except json.JSONDecodeError as e:
+                last_error = e
+                # Log what we actually received for debugging
+                preview = text[:200] if text else "(empty)"
+                logger.warning(
+                    f"JSON attempt {attempt + 1}/{max_retries + 1} failed: {e}. "
+                    f"Raw response preview: {preview!r}"
+                )
+                continue
+            except Exception as e:
+                last_error = e
+                logger.error(f"JSON attempt {attempt + 1} error: {e}")
+                continue
+
+        # All retries exhausted - log and raise
+        preview_len = 300
+        preview = last_raw_text[:preview_len] if last_raw_text else "(no response)"
+        logger.warning(
+            "JSON failed after %d attempts. Last response length=%d, preview (first %d chars): %s",
+            max_retries + 1,
+            len(last_raw_text) if last_raw_text else 0,
+            preview_len,
+            repr(preview),
         )
-        full_prompt = f"{prompt}\n\n{json_instruction}"
-        text = await self.complete(
-            prompt=full_prompt,
-            system_prompt=system_prompt,
-            temperature=min(temperature, 0.3),
-            max_tokens=2048,
+        raise json.JSONDecodeError(
+            f"No valid JSON after {max_retries + 1} attempts. "
+            f"Last response (first {preview_len} chars): {preview!r}",
+            last_raw_text or "",
+            0,
         )
-        return self._extract_json(text)
 
     async def stream(
         self,
@@ -368,6 +463,14 @@ class LocalLLMProvider(LLMBase):
     def active_model(self) -> str:
         return self._active_model_name
 
+    def get_inference_device(self) -> str:
+        """Return 'CPU' or 'GPU (N layers)' for display. Call after model is loaded."""
+        if self._actual_gpu_layers == 0:
+            return "CPU"
+        if self._actual_gpu_layers > 0:
+            return f"GPU ({self._actual_gpu_layers} layers)"
+        return "GPU (all layers)"
+
     @property
     def is_loaded(self) -> bool:
         return self._is_loaded
@@ -407,13 +510,17 @@ class LocalLLMProvider(LLMBase):
 
     def _extract_json(self, text: str) -> Dict[str, Any]:
         """Extract JSON from model output, handling Qwen3 thinking tags."""
+        if not text:
+            raise json.JSONDecodeError("Empty response", "", 0)
+
+        original_text = text
         text = text.strip()
-        
+
         # Remove Qwen3 thinking tags if present
         # Pattern: <think>...</think> at start of response
         think_pattern = r"<think>[\s\S]*?</think>\s*"
         text = re.sub(think_pattern, "", text).strip()
-        
+
         # Also remove incomplete thinking tags (model may not close them)
         if text.startswith("<think>"):
             # Find end of thinking section or first JSON
@@ -423,34 +530,110 @@ class LocalLLMProvider(LLMBase):
                 text = text[think_end + 8:].strip()
             elif json_start >= 0:
                 text = text[json_start:]
-        
+            else:
+                # Entire response is unclosed think tag - nothing usable
+                raise json.JSONDecodeError(
+                    "Response contains only unclosed <think> tag",
+                    original_text[:200],
+                    0
+                )
+
+        # Handle common LLM artifacts
+        # Remove leading/trailing quotes that some models add
+        if text.startswith('"') and text.endswith('"'):
+            text = text[1:-1]
+        # Remove "Here is the JSON:" type prefixes
+        for prefix in ["Here is", "JSON:", "Output:", "Response:", "Result:"]:
+            if text.lower().startswith(prefix.lower()):
+                text = text[len(prefix):].strip()
+                if text.startswith(":"):
+                    text = text[1:].strip()
+
+        # Explicit empty-after-strip: nothing left to parse
+        if not text.strip():
+            doc_preview = (original_text[:200] if original_text else "")
+            raise json.JSONDecodeError(
+                "Empty or non-JSON response after stripping",
+                doc_preview,
+                0,
+            )
+
+        # Attempt 1: Direct parse
         try:
             return json.loads(text)
         except json.JSONDecodeError:
             pass
 
+        # Attempt 2: Extract from markdown code blocks
         for pattern in [r"```json\s*([\s\S]*?)\s*```", r"```\s*([\s\S]*?)\s*```"]:
             if match := re.search(pattern, text):
                 try:
-                    return json.loads(match.group(1))
+                    return json.loads(match.group(1).strip())
                 except json.JSONDecodeError:
                     continue
 
+        # Attempt 3: Find JSON object by brace matching
         start = text.find("{")
         if start >= 0:
             depth = 0
+            in_string = False
+            escape_next = False
+
             for i in range(start, len(text)):
-                if text[i] == "{":
+                char = text[i]
+
+                if escape_next:
+                    escape_next = False
+                    continue
+
+                if char == "\\":
+                    escape_next = True
+                    continue
+
+                if char == '"' and not escape_next:
+                    in_string = not in_string
+                    continue
+
+                if not in_string:
+                    if char == "{":
+                        depth += 1
+                    elif char == "}":
+                        depth -= 1
+                        if depth == 0:
+                            candidate = text[start:i+1]
+                            try:
+                                return json.loads(candidate)
+                            except json.JSONDecodeError:
+                                # Try fixing common issues
+                                # Remove trailing commas before }
+                                fixed = re.sub(r',\s*}', '}', candidate)
+                                fixed = re.sub(r',\s*]', ']', fixed)
+                                try:
+                                    return json.loads(fixed)
+                                except json.JSONDecodeError:
+                                    break
+
+        # Attempt 4: Try to find JSON array
+        arr_start = text.find("[")
+        if arr_start >= 0 and (start < 0 or arr_start < start):
+            depth = 0
+            for i in range(arr_start, len(text)):
+                if text[i] == "[":
                     depth += 1
-                elif text[i] == "}":
+                elif text[i] == "]":
                     depth -= 1
                     if depth == 0:
                         try:
-                            return json.loads(text[start:i+1])
+                            return {"data": json.loads(text[arr_start:i+1])}
                         except json.JSONDecodeError:
                             break
 
-        raise json.JSONDecodeError("No valid JSON found", text, 0)
+        doc_preview = (original_text[:200] if original_text else "")
+        raise json.JSONDecodeError(
+            f"No valid JSON found in {len(original_text)} chars",
+            doc_preview,
+            0,
+        )
 
 
 _provider: Optional[LocalLLMProvider] = None

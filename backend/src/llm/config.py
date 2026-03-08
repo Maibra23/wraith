@@ -16,9 +16,10 @@ class LocalLLMConfig:
     model_dir: Path = field(default_factory=lambda: DEFAULT_MODEL_DIR)
     primary_model: str = PRIMARY_MODEL
     fallback_model: str = FALLBACK_MODEL
-    n_ctx: int = 8192
+    n_ctx: int = 16384  # Larger context so parse prompt + full GameContext JSON fit (was 8192)
     n_gpu_layers: int = -1  # -1 = all on GPU
     max_gpu_usage: float = 0.90  # Cap GPU VRAM usage at 90%
+    gpu_layers_when_over_cap: int = 24  # When VRAM >= cap, use this many GPU layers (partial offload) instead of CPU
     n_batch: int = 512
     n_threads: int = 4
     temperature: float = 0.7
@@ -52,9 +53,10 @@ class LocalLLMConfig:
             model_dir=Path(os.getenv("WRAITH_MODEL_DIR", str(DEFAULT_MODEL_DIR))),
             primary_model=os.getenv("WRAITH_PRIMARY_MODEL", PRIMARY_MODEL),
             fallback_model=os.getenv("WRAITH_FALLBACK_MODEL", FALLBACK_MODEL),
-            n_ctx=int(os.getenv("WRAITH_CTX_SIZE", "8192")),
+            n_ctx=int(os.getenv("WRAITH_CTX_SIZE", "16384")),
             n_gpu_layers=int(os.getenv("WRAITH_GPU_LAYERS", "-1")),
             max_gpu_usage=float(os.getenv("WRAITH_MAX_GPU_USAGE", "0.90")),
+            gpu_layers_when_over_cap=int(os.getenv("WRAITH_GPU_LAYERS_OVER_CAP", "24")),
             temperature=float(os.getenv("WRAITH_TEMPERATURE", "0.7")),
             max_tokens=int(os.getenv("WRAITH_MAX_TOKENS", "2048")),
             inference_timeout_seconds=int(os.getenv("WRAITH_INFERENCE_TIMEOUT", "300")),

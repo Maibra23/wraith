@@ -61,8 +61,28 @@ IMPORTANT CONSTRAINTS:
    IMPORTANT: Preserve the ordinal ranking. If the scenario says "worst outcome is when both fight/cut/defect",
    ensure mutual defection gets the LOWEST value (this indicates Chicken, not PD).
 
-6. Do NOT calculate or solve anything - just extract structure
-7. Preserve the original scenario text in raw_scenario
+6. OUTSIDE OPTIONS / BATNAs (CRITICAL for bargaining/negotiation games):
+   - What happens if no agreement is reached? That is each player's BATNA.
+   - INFERENCE RULES:
+     * "walks away with nothing" or "gets nothing" -> BATNA = 0
+     * "can sell elsewhere for $X" or "alternative is $X" -> BATNA = X
+     * "current job pays $X" or "earning $X now" -> BATNA = X
+     * "reservation price is $X" -> BATNA = X
+     * No mention of outside option -> assume BATNA = 0
+   - Always populate outside_options for bargaining/negotiation scenarios.
+   - For auctions: each bidder's private valuation goes in outside_options.
+
+7. MOVE ORDER DETECTION (CRITICAL for sequential games):
+   - Identify who moves first (leader) vs who responds (follower).
+   - Keywords: "moves first", "commits", "leader", "announces", "sets price/quantity first"
+     -> that player is player_1 (leader).
+   - Keywords: "observes", "responds", "follower", "reacts", "best responds"
+     -> that player is player_2 (follower).
+   - For Stackelberg: explicitly identify leader and follower in player roles.
+   - For entry deterrence: incumbent is typically player_1, entrant is player_2.
+
+8. Do NOT calculate or solve anything - just extract structure
+9. Preserve the original scenario text in raw_scenario
 
 OUTPUT FORMAT: Valid JSON matching the schema exactly. No markdown, no explanation."""
 
@@ -98,7 +118,7 @@ Extract into JSON with these fields:
    - Example (3 players): "Join coalition, Stay independent, Join coalition"
    - Do NOT use descriptions like "both cooperate" or "mutual defection" — use action names directly
    - Do NOT include player labels in the outcome — only action names
-   - For COALITION / COST-SHARING / VOTING games: include payoffs where outcome is the COALITION IDENTIFIER and value is the coalition value v(S). Use player IDs or labels: e.g. "player_1", "player_2", "player_1,player_2" for v({1}), v({2}), v({1,2}). Example: {{"player": "player_1", "outcome": "player_1,player_2", "value": 100, "unit": "USD"}} for the full coalition value. This allows Shapley value and power index calculations.
+   - For COALITION / COST-SHARING / VOTING games: include payoffs where outcome is the COALITION IDENTIFIER and value is the coalition value v(S). Use player IDs or labels: e.g. "player_1", "player_2", "player_1,player_2" for v({{1}}), v({{2}}), v({{1,2}}). Example: {{"player": "player_1", "outcome": "player_1,player_2", "value": 100, "unit": "USD"}} for the full coalition value. This allows Shapley value and power index calculations.
    Leave as empty array [] if no payoffs are explicitly stated.
 
 5. timing: One of "simultaneous", "sequential", or "repeated"

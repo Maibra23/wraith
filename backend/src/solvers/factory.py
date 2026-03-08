@@ -1,8 +1,14 @@
 """
 Solver factory for automatic routing by game type.
+
+Includes SolverFactory (deterministic only) and HybridSolverFactory
+(deterministic-first with LLM fallback).
 """
 
-from typing import Dict, List, Optional, Set
+from __future__ import annotations
+
+import logging
+from typing import Dict, List, Optional, Set, TYPE_CHECKING
 
 from backend.src.game_theory.definitions import GameType, Timing, get_game_characteristics
 from backend.src.models.game import GameContext
@@ -12,7 +18,13 @@ from backend.src.solvers.base import SolverBase, SolverResult
 from backend.src.solvers.cooperative import CooperativeSolver
 from backend.src.solvers.extensive import ExtensiveFormSolver
 from backend.src.solvers.matrix import MatrixGameSolver
+from backend.src.solvers.validation_rules import is_valid_result
 from backend.src.solvers.zero_sum import ZeroSumSolver
+
+if TYPE_CHECKING:
+    from backend.src.solvers.llm_solver import LLMSolver
+
+logger = logging.getLogger(__name__)
 
 
 # Fallback mappings for game types without dedicated solvers
@@ -227,3 +239,132 @@ class SolverFactory:
 
 
 default_factory = SolverFactory()
+
+
+class HybridSolverFactory:
+    """
+    Deterministic-first solver with LLM fallback.
+
+    Tries the deterministic SolverFactory first; if the result fails
+    validation for the specific game type, delegates to LLMSolver.
+    Adds metadata to track which solver was used and verification status.
+    """
+
+    def __init__(self, llm_solver: "LLMSolver") -> None:
+        self._deterministic = SolverFactory()
+        self._llm_solver = llm_solver
+
+    async def solve(self, context: GameContext, game_type: GameType) -> SolverResult:
+        from backend.src.solvers.base import SolverMetadata
+
+        result = self._deterministic.solve(context, game_type)
+        if is_valid_result(result, game_type):
+            # Mark as deterministic with high confidence
+            result.metadata = SolverMetadata(
+                solver_type="deterministic",
+                verified=True,
+                confidence=1.0,
+            )
+            return result
+
+        logger.info(
+            "[HYBRID] Deterministic solver %s for %s, falling back to LLM",
+            "failed" if not result.success else "produced incomplete result",
+            game_type.value,
+        )
+        llm_result = await self._llm_solver.solve(context, game_type)
+
+        # Build metadata for LLM result
+        verification_errors = []
+        verified = False
+
+        if llm_result.success:
+            # Attempt basic verification of LLM output
+            verified, verification_errors = self._verify_llm_result(
+                llm_result, context, game_type
+            )
+
+            existing_warnings = list(llm_result.warnings or [])
+            if result.error_message:
+                existing_warnings.insert(
+                    0,
+                    f"Deterministic solver could not solve: {result.error_message}",
+                )
+            if not verified and verification_errors:
+                existing_warnings.append(
+                    f"LLM result verification: {'; '.join(verification_errors)}"
+                )
+
+            llm_result = SolverResult(
+                success=llm_result.success,
+                equilibrium=llm_result.equilibrium,
+                bargaining_solution=llm_result.bargaining_solution,
+                all_equilibria=llm_result.all_equilibria,
+                solver_name=llm_result.solver_name,
+                computation_time_ms=llm_result.computation_time_ms,
+                warnings=existing_warnings,
+                error_message=llm_result.error_message,
+                metadata=SolverMetadata(
+                    solver_type="llm_fallback",
+                    verified=verified,
+                    verification_errors=verification_errors,
+                    llm_model=getattr(self._llm_solver, "_active_model_name", None),
+                    confidence=0.85 if verified else 0.6,
+                ),
+            )
+        else:
+            llm_result.metadata = SolverMetadata(
+                solver_type="llm_fallback",
+                verified=False,
+                confidence=0.0,
+            )
+
+        return llm_result
+
+    def _verify_llm_result(
+        self, result: SolverResult, context: GameContext, game_type: GameType
+    ) -> tuple:
+        """
+        Basic verification of LLM-computed results.
+
+        Returns:
+            (verified: bool, errors: List[str])
+        """
+        errors = []
+
+        # Verify bargaining solution
+        if result.bargaining_solution:
+            bs = result.bargaining_solution
+            # Check individual rationality: split >= BATNA
+            for pid, share in bs.equilibrium_split.items():
+                batna = bs.reservation_values.get(pid, 0)
+                if share < batna - 0.01:
+                    errors.append(f"{pid} share {share} < BATNA {batna}")
+
+            # Check efficiency: sum of shares should use full surplus
+            total_share = sum(bs.equilibrium_split.values())
+            total_batna = sum(bs.reservation_values.values())
+            expected_total = total_batna + bs.total_surplus
+            if abs(total_share - expected_total) > expected_total * 0.1:
+                errors.append(f"Surplus mismatch: shares={total_share}, expected={expected_total}")
+
+        # Verify equilibrium (Shapley, etc.)
+        if result.equilibrium and result.equilibrium.payoffs:
+            payoffs = result.equilibrium.payoffs
+            # Check all players have payoffs
+            player_ids = [p.id for p in context.players]
+            missing = [p for p in player_ids if p not in payoffs]
+            if missing:
+                errors.append(f"Missing payoffs for: {missing}")
+
+            # Check no negative payoffs (for most games)
+            if game_type.value not in ["entry_deterrence", "trust_game"]:
+                negative = [p for p, v in payoffs.items() if v < 0]
+                if negative:
+                    errors.append(f"Negative payoffs for: {negative}")
+
+        return len(errors) == 0, errors
+
+    def can_solve(self, game_type: GameType) -> bool:
+        from backend.src.solvers.llm_solver import SUPPORTED_TYPES
+        return self._deterministic.can_solve(game_type) or game_type in SUPPORTED_TYPES

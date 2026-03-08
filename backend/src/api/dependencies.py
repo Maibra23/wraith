@@ -13,14 +13,15 @@ from backend.src.llm import (
     get_llm_provider,
     get_initialized_provider,
 )
-from backend.src.solvers.factory import SolverFactory
+from backend.src.solvers.factory import HybridSolverFactory, SolverFactory
+from backend.src.solvers.llm_solver import LLMSolver
 from backend.src.utils.session import SessionStore
 from backend.src.verifiers.equilibrium_verifier import EquilibriumVerifier
 
 
 @lru_cache()
 def get_solver_factory() -> SolverFactory:
-    """Provides a singleton solver factory."""
+    """Provides a singleton deterministic-only solver factory."""
     return SolverFactory()
 
 
@@ -48,11 +49,13 @@ async def get_llm_service() -> LLMService:
 
 
 async def get_analyzer() -> Analyzer:
-    """Provides analyzer engine with initialized LLM and session store."""
+    """Provides analyzer engine with HybridSolverFactory (deterministic + LLM fallback)."""
     provider = await get_initialized_provider()
+    llm_solver = LLMSolver(provider)
+    hybrid_factory = HybridSolverFactory(llm_solver)
     return Analyzer(
         llm_service=LLMService(provider),
-        solver_factory=get_solver_factory(),
+        solver_factory=hybrid_factory,
         verifier=get_verifier(),
         session_store=get_session_store(),
     )
