@@ -9,8 +9,10 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { CheckCircle2, AlertTriangle, MinusCircle, ShieldCheck, Info } from "lucide-react";
+import { CheckCircle2, AlertTriangle, MinusCircle, ShieldCheck, Info, ChartBar } from "lucide-react";
 import type { EquilibriumResult, VerificationStatus } from "@/types/analysis";
+import { formatDisplayNumber } from "@/lib/format-display-number";
+import { Button } from "@/components/ui/button";
 
 interface RecommendationCardProps {
   recommendation: string;
@@ -23,6 +25,10 @@ interface RecommendationCardProps {
   /** Optional caveats from explanation to show risk context */
   caveats?: string;
   className?: string;
+  /** Show "See in chart" button that scrolls to visualizations */
+  showVizLink?: boolean;
+  /** Optional map from player id to display name (e.g. player_1 -> Alice) for recommendation labels */
+  playerLabels?: Record<string, string>;
 }
 
 /* ------------------------------------------------------------------ */
@@ -48,19 +54,19 @@ const BAND_CONFIG: Record<ConfidenceBand, {
     label: "High confidence",
     color: "text-emerald-400",
     barColor: "bg-gradient-to-r from-emerald-500 to-emerald-400",
-    explanation: "The game structure is clear and the equilibrium is well defined. The recommendation is strongly supported.",
+    explanation: "The situation is clear and the recommendation is well-supported by the analysis.",
   },
   moderate: {
     label: "Moderate confidence",
     color: "text-amber-400",
     barColor: "bg-gradient-to-r from-amber-500 to-amber-400",
-    explanation: "Multiple interpretations fit this scenario. The recommendation is reasonable but alternatives exist.",
+    explanation: "This scenario could be interpreted in different ways. The recommendation is reasonable, but consider alternatives too.",
   },
   low: {
     label: "Low confidence",
     color: "text-rose-400",
     barColor: "bg-gradient-to-r from-rose-500 to-rose-400",
-    explanation: "The game structure is ambiguous. Consider the recommendation as one of several possible approaches.",
+    explanation: "The situation is ambiguous. Treat this recommendation as one possible approach among several.",
   },
 };
 
@@ -68,7 +74,8 @@ const BAND_CONFIG: Record<ConfidenceBand, {
 /*  Player name formatting                                              */
 /* ------------------------------------------------------------------ */
 
-function formatPlayerName(key: string): string {
+function formatPlayerName(key: string, playerLabels?: Record<string, string>): string {
+  if (playerLabels && playerLabels[key] !== undefined) return playerLabels[key];
   if (key.match(/^p\d+$/i)) {
     return `Player ${key.slice(1)}`;
   }
@@ -83,7 +90,7 @@ function formatPlayerName(key: string): string {
 /* ------------------------------------------------------------------ */
 
 /** Parse expected_outcome when it looks like "Expected payoffs: {'p1': 4.0, 'p2': 4.0}" (Python-style) */
-function formatExpectedOutcome(outcome: string): React.ReactNode {
+function formatExpectedOutcome(outcome: string, playerLabels?: Record<string, string>): React.ReactNode {
   const match = outcome.match(/Expected payoffs:\s*\{([^}]+)\}/i);
   if (match) {
     try {
@@ -106,15 +113,15 @@ function formatExpectedOutcome(outcome: string): React.ReactNode {
                 key={k}
                 className="inline-flex items-baseline gap-1.5 rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2.5 py-1"
               >
-                <span className="text-foreground-muted text-xs">{formatPlayerName(k)}</span>
-                <span className="font-semibold tabular-nums text-foreground">{v}</span>
+                <span className="text-foreground-muted text-xs">{formatPlayerName(k, playerLabels)}</span>
+                <span className="font-semibold tabular-nums text-foreground">{formatDisplayNumber(v)}</span>
               </span>
             ))}
           </div>
           {entries.length === 2 && !allEqual && (
             <p className="text-xs text-foreground-muted">
-              {formatPlayerName(entries.find(([, v]) => v === maxVal)?.[0] ?? "")} comes out ahead by{" "}
-              <span className="font-medium text-foreground tabular-nums">{(maxVal - minVal).toFixed(1)}</span>
+              {formatPlayerName(entries.find(([, v]) => v === maxVal)?.[0] ?? "", playerLabels)} comes out ahead by{" "}
+              <span className="font-medium text-foreground tabular-nums">{formatDisplayNumber(maxVal - minVal)}</span>
             </p>
           )}
         </div>
@@ -123,14 +130,19 @@ function formatExpectedOutcome(outcome: string): React.ReactNode {
       return <span className="text-sm text-foreground">{outcome}</span>;
     }
   }
-  return <span className="text-sm text-foreground">{outcome}</span>;
+  // Try to format any numbers in the raw outcome string
+  const formattedOutcome = outcome.replace(/\b(\d{4,}(?:\.\d+)?)\b/g, (match) => {
+    const num = parseFloat(match);
+    return isNaN(num) ? match : formatDisplayNumber(num);
+  });
+  return <span className="text-sm text-foreground">{formattedOutcome}</span>;
 }
 
 /* ------------------------------------------------------------------ */
 /*  Equilibrium display                                                */
 /* ------------------------------------------------------------------ */
 
-function EquilibriumRow({ eq }: { eq: EquilibriumResult }) {
+function EquilibriumRow({ eq, playerLabels }: { eq: EquilibriumResult; playerLabels?: Record<string, string> }) {
   const entries = Object.entries(eq.strategies ?? {});
   const payoffs = eq.payoffs ?? {};
 
@@ -158,8 +170,8 @@ function EquilibriumRow({ eq }: { eq: EquilibriumResult }) {
             key={player}
             className="inline-flex items-baseline gap-1 rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2 py-0.5"
           >
-            <span className="text-foreground-muted text-xs">{formatPlayerName(player)}</span>
-            <span className="tabular-nums text-foreground">{value}</span>
+            <span className="text-foreground-muted text-xs">{formatPlayerName(player, playerLabels)}</span>
+            <span className="tabular-nums text-foreground">{formatDisplayNumber(value)}</span>
           </span>
         ))}
         {eq.type && (
@@ -180,10 +192,10 @@ function EquilibriumRow({ eq }: { eq: EquilibriumResult }) {
             key={player}
             className="inline-flex items-baseline gap-1 rounded-md border border-primary/30 bg-primary/5 px-2 py-0.5"
           >
-            <span className="text-foreground-muted text-xs">{formatPlayerName(player)}</span>
+            <span className="text-foreground-muted text-xs">{formatPlayerName(player, playerLabels)}</span>
             <span className="font-medium text-primary">{action}</span>
             {payoff != null && (
-              <span className="text-foreground tabular-nums">→ {payoff}</span>
+              <span className="text-foreground tabular-nums">→ {formatDisplayNumber(payoff)}</span>
             )}
           </span>
         );
@@ -272,6 +284,8 @@ export function RecommendationCard({
   equilibrium,
   caveats,
   className,
+  showVizLink = true,
+  playerLabels,
 }: RecommendationCardProps) {
   const confidencePct = Math.round(confidence * 100);
   const band = getConfidenceBand(confidence);
@@ -301,8 +315,8 @@ export function RecommendationCard({
 
       {/* Quick-scan strategy header (3e) */}
       {strategyName && (
-        <div className="rounded-lg bg-primary/5 border border-primary/20 px-4 py-3">
-          <p className="text-lg sm:text-xl font-bold text-primary leading-snug">
+        <div className="rounded-lg bg-primary/5 border border-primary/20 px-3 sm:px-4 py-2.5 sm:py-3">
+          <p className="text-base sm:text-lg font-bold text-primary leading-snug break-words">
             {strategyName}
           </p>
         </div>
@@ -326,7 +340,7 @@ export function RecommendationCard({
           <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider mb-1.5">
             Equilibrium
           </p>
-          <EquilibriumRow eq={equilibrium} />
+          <EquilibriumRow eq={equilibrium} playerLabels={playerLabels} />
         </div>
       )}
 
@@ -335,7 +349,7 @@ export function RecommendationCard({
         <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider mb-1.5">
           Expected outcome
         </p>
-        {formatExpectedOutcome(outcome)}
+        {formatExpectedOutcome(outcome, playerLabels)}
       </div>
 
       {/* Risk note (3a — "when this breaks down") */}
@@ -371,7 +385,7 @@ export function RecommendationCard({
             </TooltipProvider>
           </div>
         </div>
-        <div className="h-1.5 w-full rounded-full bg-background-elevated overflow-hidden">
+        <div className="h-1.5 w-full max-w-xs sm:max-w-none rounded-full bg-background-elevated overflow-hidden">
           <motion.div
             initial={{ width: 0 }}
             animate={{ width: `${confidencePct}%` }}
@@ -380,6 +394,31 @@ export function RecommendationCard({
           />
         </div>
       </div>
+
+      {/* See in chart link */}
+      {showVizLink && (
+        <div className="pt-2 border-t border-zinc-800/30">
+          <Button
+            variant="ghost"
+            size="sm"
+            className="text-xs text-foreground-muted hover:text-primary"
+            onClick={() => {
+              const vizSection = document.getElementById("section-visualizations");
+              if (vizSection) {
+                vizSection.scrollIntoView({ behavior: "smooth", block: "start" });
+                // Add a brief highlight effect
+                vizSection.classList.add("ring-2", "ring-primary/50", "ring-offset-2", "ring-offset-background");
+                setTimeout(() => {
+                  vizSection.classList.remove("ring-2", "ring-primary/50", "ring-offset-2", "ring-offset-background");
+                }, 2000);
+              }
+            }}
+          >
+            <ChartBar className="h-3.5 w-3.5 mr-1.5" />
+            See in chart
+          </Button>
+        </div>
+      )}
     </GlassCard>
   );
 }

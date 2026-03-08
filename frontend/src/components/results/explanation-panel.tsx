@@ -32,18 +32,18 @@ import {
 /* ------------------------------------------------------------------ */
 
 const GLOSSARY: Record<string, string> = {
-  "Nash equilibrium": "A stable outcome where no player can improve their payoff by changing strategy alone.",
-  "equilibrium": "A stable outcome where no player benefits from unilaterally changing strategy.",
-  "dominated strategy": "A strategy that always produces a worse outcome than another, regardless of what opponents do.",
-  "dominant strategy": "A strategy that always produces the best outcome regardless of what opponents do.",
-  "Pareto efficient": "An outcome where no player can be made better off without making another worse off.",
-  "Pareto optimal": "An outcome where no player can be made better off without making another worse off.",
-  "BATNA": "Best Alternative To Negotiated Agreement — the fallback if negotiations fail.",
-  "mixed strategy": "Randomizing between actions with specific probabilities rather than choosing one action deterministically.",
-  "Shapley value": "A fair division method that allocates payoffs based on each player's marginal contribution.",
-  "subgame perfect": "A strategy that remains optimal at every decision point, not just the start of the game.",
-  "zero-sum": "A situation where one player's gain is exactly another's loss — total payoffs always sum to zero.",
-  "minimax": "A strategy that minimizes the maximum possible loss — playing it safe against worst-case scenarios.",
+  "Nash equilibrium": "A stable situation where nobody wants to change their approach, because doing so would make them worse off.",
+  "equilibrium": "A stable situation where everyone is playing their best response to what others are doing.",
+  "dominated strategy": "An option that's always worse than another choice, no matter what anyone else does.",
+  "dominant strategy": "The best choice regardless of what the other party does.",
+  "Pareto efficient": "A result where you can't make anyone better off without making someone else worse off.",
+  "Pareto optimal": "A result where you can't make anyone better off without making someone else worse off.",
+  "BATNA": "Your best alternative if the deal falls through. A stronger backup gives you more negotiating power.",
+  "mixed strategy": "Deliberately randomizing your choice to keep the other party guessing.",
+  "Shapley value": "A way to fairly split value based on what each person contributes to the group.",
+  "subgame perfect": "A strategy that makes sense at every decision point, not just at the start.",
+  "zero-sum": "When one side's gain is exactly the other's loss, like dividing a fixed pie.",
+  "minimax": "Playing it safe by preparing for the worst-case scenario.",
 };
 
 // Build regex from glossary keys (longest first to avoid partial matches)

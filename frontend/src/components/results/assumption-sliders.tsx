@@ -23,6 +23,8 @@ interface AssumptionSlidersProps {
   previousEquilibrium?: EquilibriumResult | null;
   currentEquilibrium?: EquilibriumResult | null;
   className?: string;
+  /** Session ID for localStorage persistence */
+  sessionId?: string;
 }
 
 /* ------------------------------------------------------------------ */
@@ -30,11 +32,11 @@ interface AssumptionSlidersProps {
 /* ------------------------------------------------------------------ */
 
 const PARAM_DESCRIPTIONS: Record<string, string> = {
-  payoff_scale: "Multiplies all payoffs by this factor. Higher values amplify the stakes; lower values reduce them.",
-  discount_factor: "How much future payoffs are worth compared to immediate ones. 1.0 = no discounting; lower values favor short-term gains.",
-  risk_tolerance: "Willingness to accept uncertain outcomes. 0 = risk-averse (prefer safe options); 1 = risk-seeking (prefer gambles).",
-  bargaining_power: "Relative negotiation strength. Higher values give you more leverage in splitting the surplus.",
-  cooperation_probability: "Likelihood that the opponent will cooperate. Affects whether cooperation or defection is the better response.",
+  payoff_scale: "Adjusts all values proportionally. Higher means bigger stakes, lower means smaller stakes.",
+  discount_factor: "How much you value future outcomes compared to immediate ones. Lower values mean you prefer quick wins over long-term benefits.",
+  risk_tolerance: "Your comfort with uncertainty. Lower means you prefer safe, predictable options. Higher means you're willing to take chances.",
+  bargaining_power: "Your relative strength in the negotiation. Higher values give you more leverage when splitting the value.",
+  cooperation_probability: "How likely the other party is to cooperate with you. This affects whether cooperating or competing is the better choice.",
 };
 
 function getParamDescription(paramKey: string): string | null {
@@ -45,7 +47,7 @@ function getParamDescription(paramKey: string): string | null {
   if (PARAM_DESCRIPTIONS[baseKey]) return PARAM_DESCRIPTIONS[baseKey];
   // Check if it contains "outside_option" or "batna"
   if (paramKey.toLowerCase().includes("outside") || paramKey.toLowerCase().includes("batna")) {
-    return "The fallback payoff if negotiations fail. A higher BATNA strengthens your negotiation position.";
+    return "Your backup option if no deal is reached. A better backup gives you more negotiating power.";
   }
   return null;
 }
@@ -225,6 +227,9 @@ function PayoffDelta({
 /*  Main component                                                     */
 /* ------------------------------------------------------------------ */
 
+// localStorage key for history persistence
+const HISTORY_STORAGE_KEY_PREFIX = "wraith-whatif-history-";
+
 export function AssumptionSliders({
   parameters,
   onRefine,
@@ -232,6 +237,7 @@ export function AssumptionSliders({
   previousEquilibrium,
   currentEquilibrium,
   className,
+  sessionId,
 }: AssumptionSlidersProps) {
   const entries = Object.entries(parameters);
   const [localValues, setLocalValues] = React.useState<Record<string, number>>(
@@ -244,9 +250,31 @@ export function AssumptionSliders({
   // Track last submitted values for delta summary
   const [lastSubmittedValues, setLastSubmittedValues] = React.useState<Record<string, number> | null>(null);
 
-  // History trail (2d) — max 3 entries
-  const [history, setHistory] = React.useState<HistoryEntry[]>([]);
+  // History trail (2d) — max 3 entries, persisted to localStorage
+  const [history, setHistory] = React.useState<HistoryEntry[]>(() => {
+    if (typeof window === "undefined" || !sessionId) return [];
+    try {
+      const stored = localStorage.getItem(`${HISTORY_STORAGE_KEY_PREFIX}${sessionId}`);
+      return stored ? JSON.parse(stored) : [];
+    } catch {
+      return [];
+    }
+  });
   const [showHistory, setShowHistory] = React.useState(false);
+
+  // Persist history to localStorage whenever it changes
+  React.useEffect(() => {
+    if (typeof window === "undefined" || !sessionId) return;
+    try {
+      if (history.length > 0) {
+        localStorage.setItem(`${HISTORY_STORAGE_KEY_PREFIX}${sessionId}`, JSON.stringify(history));
+      } else {
+        localStorage.removeItem(`${HISTORY_STORAGE_KEY_PREFIX}${sessionId}`);
+      }
+    } catch {
+      // Ignore localStorage errors (quota, privacy mode, etc.)
+    }
+  }, [history, sessionId]);
 
   const paramSnapshot = JSON.stringify(
     Object.fromEntries(
@@ -342,27 +370,12 @@ export function AssumptionSliders({
 
   if (entries.length === 0) {
     return (
-      <GlassCard className={cn("p-5 border-dashed border-zinc-700/40", className)}>
-        <div className="flex items-start gap-3">
-          <span className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-zinc-800/60 text-foreground-muted shrink-0 mt-0.5">
-            <SlidersHorizontal className="h-4 w-4" />
-          </span>
-          <div className="space-y-1.5">
-            <p className="text-sm font-medium text-foreground">
-              No adjustable parameters detected
-            </p>
-            <p className="text-xs text-foreground-muted leading-relaxed">
-              The What-if Explorer lets you tweak assumptions (e.g. risk tolerance, payoff values, probabilities)
-              and instantly see how the optimal strategy changes.
-            </p>
-            <div className="flex items-start gap-1.5 mt-2 rounded-md bg-primary/5 border border-primary/10 px-2.5 py-2">
-              <Info className="h-3.5 w-3.5 text-primary shrink-0 mt-0.5" />
-              <p className="text-xs text-foreground-muted">
-                <span className="text-primary font-medium">Tip:</span>{" "}
-                Include specific numbers in your scenario (payoffs, probabilities, costs) to unlock interactive parameters.
-              </p>
-            </div>
-          </div>
+      <GlassCard className={cn("p-4 border-dashed border-zinc-700/40", className)}>
+        <div className="flex items-center gap-3">
+          <SlidersHorizontal className="h-4 w-4 text-foreground-muted shrink-0" />
+          <p className="text-sm text-foreground-muted">
+            No adjustable parameters detected. Add specific numbers to your scenario to unlock.
+          </p>
         </div>
       </GlassCard>
     );

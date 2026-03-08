@@ -324,6 +324,13 @@ class Metadata(BaseModel):
     )
 
 
+class PlayerInfo(BaseModel):
+    """Player id and optional display name for use in recommendation and viz labels."""
+
+    id: str = Field(..., description="Player identifier (e.g. player_1, Alice)")
+    name: Optional[str] = Field(default=None, description="Display name when different from id (e.g. Alice, Bob)")
+
+
 class AnalysisResponse(BaseModel):
     """
     Complete analysis result.
@@ -384,6 +391,10 @@ class AnalysisResponse(BaseModel):
     warnings: List[str] = Field(
         default_factory=list,
         description="Non-fatal warnings about assumptions, data coercion, or approximations made during analysis"
+    )
+    players: Optional[List[PlayerInfo]] = Field(
+        default=None,
+        description="Player id and display name for recommendation labels (from game context)"
     )
 
 

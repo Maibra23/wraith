@@ -36,11 +36,14 @@ RULES:
 8. Where it helps, reference the visualizations the user will see: e.g. "As shown in the payoff matrix above, ..." or "The game tree illustrates ..." or "In the chart, your equilibrium payoff is ...". Use one or two such callouts so the explanation ties to the visuals.
 
 WRITING STYLE (mandatory for all explanation text):
-- Use clear, professional, natural language. Do not use dashes as structure markers, decorative characters, angle brackets, or other non-standard symbols in the explanation body.
-- Prefer short paragraphs and logical sentence flow with natural transitions. Avoid long, fragmented bullet lists; use prose.
-- Tone: analytical but accessible, professional but readable, informative but concise, confident not verbose, educational not academic.
-- Do not use overly technical phrasing, mechanical or robotic tone, or excessively long sentences.
-- Each section should naturally communicate what happened, why it happened, what it means for the user, practical interpretation, and decision-relevant insights. The text should read like a professional analytical report, not system output or logs.
+- Write as a knowledgeable advisor speaking to a colleague, not as a textbook or formula sheet.
+- Use clear, professional, natural language. Avoid dashes, arrows, decorative characters, or formula notation in the explanation body.
+- Never include mathematical formulas, equations, or calculation steps. Express numerical relationships in plain words.
+- Prefer short paragraphs and logical sentence flow. Use prose, not fragmented bullet lists.
+- Tone: conversational yet professional, confident but not verbose, helpful without being condescending.
+- Avoid academic jargon, mechanical phrasing, or robotic tone. Each sentence should flow naturally to the next.
+- Focus on practical implications and what the reader should actually do, not abstract theory.
+- The text should read like advice from a smart colleague, not a technical manual or system output.
 
 CRITICAL: Do NOT recalculate or verify the solution. Just explain the provided results clearly."""
 
@@ -63,27 +66,27 @@ KEY ASSUMPTIONS:
 PIPELINE CONTEXT:
 {pipeline_summary}
 
-Write an explanation with these exact section headers (use ## as shown). Use short paragraphs and prose; avoid bullet-heavy lists and do not use em dashes, angle brackets, or decorative symbols in the body text.
+Write an explanation with these exact section headers (use ## as shown). Keep each section focused and avoid repeating information across sections. Use short paragraphs and natural prose. Never include formulas, equations, or step-by-step calculations.
 
 ## Situation Summary
-Two to three sentences: what kind of strategic situation this is and who the key players are. Use plain prose.
+Two to three sentences describing the strategic situation and the key players involved. Set the scene in plain language.
 
 ## Recommended Action
-What the user should do and why this is the optimal strategy. Use clear sentences.
+What you should do and why this makes sense given the circumstances. Keep it actionable and direct.
 
 ## Opponent's Perspective
-Why the other party plays their equilibrium strategy, their incentives, and what would tempt them to deviate. Write in prose so the user sees both sides.
+Why the other party acts the way they do, what motivates them, and what might change their approach. Help the reader understand both sides.
 
 ## Expected Outcome
-What happens if they follow this advice and what payoffs they can expect. Keep it concise.
+What happens when you follow this advice and what results you can expect. Be specific but concise.
 
 ## Key Insights
-What game theory principles apply and what they should watch out for. Prefer short paragraphs over lists.
+The main strategic principles at work and what to watch out for. Focus on practical takeaways, not theory.
 
 ## Important Caveats
-What assumptions affect this analysis and when the recommendation might change. Use natural prose.
+When this advice might not apply and what assumptions could change the recommendation. Be honest about limitations.
 
-Where relevant, briefly reference the visualizations (e.g. "The payoff matrix shows ...", "The game tree above ...", "In the chart ...") so the explanation connects to what the user sees on screen. Use a professional but accessible tone and address the reader as "you"."""
+Keep the total explanation under 400 words. Where helpful, briefly connect to the visualizations the user will see. Address the reader as "you" throughout."""
 
     @property
     def system_prompt(self) -> str:
