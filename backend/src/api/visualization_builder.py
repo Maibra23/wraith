@@ -3,11 +3,16 @@ Visualization builder for analysis results.
 
 Constructs appropriate visualization payloads based on game type,
 game context, and solver results so every game type has meaningful visuals.
+
+Supports optional LLM-based payoff extraction for non-matrix game types
+via ``build_visualizations_async``.
 """
+
+from __future__ import annotations
 
 import logging
 import re
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 from backend.src.game_theory.definitions import (
     GAME_CHARACTERISTICS,
@@ -26,6 +31,9 @@ from backend.src.models.responses import Visualization
 from backend.src.models.responses import VisualizationPriority
 from backend.src.solvers.base import SolverResult
 from backend.src.solvers.payoff_matrix import PayoffMatrix, build_canonical_matrix
+
+if TYPE_CHECKING:
+    from backend.src.llm.payoff_extractor import LLMPayoffExtractor
 
 logger = logging.getLogger(__name__)
 
@@ -1056,4 +1064,127 @@ def build_visualizations(
     if not vizs:
         vizs.append(Visualization(type="none", data={}))
     vizs = [v for v in vizs if v.type != "none"] or [Visualization(type="none", data={})]
+    return vizs
+
+
+def _is_matrix_game(game_type: Optional[GameType]) -> bool:
+    """True for game types whose payoffs fit in a standard NxM matrix."""
+    return game_type in _CLASSIC_2X2 or game_type in _MULTI_PLAYER
+
+
+async def build_visualizations_async(
+    classification_name: str,
+    context: Optional[GameContext],
+    solution: Optional[SolverResult],
+    llm_extractor: Optional["LLMPayoffExtractor"] = None,
+    timeline_rounds: Optional[int] = None,
+) -> List[Visualization]:
+    """
+    Async wrapper that first tries deterministic visualization, then
+    supplements with LLM-extracted payoff structures for non-matrix games.
+
+    Falls back to ``build_visualizations`` when no LLM extractor is provided
+    or when the game type is a standard matrix game.
+    """
+    vizs = build_visualizations(
+        classification_name, context, solution, timeline_rounds
+    )
+
+    gt = _game_type_from_str(classification_name)
+    if (
+        llm_extractor is None
+        or context is None
+        or gt is None
+        or _is_matrix_game(gt)
+    ):
+        return vizs
+
+    has_useful = any(v.type != "none" for v in vizs)
+    if has_useful:
+        return vizs
+
+    try:
+        payoff_data = await llm_extractor.extract_payoffs(context, gt, solution)
+        if payoff_data is None:
+            return vizs
+
+        fmt = payoff_data.get("format")
+        data = payoff_data.get("data", {})
+
+        if fmt == "GAME_TREE" and data.get("nodes"):
+            tree_viz = Visualization(
+                type="game_tree",
+                title="Game Tree (LLM-extracted)",
+                description="Sequential decision tree with payoffs",
+                data=data,
+            )
+            vizs = [_with_priority(tree_viz, "primary")]
+
+        elif fmt == "COALITION" and data.get("coalition_values"):
+            shapley_vals = data.get("shapley_values", {})
+            if shapley_vals:
+                player_data = []
+                total = sum(float(v) for v in shapley_vals.values())
+                for pid, val in shapley_vals.items():
+                    fval = float(val)
+                    pct = (fval / total * 100) if total else 0
+                    label = pid
+                    if context:
+                        label = _player_label(context.players, pid)
+                    player_data.append({
+                        "player": label,
+                        "value": round(fval, 2),
+                        "percentage": round(pct, 1),
+                    })
+                shapley_viz = Visualization(
+                    type="shapley_breakdown",
+                    title="Value Allocation (LLM-extracted)",
+                    description="Shapley value allocation",
+                    data={
+                        "players": player_data,
+                        "grand_coalition_value": round(total, 2),
+                    },
+                )
+                vizs = [_with_priority(shapley_viz, "primary")]
+
+        elif fmt == "BARGAINING" and data.get("disagreement_point"):
+            p1_id = context.players[0].id if context.players else "player_1"
+            p2_id = context.players[1].id if len(context.players) > 1 else "player_2"
+            d_point = data["disagreement_point"]
+            pareto_viz = Visualization(
+                type="pareto_frontier",
+                title="Bargaining Space (LLM-extracted)",
+                description="Feasible outcomes with Pareto frontier",
+                data={
+                    "feasible_points": data.get("feasible_points", []),
+                    "frontier_points": data.get("frontier_points", []),
+                    "disagreement_point": {
+                        "x": d_point.get(p1_id, 0),
+                        "y": d_point.get(p2_id, 0),
+                        "label": "Disagreement",
+                    },
+                    "solution_point": data.get("solution_point", {"x": 0, "y": 0, "label": "Solution"}),
+                    "x_label": f"{_player_label(context.players, p1_id)} Payoff",
+                    "y_label": f"{_player_label(context.players, p2_id)} Payoff",
+                },
+            )
+            vizs = [_with_priority(pareto_viz, "primary")]
+
+        elif fmt == "AUCTION" and data.get("bid_curve_points"):
+            bid_viz = Visualization(
+                type="bid_strategy",
+                title="Bidding Strategy (LLM-extracted)",
+                description="Optimal bid as a function of value",
+                data={
+                    "curve_points": data["bid_curve_points"],
+                    "bidder_points": data.get("bidder_points", []),
+                    "x_label": "Value",
+                    "y_label": "Optimal bid",
+                },
+            )
+            vizs = [_with_priority(bid_viz, "primary")]
+
+    except Exception as e:
+        logger.warning("LLM payoff extraction for viz failed: %s", e)
+
     return vizs

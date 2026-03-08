@@ -30,6 +30,7 @@ class StubLLMClient(LLMBase):
         schema: Dict[str, Any],
         system_prompt: Optional[str] = None,
         temperature: float = 0.3,
+        max_tokens: Optional[int] = None,
     ) -> Dict[str, Any]:
         raise LLMConnectionError(self._MSG)
 

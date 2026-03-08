@@ -1,0 +1,447 @@
+"""
+LLM-based solver for game types where deterministic solvers fail or produce
+incomplete results.
+
+Supports: Nash bargaining, Stackelberg, cooperative games (coalition, cost
+sharing, voting), and auction games via game-type-specific prompts and
+structured JSON output.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+from typing import Any, Dict, List, Optional, Set
+
+from backend.src.game_theory.definitions import GameType, SolutionConcept
+from backend.src.models.game import (
+    BargainingSolution,
+    EquilibriumResult,
+    GameContext,
+)
+from backend.src.solvers.base import SolverResult
+
+logger = logging.getLogger(__name__)
+
+_BARGAINING_TYPES: Set[GameType] = {
+    GameType.NASH_BARGAINING,
+    GameType.ULTIMATUM_GAME,
+    GameType.ALTERNATING_OFFERS,
+    GameType.DIVIDE_DOLLAR,
+    GameType.KALAI_SMORODINSKY,
+}
+
+_SEQUENTIAL_TYPES: Set[GameType] = {
+    GameType.STACKELBERG,
+    GameType.CENTIPEDE,
+    GameType.TRUST_GAME,
+    GameType.ENTRY_DETERRENCE,
+}
+
+_COOPERATIVE_TYPES: Set[GameType] = {
+    GameType.COALITION_GAME,
+    GameType.COST_SHARING_GAME,
+    GameType.VOTING_GAME,
+    GameType.PUBLIC_GOODS,
+}
+
+_AUCTION_TYPES: Set[GameType] = {
+    GameType.FIRST_PRICE_AUCTION,
+    GameType.SECOND_PRICE_AUCTION,
+    GameType.ALL_PAY_AUCTION,
+    GameType.COMMON_VALUE_AUCTION,
+}
+
+SUPPORTED_TYPES: Set[GameType] = (
+    _BARGAINING_TYPES | _SEQUENTIAL_TYPES | _COOPERATIVE_TYPES | _AUCTION_TYPES
+)
+
+_BARGAINING_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "player_1_share": {"type": "number"},
+        "player_2_share": {"type": "number"},
+        "total_surplus": {"type": "number"},
+        "player_1_batna": {"type": "number"},
+        "player_2_batna": {"type": "number"},
+        "player_1_power": {"type": "number"},
+        "deal_reached": {"type": "boolean"},
+        "reasoning": {"type": "string"},
+    },
+    "required": [
+        "player_1_share", "player_2_share", "total_surplus",
+        "player_1_batna", "player_2_batna", "deal_reached",
+    ],
+}
+
+_EQUILIBRIUM_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "strategies": {
+            "type": "object",
+            "description": "Map of player_id -> chosen strategy name",
+        },
+        "payoffs": {
+            "type": "object",
+            "description": "Map of player_id -> numeric payoff at equilibrium",
+        },
+        "equilibrium_type": {"type": "string"},
+        "is_pure_strategy": {"type": "boolean"},
+        "reasoning": {"type": "string"},
+    },
+    "required": ["strategies", "payoffs", "equilibrium_type", "is_pure_strategy"],
+}
+
+_COOPERATIVE_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "allocations": {
+            "type": "object",
+            "description": "Map of player_id -> Shapley value allocation",
+        },
+        "grand_coalition_value": {"type": "number"},
+        "reasoning": {"type": "string"},
+    },
+    "required": ["allocations", "grand_coalition_value"],
+}
+
+_AUCTION_SCHEMA: Dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "strategies": {
+            "type": "object",
+            "description": "Map of player_id -> optimal bid string",
+        },
+        "payoffs": {
+            "type": "object",
+            "description": "Map of player_id -> expected surplus",
+        },
+        "winner": {"type": "string"},
+        "equilibrium_type": {"type": "string"},
+        "reasoning": {"type": "string"},
+    },
+    "required": ["strategies", "payoffs", "equilibrium_type"],
+}
+
+
+def _format_context(context: GameContext) -> str:
+    """Serialize GameContext to a compact text block for the LLM prompt."""
+    lines = [f"Scenario: {context.raw_scenario or '(none)'}"]
+    lines.append(f"Players: {', '.join(p.label or p.id for p in context.players)}")
+    if context.actions:
+        lines.append(f"Actions: {json.dumps(context.actions)}")
+    if context.payoffs:
+        payoff_strs = [
+            f"  {p.player}: outcome='{p.outcome}' value={p.value}"
+            for p in context.payoffs
+        ]
+        lines.append("Payoffs:\n" + "\n".join(payoff_strs))
+    if context.outside_options:
+        lines.append(f"Outside options (BATNAs): {json.dumps(context.outside_options)}")
+    if context.timing:
+        lines.append(f"Timing: {context.timing}")
+    if context.information:
+        lines.append(f"Information: {context.information}")
+    if context.power_dynamics:
+        lines.append(f"Power dynamics: {context.power_dynamics}")
+    return "\n".join(lines)
+
+
+def _build_bargaining_prompt(context: GameContext, game_type: GameType) -> str:
+    ctx_text = _format_context(context)
+    p1 = context.players[0] if context.players else None
+    p2 = context.players[1] if len(context.players) > 1 else None
+    p1_label = (p1.label or p1.id) if p1 else "Player 1"
+    p2_label = (p2.label or p2.id) if p2 else "Player 2"
+
+    return f"""You are a game theory expert. Solve this {game_type.value} problem.
+
+{ctx_text}
+
+INSTRUCTIONS:
+1. Identify the disagreement point (BATNA) for each player.
+   - If "walks away with nothing" or no mention of alternative, BATNA = 0.
+   - If "current job pays $X" or "can get $X elsewhere", BATNA = X.
+2. Compute the total surplus available for division.
+3. Apply the Nash Bargaining Solution: each player gets BATNA + share of surplus
+   weighted by bargaining power (default 50/50 unless power dynamics indicated).
+4. If {game_type.value} is ultimatum_game, the proposer keeps almost all surplus.
+5. If {game_type.value} is alternating_offers, use Rubinstein's result with discount factors.
+
+Return JSON with:
+- player_1_share: {p1_label}'s final payoff (number)
+- player_2_share: {p2_label}'s final payoff (number)
+- total_surplus: total surplus above BATNAs (number)
+- player_1_batna: {p1_label}'s BATNA (number)
+- player_2_batna: {p2_label}'s BATNA (number)
+- player_1_power: {p1_label}'s bargaining power 0-1 (number, default 0.5)
+- deal_reached: whether a deal is rational (boolean)
+- reasoning: brief explanation (string)"""
+
+
+def _build_sequential_prompt(context: GameContext, game_type: GameType) -> str:
+    ctx_text = _format_context(context)
+    return f"""You are a game theory expert. Solve this {game_type.value} (sequential game) using backward induction.
+
+{ctx_text}
+
+INSTRUCTIONS:
+1. Identify the game tree: who moves first (leader), who responds (follower).
+2. Apply backward induction: start from terminal nodes, determine follower's best response
+   to each leader action, then determine leader's optimal action given follower responses.
+3. For Stackelberg: leader commits to action, follower best-responds.
+4. For Entry Deterrence: entrant decides to enter or not; incumbent fights or accommodates.
+5. Report the subgame-perfect equilibrium strategies and resulting payoffs.
+
+Return JSON with:
+- strategies: map of player_id to chosen action (e.g. {{"player_1": "High", "player_2": "Match"}})
+- payoffs: map of player_id to numeric equilibrium payoff
+- equilibrium_type: "subgame_perfect" or "backward_induction"
+- is_pure_strategy: true (backward induction yields pure strategies)
+- reasoning: brief explanation of the backward induction steps"""
+
+
+def _build_cooperative_prompt(context: GameContext, game_type: GameType) -> str:
+    ctx_text = _format_context(context)
+    player_ids = [p.id for p in context.players]
+    return f"""You are a game theory expert. Solve this {game_type.value} (cooperative game).
+
+{ctx_text}
+
+Players: {json.dumps(player_ids)}
+
+INSTRUCTIONS:
+1. Extract the characteristic function v(S) for all coalitions from the scenario/payoffs.
+2. Compute the Shapley value for each player:
+   φᵢ = Σ over all coalitions S not containing i:
+         [|S|!(n-|S|-1)!/n!] × [v(S∪{{i}}) - v(S)]
+3. For voting games: v(S) = 1 if S is winning coalition, 0 otherwise.
+   The Shapley value becomes the Shapley-Shubik power index.
+4. For cost sharing: allocate total cost proportional to Shapley values.
+5. Verify: sum of Shapley values = v(N) (grand coalition value).
+
+Return JSON with:
+- allocations: map of player_id to Shapley value (number)
+- grand_coalition_value: v(N) total (number)
+- reasoning: brief explanation"""
+
+
+def _build_auction_prompt(context: GameContext, game_type: GameType) -> str:
+    ctx_text = _format_context(context)
+    n = len(context.players)
+    return f"""You are a game theory expert. Solve this {game_type.value} auction.
+
+{ctx_text}
+
+Number of bidders: {n}
+
+INSTRUCTIONS:
+1. For first_price_auction: optimal bid = value × (n-1)/n where n = number of bidders.
+   Expected surplus for winner = value / n.
+2. For second_price_auction (Vickrey): dominant strategy is bid = value (truthful bidding).
+   Winner pays second-highest bid.
+3. For all_pay_auction: all bidders pay their bids. Use mixed strategy equilibrium.
+4. For common_value_auction: account for winner's curse; shade bid below signal.
+5. Identify each bidder's valuation from payoffs or outside_options.
+6. Compute optimal bids and expected payoffs.
+
+Return JSON with:
+- strategies: map of player_id to bid description (e.g. "Bid 75.0")
+- payoffs: map of player_id to expected surplus (number)
+- winner: player_id of likely winner (or "mixed" if uncertain)
+- equilibrium_type: "bayesian_nash" or "dominant_strategy"
+- reasoning: brief explanation"""
+
+
+class LLMSolver:
+    """
+    LLM-based solver that uses structured prompts to solve game types
+    where deterministic solvers may fail or produce incomplete results.
+    """
+
+    def __init__(self, provider: Any) -> None:
+        self._provider = provider
+
+    async def solve(
+        self, context: GameContext, game_type: GameType
+    ) -> SolverResult:
+        t0 = time.perf_counter()
+        try:
+            if game_type in _BARGAINING_TYPES:
+                return await self._solve_bargaining(context, game_type, t0)
+            elif game_type in _SEQUENTIAL_TYPES:
+                return await self._solve_sequential(context, game_type, t0)
+            elif game_type in _COOPERATIVE_TYPES:
+                return await self._solve_cooperative(context, game_type, t0)
+            elif game_type in _AUCTION_TYPES:
+                return await self._solve_auction(context, game_type, t0)
+            else:
+                return SolverResult(
+                    success=False,
+                    solver_name="LLM Solver",
+                    error_message=f"LLM solver does not support {game_type.value}",
+                    computation_time_ms=(time.perf_counter() - t0) * 1000,
+                )
+        except Exception as e:
+            elapsed = (time.perf_counter() - t0) * 1000
+            logger.error("LLM solver failed for %s: %s", game_type.value, e, exc_info=True)
+            return SolverResult(
+                success=False,
+                solver_name="LLM Solver",
+                error_message=f"LLM solver error: {e}",
+                computation_time_ms=elapsed,
+            )
+
+    async def _solve_bargaining(
+        self, context: GameContext, game_type: GameType, t0: float
+    ) -> SolverResult:
+        prompt = _build_bargaining_prompt(context, game_type)
+        raw = await self._provider.complete_json(
+            prompt=prompt,
+            schema=_BARGAINING_SCHEMA,
+            system_prompt="You are a game theory solver. Return only valid JSON.",
+            temperature=0.2,
+        )
+        p1_id = context.players[0].id if context.players else "player_1"
+        p2_id = context.players[1].id if len(context.players) > 1 else "player_2"
+
+        p1_share = float(raw.get("player_1_share", 0))
+        p2_share = float(raw.get("player_2_share", 0))
+        p1_batna = float(raw.get("player_1_batna", 0))
+        p2_batna = float(raw.get("player_2_batna", 0))
+        total_surplus = float(raw.get("total_surplus", p1_share + p2_share - p1_batna - p2_batna))
+        p1_power = float(raw.get("player_1_power", 0.5))
+        deal_reached = bool(raw.get("deal_reached", True))
+
+        bargaining = BargainingSolution(
+            equilibrium_split={p1_id: p1_share, p2_id: p2_share},
+            bargaining_power={p1_id: p1_power, p2_id: 1.0 - p1_power},
+            reservation_values={p1_id: p1_batna, p2_id: p2_batna},
+            total_surplus=max(0, total_surplus),
+            deal_reached=deal_reached,
+        )
+        elapsed = (time.perf_counter() - t0) * 1000
+        reasoning = raw.get("reasoning", "")
+        warnings = [f"LLM solver used: {reasoning}"] if reasoning else ["LLM solver used"]
+        logger.info("[LLM_SOLVE] bargaining completed in %.1fms", elapsed)
+        return SolverResult(
+            success=True,
+            bargaining_solution=bargaining,
+            solver_name="LLM Solver (Bargaining)",
+            computation_time_ms=elapsed,
+            warnings=warnings,
+        )
+
+    async def _solve_sequential(
+        self, context: GameContext, game_type: GameType, t0: float
+    ) -> SolverResult:
+        prompt = _build_sequential_prompt(context, game_type)
+        raw = await self._provider.complete_json(
+            prompt=prompt,
+            schema=_EQUILIBRIUM_SCHEMA,
+            system_prompt="You are a game theory solver. Return only valid JSON.",
+            temperature=0.2,
+        )
+        strategies = raw.get("strategies", {})
+        payoffs_raw = raw.get("payoffs", {})
+        payoffs = {k: float(v) for k, v in payoffs_raw.items()}
+        eq_type = raw.get("equilibrium_type", "subgame_perfect")
+        is_pure = raw.get("is_pure_strategy", True)
+
+        equilibrium = EquilibriumResult(
+            equilibrium_type=eq_type,
+            strategies=strategies,
+            payoffs=payoffs,
+            is_pure_strategy=is_pure,
+            is_pareto_optimal=None,
+            stability_explanation=raw.get("reasoning", "Solved via backward induction (LLM)."),
+        )
+        elapsed = (time.perf_counter() - t0) * 1000
+        reasoning = raw.get("reasoning", "")
+        warnings = [f"LLM solver used: {reasoning}"] if reasoning else ["LLM solver used"]
+        logger.info("[LLM_SOLVE] sequential completed in %.1fms", elapsed)
+        return SolverResult(
+            success=True,
+            equilibrium=equilibrium,
+            solver_name="LLM Solver (Sequential)",
+            computation_time_ms=elapsed,
+            warnings=warnings,
+        )
+
+    async def _solve_cooperative(
+        self, context: GameContext, game_type: GameType, t0: float
+    ) -> SolverResult:
+        prompt = _build_cooperative_prompt(context, game_type)
+        raw = await self._provider.complete_json(
+            prompt=prompt,
+            schema=_COOPERATIVE_SCHEMA,
+            system_prompt="You are a game theory solver. Return only valid JSON.",
+            temperature=0.2,
+        )
+        allocations_raw = raw.get("allocations", {})
+        allocations = {k: float(v) for k, v in allocations_raw.items()}
+        grand_value = float(raw.get("grand_coalition_value", sum(allocations.values())))
+
+        if not allocations:
+            return SolverResult(
+                success=False,
+                solver_name="LLM Solver (Cooperative)",
+                error_message="LLM produced empty Shapley allocations.",
+                computation_time_ms=(time.perf_counter() - t0) * 1000,
+            )
+
+        player_ids = [p.id for p in context.players]
+        strategies = {p: "Shapley allocation" for p in player_ids}
+        equilibrium = EquilibriumResult(
+            equilibrium_type="shapley_value",
+            strategies=strategies,
+            payoffs=allocations,
+            is_pure_strategy=True,
+            is_pareto_optimal=None,
+            stability_explanation=raw.get("reasoning", "Shapley value computed via LLM."),
+        )
+        elapsed = (time.perf_counter() - t0) * 1000
+        warnings = ["LLM solver used for Shapley value computation"]
+        logger.info("[LLM_SOLVE] cooperative completed in %.1fms", elapsed)
+        return SolverResult(
+            success=True,
+            equilibrium=equilibrium,
+            solver_name="LLM Solver (Cooperative)",
+            computation_time_ms=elapsed,
+            warnings=warnings,
+        )
+
+    async def _solve_auction(
+        self, context: GameContext, game_type: GameType, t0: float
+    ) -> SolverResult:
+        prompt = _build_auction_prompt(context, game_type)
+        raw = await self._provider.complete_json(
+            prompt=prompt,
+            schema=_AUCTION_SCHEMA,
+            system_prompt="You are a game theory solver. Return only valid JSON.",
+            temperature=0.2,
+        )
+        strategies = raw.get("strategies", {})
+        payoffs_raw = raw.get("payoffs", {})
+        payoffs = {k: float(v) for k, v in payoffs_raw.items()}
+        eq_type = raw.get("equilibrium_type", "bayesian_nash")
+
+        equilibrium = EquilibriumResult(
+            equilibrium_type=eq_type,
+            strategies=strategies,
+            payoffs=payoffs,
+            is_pure_strategy=True,
+            is_pareto_optimal=None,
+            stability_explanation=raw.get("reasoning", "Auction equilibrium solved via LLM."),
+        )
+        elapsed = (time.perf_counter() - t0) * 1000
+        warnings = ["LLM solver used for auction equilibrium"]
+        logger.info("[LLM_SOLVE] auction completed in %.1fms", elapsed)
+        return SolverResult(
+            success=True,
+            equilibrium=equilibrium,
+            solver_name="LLM Solver (Auction)",
+            computation_time_ms=elapsed,
+            warnings=warnings,
+        )
