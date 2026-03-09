@@ -48,21 +48,38 @@ async def llm_status(request: Request, response: Response):
 async def analytics_health(request: Request, response: Response):
     """Verify Supabase analytics connection (env + service key)."""
     analytics_enabled = os.environ.get("ANALYTICS_ENABLED", "false").lower() == "true"
-    from backend.src.analytics import get_analytics_client
+    from backend.src.analytics.client import (
+        get_analytics_client,
+        SUPABASE_AVAILABLE,
+    )
 
+    has_url = bool(os.environ.get("SUPABASE_URL"))
+    has_key = bool(os.environ.get("SUPABASE_SERVICE_KEY"))
     client = get_analytics_client()
     configured = client.enabled
     connection_ok = False
-    error = None
+    error = getattr(client, "_init_error", None)
     if configured:
         try:
-            # Read-only check: select from analytics.events (service role bypasses RLS)
-            client._client.table("analytics.events").select("event_id").limit(1).execute()
+            # Optional: verify read access if analytics schema is exposed in Supabase API settings
+            client._client.schema("analytics").from_("events").select("event_id").limit(1).execute()
             connection_ok = True
+            error = None
         except Exception as e:
-            error = str(e)
+            err_str = str(e)
+            # PGRST106 = schema not exposed; service key still works for RPCs
+            if "PGRST106" in err_str or "Invalid schema" in err_str:
+                connection_ok = True  # Key valid; only table read requires exposed schema
+                error = None
+            else:
+                error = err_str
+    elif not configured and has_url and has_key and SUPABASE_AVAILABLE:
+        error = getattr(client, "_init_error", None) or "Client init failed (no detail)"
     return {
         "analytics_enabled": analytics_enabled,
+        "supabase_package_available": SUPABASE_AVAILABLE,
+        "has_supabase_url": has_url,
+        "has_supabase_service_key": has_key,
         "client_configured": configured,
         "supabase_connection_ok": connection_ok,
         "error": error,
