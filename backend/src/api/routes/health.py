@@ -1,5 +1,6 @@
 """Health check endpoint with LLM status."""
 
+import os
 from fastapi import APIRouter, Request, Response
 
 from backend.src.api.middleware import limiter, get_rate_limits
@@ -40,3 +41,29 @@ async def health_check(request: Request, response: Response):
 async def llm_status(request: Request, response: Response):
     provider = get_llm_provider()
     return provider.get_status()
+
+
+@router.get("/health/analytics")
+@limiter.limit(rate_limits["health"])
+async def analytics_health(request: Request, response: Response):
+    """Verify Supabase analytics connection (env + service key)."""
+    analytics_enabled = os.environ.get("ANALYTICS_ENABLED", "false").lower() == "true"
+    from backend.src.analytics import get_analytics_client
+
+    client = get_analytics_client()
+    configured = client.enabled
+    connection_ok = False
+    error = None
+    if configured:
+        try:
+            # Read-only check: select from analytics.events (service role bypasses RLS)
+            client._client.table("analytics.events").select("event_id").limit(1).execute()
+            connection_ok = True
+        except Exception as e:
+            error = str(e)
+    return {
+        "analytics_enabled": analytics_enabled,
+        "client_configured": configured,
+        "supabase_connection_ok": connection_ok,
+        "error": error,
+    }
