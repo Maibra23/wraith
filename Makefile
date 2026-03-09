@@ -1,13 +1,27 @@
 # Wraith - Game Theory Strategy Analyzer
 # Run `make help` for targets.
-# Backend uses local GGUF models (see .env.example: WRAITH_MODEL_DIR, WRAITH_PRIMARY_MODEL).
+# Backend: HF serverless (default when HF_TOKEN set) or local GGUF (set WRAITH_LLM_PROVIDER=local and WRAITH_MODEL_DIR).
+# Makefile works on macOS and Windows (PowerShell for backend-run-prod on Windows, shell on Mac/Linux).
+# Python: 3.11 is the standard; Make resolves python3.11 then python3 then python.
+
+# Detect OS for targets that differ (Windows vs Mac/Linux)
+UNAME_S := $(shell uname -s 2>/dev/null || echo Unknown)
+# Resolve Python: prefer 3.11, then python3, then python (used in recipes via PYTHON_RESOLVE)
+PYTHON_RESOLVE = command -v python3.11 2>/dev/null || command -v python3 2>/dev/null || command -v python 2>/dev/null
+ifeq ($(UNAME_S),Darwin)
+  OS = macos
+else ifeq ($(UNAME_S),Linux)
+  OS = linux
+else
+  OS = windows
+endif
 
 .PHONY: help setup-env \
 	backend-install backend-run backend-run-prod \
 	frontend-install frontend-dev frontend-build \
 	docker-frontend docker-prod-up docker-prod-down docker-prod-ps docker-prod-logs docker-prod-build \
 	dev \
-	api-health llm-check stop
+	api-health llm-check python-check stop
 
 # Default target
 help:
@@ -17,6 +31,7 @@ help:
 	@echo ""
 	@echo "  make api-health     Check backend (curl /health; backend must be running)"
 	@echo "  make llm-check      Check LLM status (curl /health/llm; backend must be running)"
+	@echo "  make python-check  Verify Python (prefers 3.11; version, path, import test). No pyenv required."
 	@echo ""
 	@echo "  make backend-install   Create venv + pip install in backend/"
 	@echo "  make backend-run       Run FastAPI backend (dev; 127.0.0.1:8000)"
@@ -38,10 +53,22 @@ help:
 	@echo ""
 	@echo "  make stop             Stop processes on ports 8000, 3000"
 
-# Environment
+# Environment (cp works on macOS/Linux and in Git Bash on Windows)
 setup-env:
 	cp .env.example .env
-	@echo "Created .env - edit WRAITH_MODEL_DIR if your models are elsewhere."
+	@echo "Created .env - set HF_TOKEN for HuggingFace (Mac: HF-only, no local LLM). On Windows with local LLM set WRAITH_MODEL_DIR."
+
+# Verify Python (prefer 3.11). Version, path, backend import. Warns if not 3.11 (project standard).
+python-check:
+	@PYTHON=$$($(PYTHON_RESOLVE)); \
+	if [ -z "$$PYTHON" ]; then echo "No python3.11, python3, or python found."; exit 1; fi; \
+	echo "Python version:"; $$PYTHON --version; \
+	echo "Executable:"; $$PYTHON -c "import sys; print(sys.executable)"; \
+	ver=$$($$PYTHON -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>/dev/null); \
+	if [ "$$ver" != "3.11" ]; then echo "WARNING: Project standard is Python 3.11 (you have $$ver). Install: brew install python@3.11"; fi; \
+	echo "Backend import test:"; \
+	PYTHONPATH=. $$PYTHON -c "import backend.src.api.main; print('OK')"; \
+	echo "python-check passed."
 
 # Health checks (backend must be running: make backend-run)
 api-health:
@@ -55,20 +82,19 @@ llm-check:
 # Stop backend and frontend (by port; cross-platform via scripts/kill_dev_ports.py)
 stop:
 	@echo "Stopping processes on ports 8000 and 3000..."
-	python scripts/kill_dev_ports.py
+	@PYTHON=$$($(PYTHON_RESOLVE)); $$PYTHON scripts/kill_dev_ports.py 2>/dev/null || true
 	@echo "Done."
 
-# Backend: create venv, then install deps (activate venv first on Windows: backend\venv\Scripts\activate)
+# Backend: create venv, then install deps (activate venv first)
 backend-install:
-	cd backend && python -m venv venv
+	@PYTHON=$$($(PYTHON_RESOLVE)); cd backend && $$PYTHON -m venv venv
 	@echo "Venv created. Activate it then run: pip install -r backend/requirements.txt"
 	@echo "  Windows: backend\\venv\\Scripts\\activate"
 	@echo "  macOS/Linux: source backend/venv/bin/activate"
 
 # Run from repo root so 'backend.src' imports resolve. Use "make stop" to free port 8000.
-# Alternative: python run_backend.py (binds 0.0.0.0:8000)
 backend-run:
-	uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000
+	@PYTHON=$$($(PYTHON_RESOLVE)); $$PYTHON -m uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000
 
 # Frontend
 frontend-install:
@@ -107,15 +133,14 @@ docker-prod-build:
 	@echo "Rebuilding frontend and starting Docker stack..."
 	docker compose -f docker-compose.prod.yml up -d --build frontend
 
-# Backend for hybrid/prod: loads .env.production, binds 0.0.0.0:8000. Requires Docker stack (Redis) running.
-# On Windows this runs scripts/start-backend.ps1; on Linux/Mac run that script or set env and uvicorn manually.
+# Backend for hybrid/prod: loads .env.production (if present), binds 0.0.0.0:8000.
+# Windows: scripts/start-backend.ps1 (local LLM + Redis). macOS/Linux: scripts/start-backend.sh (HF or local).
 backend-run-prod:
-	@echo "Starting backend (hybrid/prod) with .env.production..."
-	powershell -ExecutionPolicy Bypass -NoProfile -File scripts/start-backend.ps1
+	@echo "Starting backend (hybrid/prod)..."
+	@if [ "$(OS)" = "windows" ]; then powershell -ExecutionPolicy Bypass -NoProfile -File scripts/start-backend.ps1; else bash scripts/start-backend.sh; fi
 
 # Run both backend and frontend in one terminal (logs from both stream together).
-# Backend must run from repo root so 'backend' package resolves.
-# Requires Node (for npx). If it fails, use two terminals: make backend-run, make frontend-dev.
+# Backend must run from repo root so 'backend' package resolves. Requires Node (npx).
 dev:
 	@echo "Starting backend + frontend (all logs in this terminal)..."
-	npx concurrently -k -n backend,frontend "uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000" "cd frontend && npm run dev"
+	@PYTHON=$$($(PYTHON_RESOLVE)); npx concurrently -k -n backend,frontend "$$PYTHON -m uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000" "cd frontend && npm run dev"

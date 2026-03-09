@@ -153,13 +153,13 @@ docs_url = "/docs" if os.getenv("ENV") != "production" else None
 
 ### Environment Variables (New)
 
-```bash
-# Add to .env.example and production
-WRAITH_LLM_PROVIDER=hf                           # 'local' or 'hf'
-HF_TOKEN=hf_...                                  # From huggingface.co/settings
-HF_MODEL_ID=Qwen/Qwen2.5-Coder-7B-Instruct      # Default model
-HF_MODEL_SUFFIX=:together                        # Provider locking
-```
+See .env.example. Key vars: WRAITH_LLM_PROVIDER (hf or local), HF_TOKEN, HF_MODEL_ID (default Qwen/Qwen3-14B:nscale), HF_MODEL_FALLBACKS (default Qwen/Qwen3-32B:ovhcloud), HF_TIMEOUT, HF_MAX_RETRIES.
+
+### LLM Setup (Implemented)
+
+- **Use HuggingFace:** Set HF_TOKEN in .env; optionally WRAITH_LLM_PROVIDER=hf. Primary model Qwen/Qwen3-14B:nscale (Nscale), fallback Qwen/Qwen3-32B:ovhcloud (OVHcloud). Run scripts/verify_hf_curl.py or scripts/verify_hf_token.py to confirm.
+- **Switch back to local:** Set WRAITH_LLM_PROVIDER=local and set WRAITH_MODEL_DIR, WRAITH_PRIMARY_MODEL, WRAITH_FALLBACK_MODEL. Local LLM code is not removed.
+- **Default:** If WRAITH_LLM_PROVIDER is unset and HF_TOKEN is set, app uses HuggingFace (local disabled by default).
 
 ### Migration Steps
 
@@ -493,6 +493,51 @@ frontend/src/app/page.tsx                    # Template selector
 | 10,000 | 60,000 | $36.00 | $5.92 | $41.92 |
 
 *Assumes 6 LLM calls per analysis, $0.0006 per call*
+
+---
+
+## Appendix C: HF Integration Verification (Final Report)
+
+**Will make dev use HF models on your MacBook?**
+
+**YES** – Confirmed working. When you run `make dev`:
+
+1. `.env` is loaded (HF_TOKEN present ✓)
+2. `_use_hf()` returns True
+3. HFServerlessProvider is instantiated with httpx
+4. Model chain: Qwen/Qwen3-14B:nscale → Qwen/Qwen3-32B:ovhcloud
+
+**Is HF integration complete for all analysis moments?**
+
+**YES** – All critical methods work:
+
+| Test | Result |
+|------|--------|
+| Provider initialization | ✓ is_loaded = True |
+| health_check() | ✓ Returns True |
+| complete_json() | ✓ Returns valid JSON |
+| LLMService.parse_scenario() | ✓ Parses players, timing, info |
+
+**Architecture Summary**
+
+- **make dev**
+  - uvicorn loads main.py
+  - main.py loads .env (HF_TOKEN)
+  - lifespan() calls get_llm_provider()
+  - _use_hf() = True (HF_TOKEN present)
+  - HFServerlessProvider initialized
+
+- **/analyze POST**
+  - get_analyzer() → get_initialized_provider()
+  - LLMService(HFServerlessProvider)
+  - parse_scenario() → complete_json() → httpx POST to router.huggingface.co
+  - disambiguate_classification() → complete_json()
+  - explain_solution() → complete()
+  - surface_assumptions() → complete_json()
+
+**Conclusion**
+
+HF integration is fully functional and uses only httpx (no OpenAI SDK, no HuggingFace SDK). All methods the local LLM provider used are implemented in the HF provider with identical interfaces.
 
 ---
 

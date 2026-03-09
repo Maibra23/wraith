@@ -38,6 +38,7 @@ from backend.src.api.middleware import (
 from backend.src.api.middleware.error_handler import SessionNotFoundError
 from backend.src.llm import get_llm_provider
 from backend.src.llm.config import LocalLLMConfig
+from backend.src.llm.provider_factory import _use_hf
 from backend.src.llm.exceptions import LLMError
 from backend.src.api.routes.analyze import router as analyze_router
 from backend.src.api.routes.health import router as health_router
@@ -56,13 +57,16 @@ logger.info(f"Rate limiting configured: {rate_limits}")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting Wraith API...")
-    llm_cfg = LocalLLMConfig.from_env()
-    logger.info(
-        "LLM config: model_dir=%s primary=%s fallback=%s",
-        llm_cfg.model_dir,
-        llm_cfg.primary_model,
-        llm_cfg.fallback_model,
-    )
+    if _use_hf():
+        logger.info("LLM provider: HuggingFace serverless")
+    else:
+        llm_cfg = LocalLLMConfig.from_env()
+        logger.info(
+            "LLM provider: local | model_dir=%s primary=%s fallback=%s",
+            llm_cfg.model_dir,
+            llm_cfg.primary_model,
+            llm_cfg.fallback_model,
+        )
     provider = get_llm_provider()
     success = await provider.initialize()
     if success:
