@@ -25,6 +25,8 @@ interface PayoffMatrixProps {
   cols: string[];
   cells: Array<Array<CellData>>;
   equilibrium?: EquilibriumResult | null;
+  /** When set and equal to equilibrium, the equilibrium cell pulses (e.g. from recommendation hover) */
+  pulseEquilibrium?: EquilibriumResult | null;
   player1Id?: string;
   player2Id?: string;
   player1Label?: string;
@@ -126,6 +128,7 @@ export function PayoffMatrix({
   cols,
   cells,
   equilibrium,
+  pulseEquilibrium,
   player1Id,
   player2Id,
   player1Label = "Player 1",
@@ -133,6 +136,7 @@ export function PayoffMatrix({
   extraPlayers,
   className,
 }: PayoffMatrixProps) {
+  const isPulsing = pulseEquilibrium != null && equilibrium != null && pulseEquilibrium === equilibrium;
   const [hovered, setHovered] = React.useState<{
     row: number;
     col: number;
@@ -274,7 +278,8 @@ export function PayoffMatrix({
                           : isNegativeVsEq
                             ? "border-zinc-700/50 bg-zinc-800/50 hover:bg-zinc-800/70"
                             : "border-zinc-700/50 bg-zinc-800/40 hover:bg-zinc-800/70",
-                      isHovered && !isEq && "ring-1 ring-primary/50"
+                      isHovered && !isEq && "ring-1 ring-primary/50",
+                      isEq && isPulsing && "ring-2 ring-primary/60 animate-pulse"
                     )}
                     onMouseEnter={() =>
                       setHovered({ row: i, col: j, data: cell })

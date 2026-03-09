@@ -23,6 +23,8 @@ import { ChevronDown, ChevronRight, BarChart3 } from "lucide-react";
 interface VisualizationTabsProps {
   data: VisualizationData[] | VisualizationData | null;
   equilibrium?: EquilibriumResult | null;
+  /** When set (e.g. from recommendation hover), matrix pulses this cell */
+  highlightedEquilibrium?: EquilibriumResult | null;
   className?: string;
   /** Total count for section header badge (e.g. "1 of 3") */
   onCountChange?: (visible: number, total: number) => void;
@@ -134,7 +136,8 @@ export function normaliseViz(
 
 export function renderVisualization(
   viz: VisualizationData,
-  equilibrium?: EquilibriumResult | null
+  equilibrium?: EquilibriumResult | null,
+  highlightedEquilibrium?: EquilibriumResult | null
 ): React.ReactNode {
   const d = viz.data as Record<string, unknown>;
 
@@ -179,6 +182,7 @@ export function renderVisualization(
             cols={cols}
             cells={fixedCells}
             equilibrium={equilibrium}
+            pulseEquilibrium={highlightedEquilibrium}
             player1Id={d.player1_id as string | undefined}
             player2Id={d.player2_id as string | undefined}
             player1Label={d.player1_label as string}
@@ -194,6 +198,7 @@ export function renderVisualization(
           cols={cols}
           cells={cells}
           equilibrium={equilibrium}
+          pulseEquilibrium={highlightedEquilibrium}
           player1Id={d.player1_id as string | undefined}
           player2Id={d.player2_id as string | undefined}
           player1Label={d.player1_label as string}
@@ -345,12 +350,14 @@ function EmptyState({ message }: { message: string }) {
 function VizBlock({
   viz,
   equilibrium,
+  highlightedEquilibrium,
   title,
   description,
   layout = "stack",
 }: {
   viz: VisualizationData;
   equilibrium: EquilibriumResult | null | undefined;
+  highlightedEquilibrium?: EquilibriumResult | null;
   title?: string;
   description?: string;
   /** On large screens, put explanation beside the chart to use horizontal space */
@@ -377,7 +384,7 @@ function VizBlock({
           )}
         </div>
       )}
-      {renderVisualization(viz, equilibrium)}
+      {renderVisualization(viz, equilibrium, highlightedEquilibrium)}
     </>
   );
 
@@ -419,6 +426,7 @@ function VizBlock({
 export function VisualizationTabs({
   data,
   equilibrium,
+  highlightedEquilibrium,
   className,
   onCountChange,
 }: VisualizationTabsProps) {
@@ -455,7 +463,7 @@ export function VisualizationTabs({
     const viz = visualizations[0];
     return (
       <div className={cn("w-full", className)}>
-        <VizBlock viz={viz} equilibrium={equilibrium ?? null} layout="side-by-side" />
+        <VizBlock viz={viz} equilibrium={equilibrium ?? null} highlightedEquilibrium={highlightedEquilibrium ?? null} layout="side-by-side" />
       </div>
     );
   }
@@ -474,7 +482,7 @@ export function VisualizationTabs({
       {/* Primary: always visible, side-by-side on large screens */}
       {primaryViz && (
         <div className="w-full min-w-0">
-          <VizBlock viz={primaryViz} equilibrium={equilibrium ?? null} layout="side-by-side" />
+          <VizBlock viz={primaryViz} equilibrium={equilibrium ?? null} highlightedEquilibrium={highlightedEquilibrium ?? null} layout="side-by-side" />
         </div>
       )}
 
@@ -511,7 +519,7 @@ export function VisualizationTabs({
           >
             <div className="p-4 space-y-6">
               {secondary.map((viz, i) => (
-                <VizBlock key={`${viz.type}-sec-${i}`} viz={viz} equilibrium={equilibrium ?? null} />
+                <VizBlock key={`${viz.type}-sec-${i}`} viz={viz} equilibrium={equilibrium ?? null} highlightedEquilibrium={highlightedEquilibrium ?? null} />
               ))}
             </div>
           </div>
@@ -554,6 +562,7 @@ export function VisualizationTabs({
                   key={`${viz.type}-adv-${i}`}
                   viz={viz}
                   equilibrium={equilibrium ?? null}
+                  highlightedEquilibrium={highlightedEquilibrium ?? null}
                   title={viz.title ?? TYPE_LABELS[viz.type]}
                 />
               ))}

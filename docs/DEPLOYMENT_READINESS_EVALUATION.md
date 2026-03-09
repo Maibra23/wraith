@@ -27,13 +27,13 @@ Wraith demonstrates strong game theory fundamentals with excellent solver covera
 | **LLM Service** | 90/100 | Ready | HF provider implemented with fallback chain |
 | **Solvers** | 80/100 | Ready | Context modification bug |
 | **Verifiers** | 80/100 | Ready | Limited scope (2-player only) |
-| **API Routes** | 85/100 | Ready | CORS secured, 60+ tests |
+| **API Routes** | 85/100 | Ready | CORS secured, 45 API route tests |
 | **Visualization Builder** | 85/100 | Ready | None |
 | **Frontend - Results** | 75/100 | Good | Mobile issues, number formatting |
 | **Frontend - Landing** | 70/100 | Good | Example discovery, mobile layout |
 | **Frontend - Export** | 65/100 | Needs Work | PDF quality, dark theme print |
 | **Frontend - What-If** | 80/100 | Good | History persistence |
-| **Test Coverage** | 80/100 | Good | 98 frontend tests, 60+ API tests |
+| **Test Coverage** | 80/100 | Good | 98 frontend tests, 45 API route tests |
 | **CI/CD Pipeline** | 85/100 | Ready | Frontend tests now run in CI |
 | **Cloud Deployment** | 90/100 | Ready | HF provider fully functional |
 
@@ -52,22 +52,7 @@ Wraith demonstrates strong game theory fundamentals with excellent solver covera
 - `backend/src/llm/provider_factory.py`
 - `backend/src/api/dependencies.py` (modify provider selection)
 
-**Implementation:**
-```python
-# hf_serverless_provider.py
-class HFServerlessProvider(LLMBase):
-    def __init__(self, api_key: str, model_id: str, model_suffix: str = ""):
-        self.client = InferenceClient(api_key=api_key)
-        self.model_id = model_id + model_suffix
-
-    async def complete(self, prompt: str, ...) -> str:
-        response = await self.client.chat.completions.create(
-            model=self.model_id,
-            messages=[{"role": "user", "content": prompt}],
-            ...
-        )
-        return response.choices[0].message.content
-```
+**Implementation:** Uses httpx (no InferenceClient). See `backend/src/llm/hf_serverless_provider.py`: `HFServerlessProvider` with `_request()` posting to `/v1/chat/completions`, `complete()`, `complete_json()`, `health_check()`, model fallback chain, and `cloud_request_count` for billing visibility.
 
 **Effort:** 4-6 hours
 **Priority:** P0
@@ -81,7 +66,7 @@ class HFServerlessProvider(LLMBase):
 - `frontend/src/components/__tests__/*.test.tsx` (5 component tests)
 - `frontend/src/lib/__tests__/api.test.ts` (API integration tests)
 - `frontend/src/hooks/__tests__/use-toast.test.ts` (Hook tests)
-- `frontend/jest.config.js` and `jest.setup.ts` (Configuration)
+- `frontend/jest.config.js` and `frontend/jest.setup.ts` (configuration)
 
 **Test Coverage:**
 - Component tests: 5 files (scenario-input, game-type-badge, recommendation-card, glass-card, validation-dialog)
@@ -93,7 +78,7 @@ class HFServerlessProvider(LLMBase):
 
 ### Blocker #3: Zero API Endpoint Tests - RESOLVED
 
-**Status:** 60+ tests in `backend/tests/test_api_routes.py` (1067 LOC)
+**Status:** 45 tests in `backend/tests/test_api_routes.py` (1066 LOC)
 **Coverage:**
 - Root endpoint tests
 - Health endpoints (basic and LLM-specific)
@@ -402,12 +387,12 @@ The following four items are **completed** (implemented and verified): template 
 
 ### Pre-Production Checklist
 
-- [ ] HF provider implemented and tested
-- [ ] 30+ frontend tests passing
-- [ ] 30+ API tests passing
-- [ ] Coverage threshold at 75%
-- [ ] CORS restricted to allowed origins
-- [ ] CI pipeline runs all tests
+- [x] HF provider implemented and tested
+- [x] 30+ frontend tests passing (98 passing)
+- [x] 30+ API tests passing (45 API route tests)
+- [ ] Coverage threshold at 75% (backend ~60% fail-under in CI; some unit tests need pytest-asyncio)
+- [x] CORS restricted to allowed origins
+- [x] CI pipeline runs all tests (backend, frontend, E2E, security, build)
 - [ ] Staging deployment successful
 - [ ] HF model quality <5% regression
 - [ ] Load test: 200 concurrent users
@@ -419,10 +404,10 @@ The following four items are **completed** (implemented and verified): template 
 
 | Metric | Target | Current |
 |--------|--------|---------|
-| Backend coverage | 75%+ | ~70% |
-| Frontend coverage | 60%+ | 0% |
-| API coverage | 80%+ | 0% |
-| CI green rate | 95%+ | Unknown |
+| Backend coverage | 75%+ | CI uses --cov-fail-under=60; some async unit tests fail locally without pytest-asyncio |
+| Frontend coverage | 60%+ | 98 tests in 8 suites; coverage from npm test |
+| API route tests | 30+ | 45 tests (test_api_routes.py) |
+| CI green rate | 95%+ | Pipeline runs backend, frontend, E2E, security, build |
 | Deployment success | 99%+ | N/A |
 | Mean time to recovery | <5 min | N/A |
 
@@ -451,7 +436,7 @@ backend/src/llm/hf_config.py                 # HF config (~30 LOC)
 backend/tests/test_api_routes.py             # API tests (~500 LOC)
 backend/tests/test_hf_provider.py            # HF tests (~100 LOC)
 frontend/jest.config.js                      # Jest configuration
-frontend/src/setupTests.ts                   # Test utilities
+frontend/jest.setup.ts                       # Test utilities (no setupTests.ts)
 frontend/src/components/__tests__/           # Component tests
 ```
 
@@ -533,3 +518,29 @@ HF integration is fully functional and uses only httpx (no OpenAI SDK, no Huggin
 **Report Generated:** 2026-03-08
 **Evaluation Scope:** Full stack (backend, frontend, infrastructure, deployment)
 **Next Review:** After Phase 1 completion
+
+---
+
+## Verification Summary (2026-03-09)
+
+All major claims in this document were checked against the codebase. Status:
+
+| Section | Claim | Verified |
+|---------|--------|----------|
+| **1 – Blockers** | HF provider 361 LOC | Yes (hf_serverless_provider.py 360 LOC; hf_config 56, provider_factory 54) |
+| **1 – Blockers** | 98 frontend tests, 8 suites | Yes (jest: 98 passed, 8 test suites) |
+| **1 – Blockers** | API route tests | Yes (45 tests in test_api_routes.py, 1066 LOC; doc previously said 60+) |
+| **1 – Blockers** | CORS ALLOWED_ORIGINS | Yes (main.py uses env, production warning) |
+| **2 – Files** | hf_serverless_provider, hf_config, provider_factory | Present |
+| **2 – Files** | test_api_routes.py, test_hf_provider.py | Present |
+| **2 – Files** | jest.config.js, jest.setup.ts | Present (no setupTests.ts) |
+| **2 – Files** | Frontend __tests__ (5 component + api + use-toast + visualization-tabs) | 8 test files total |
+| **3 – UX** | Template selector on landing | Yes (page.tsx SCENARIO_TEMPLATES, handleTemplateSelect) |
+| **3 – UX** | Number formatting in results | Yes (formatDisplayNumber in recommendation-card, assumption-sliders, payoff-matrix, game-tree) |
+| **3 – UX** | Print stylesheet / dark theme print | Yes (globals.css @media print, export PRINT_COLORS, printMode) |
+| **3 – UX** | What-If history persistence | Yes (assumption-sliders.tsx localStorage HISTORY_STORAGE_KEY_PREFIX) |
+| **4 – CI** | Frontend tests in CI | Yes (ci.yml frontend-tests: npm test) |
+| **4 – Checklist** | 30+ frontend, 30+ API tests | Yes (98 and 45) |
+| **4 – Checklist** | Coverage 75% | Partial (CI backend --cov-fail-under=60; some unit tests need pytest-asyncio) |
+
+**Corrections applied:** API test count set to 45 (not 60+). Blocker #1 code snippet replaced with a short description (implementation uses httpx, not InferenceClient). Pre-production checklist and Quality Gates tables updated to match current state. Frontend setup file noted as jest.setup.ts.
