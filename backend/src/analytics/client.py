@@ -37,12 +37,14 @@ class SupabaseAnalyticsClient:
         """
         self._enabled = SUPABASE_AVAILABLE and bool(url) and bool(service_key)
         self._client: Optional[Client] = None
+        self._init_error: Optional[str] = None
 
         if self._enabled:
             try:
                 self._client = create_client(url, service_key)
                 logger.info("Supabase analytics client initialized")
             except Exception as e:
+                self._init_error = str(e)
                 logger.error(f"Failed to initialize Supabase client: {e}")
                 self._enabled = False
 
