@@ -488,6 +488,9 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
   return (
     <GlassCard className={cn("p-4", className)}>
       <Legend items={sym.legend} />
+      <p className="text-[10px] text-primary/80 mb-2" role="note">
+        Highlighted path = recommended strategy
+      </p>
 
       {/* Zoom controls */}
       {needsZoom && (

@@ -20,7 +20,6 @@ import {
 } from "@/lib/export";
 import type { AnalysisResult } from "@/types/analysis";
 import type { ExportSections } from "@/types/export";
-import { LAYOUT } from "@/lib/constants";
 import { sectionReveal, fadeIn } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { ArrowLeft, FileDown, FileJson, FileText, Share2, Eye, Printer } from "lucide-react";
@@ -41,12 +40,13 @@ const SECTION_TOGGLES: Array<{
   key: keyof ExportSections;
   label: string;
   description: string;
+  estimate: string;
 }> = [
-  { key: "classification", label: "Classification", description: "Game type and confidence" },
-  { key: "recommendation", label: "Recommendation", description: "Strategy and expected outcome" },
-  { key: "visualizations", label: "Visualizations", description: "Charts and diagrams" },
-  { key: "explanation", label: "Explanation", description: "Detailed analysis" },
-  { key: "metadata", label: "Metadata & Verification", description: "Verification and timing" },
+  { key: "classification", label: "Classification", description: "Game type and confidence", estimate: "+~20KB" },
+  { key: "recommendation", label: "Recommendation", description: "Strategy and expected outcome", estimate: "+~30KB" },
+  { key: "visualizations", label: "Visualizations", description: "Charts and diagrams", estimate: "+~400KB" },
+  { key: "explanation", label: "Explanation", description: "Detailed analysis", estimate: "+~50KB" },
+  { key: "metadata", label: "Metadata & Verification", description: "Verification and timing", estimate: "+~10KB" },
 ];
 
 const QUALITY_OPTIONS: Array<{ value: PdfQualityPreset; label: string; description: string; estimate: string }> = [
@@ -67,7 +67,7 @@ function SectionToggles({
     <GlassCard className="p-5">
       <h2 className="text-sm font-semibold text-foreground mb-4">What to include</h2>
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {SECTION_TOGGLES.map(({ key, label, description }) => (
+        {SECTION_TOGGLES.map(({ key, label, description, estimate }) => (
           <label
             key={key}
             className={cn(
@@ -83,8 +83,11 @@ function SectionToggles({
               onChange={(e) => onChange({ ...sections, [key]: e.target.checked })}
               className="mt-0.5 rounded border-zinc-700"
             />
-            <div>
-              <span className="text-sm font-medium text-foreground">{label}</span>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-medium text-foreground">{label}</span>
+                <span className="text-[10px] text-foreground-muted/80 shrink-0">{estimate}</span>
+              </div>
               <p className="text-xs text-foreground-muted">{description}</p>
             </div>
           </label>
@@ -106,7 +109,30 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
   } | null>(null);
   const [quality, setQuality] = React.useState<PdfQualityPreset>("standard");
   const [previewMode, setPreviewMode] = React.useState<"print" | "screen">("print");
+  const [previewScrollHint, setPreviewScrollHint] = React.useState(false);
   const previewRef = React.useRef<HTMLDivElement | null>(null);
+  const previewContainerRef = React.useRef<HTMLDivElement | null>(null);
+
+  const updatePreviewScrollHint = React.useCallback(() => {
+    const el = previewContainerRef.current;
+    if (!el) return;
+    const canScroll = el.scrollHeight > el.clientHeight;
+    const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 8;
+    setPreviewScrollHint(canScroll && !atBottom);
+  }, []);
+
+  React.useEffect(() => {
+    updatePreviewScrollHint();
+    const el = previewContainerRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(updatePreviewScrollHint);
+    ro.observe(el);
+    el.addEventListener("scroll", updatePreviewScrollHint);
+    return () => {
+      ro.disconnect();
+      el.removeEventListener("scroll", updatePreviewScrollHint);
+    };
+  }, [updatePreviewScrollHint, data, sections, previewMode]);
 
   const fetchAnalysis = React.useCallback(async () => {
     setLoading(true);
@@ -162,6 +188,11 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
         variant: "destructive",
         title: "Export failed",
         description: err instanceof Error ? err.message : "Something went wrong",
+        action: (
+          <Button variant="outline" size="sm" onClick={() => handlePdfExport()}>
+            Retry
+          </Button>
+        ),
       });
     } finally {
       setExportProgress(null);
@@ -182,7 +213,7 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
             <div className="w-10" />
           </div>
         </Header>
-        <main className="pt-[64px]" style={{ paddingTop: LAYOUT.headerHeight + 16 }}>
+        <main className="pt-14 sm:pt-20">
           <Container className="py-8 max-w-4xl mx-auto space-y-8">
             <Skeleton className="h-32 w-full rounded-2xl" />
             <Skeleton className="h-80 w-full rounded-2xl" />
@@ -207,7 +238,7 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
             <div className="w-10" />
           </div>
         </Header>
-        <main className="pt-[64px]" style={{ paddingTop: LAYOUT.headerHeight + 16 }}>
+        <main className="pt-14 sm:pt-20">
           <Container className="py-12 max-w-md mx-auto text-center space-y-4">
             <p className="text-foreground-muted">{error}</p>
             <Button onClick={fetchAnalysis}>Retry</Button>
@@ -248,7 +279,7 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
           <div className="w-10" />
         </div>
       </Header>
-      <main className="pt-[64px]" style={{ paddingTop: LAYOUT.headerHeight + 16 }}>
+      <main className="pt-14 sm:pt-20">
         <motion.div
           initial="hidden"
           animate="visible"
@@ -334,13 +365,24 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
                   ? "Showing print preview (white background) - this is what the PDF will look like"
                   : "Showing screen preview (dark theme) - PDF will use print theme"}
               </p>
-              <div className="max-h-[70vh] overflow-auto rounded-xl border border-zinc-800/50">
+              <div
+                ref={previewContainerRef}
+                className="max-h-[70vh] overflow-auto rounded-xl border border-zinc-800/50 relative"
+              >
                 <ExportDocumentPreview
                   ref={previewRef}
                   data={data}
                   sections={sections}
                   printMode={previewMode === "print"}
                 />
+                {previewScrollHint && (
+                  <div
+                    className="sticky bottom-0 left-0 right-0 h-10 pointer-events-none flex items-end justify-center pb-1 bg-gradient-to-t from-background/90 to-transparent rounded-b-xl"
+                    aria-hidden
+                  >
+                    <span className="text-[10px] text-foreground-muted">Scroll for more</span>
+                  </div>
+                )}
               </div>
             </motion.div>
 

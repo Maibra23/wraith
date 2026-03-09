@@ -239,7 +239,13 @@ export function AssumptionSliders({
   className,
   sessionId,
 }: AssumptionSlidersProps) {
-  const entries = Object.entries(parameters);
+  const entries = React.useMemo(
+    () =>
+      Object.entries(parameters).sort(
+        ([, a], [, b]) => b.max - b.min - (a.max - a.min)
+      ),
+    [parameters]
+  );
   const [localValues, setLocalValues] = React.useState<Record<string, number>>(
     () =>
       Object.fromEntries(
