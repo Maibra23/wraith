@@ -85,6 +85,11 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Run unit tests
+        run: npm test -- --coverage --passWithNoTests
+        env:
+          CI: true
+
       - name: Build
         run: npm run build
         env:
