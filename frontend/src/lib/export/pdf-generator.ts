@@ -14,6 +14,11 @@ export const PDF_QUALITY_PRESETS: Record<
   press: { dpi: 300, jpegQuality: 0.92, scale: 4, pngCompression: true },
 };
 
+/** Yield to the main thread so UI (e.g. progress overlay) stays responsive. */
+function yieldToMain(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
 /** Reusable canvas pool to avoid repeated allocations */
 const canvasPool: HTMLCanvasElement[] = [];
 const MAX_POOL_SIZE = 4;
@@ -152,6 +157,7 @@ async function processVisualizationSvgs(
     }
 
     onProgress?.(Math.min(i + batchSize, svgContainers.length), svgContainers.length);
+    await yieldToMain();
   }
 
   return processedMap;
@@ -174,9 +180,11 @@ export async function generatePdf(options: GeneratePdfOptions): Promise<Blob> {
   const { contentWidth, contentHeight, margins } = PDF_SETTINGS;
 
   onProgress?.("Preparing document...", 5);
+  await yieldToMain();
 
   const html2canvas = (await import("html2canvas")).default;
   const { jsPDF } = await import("jspdf");
+  await yieldToMain();
 
   onProgress?.("Extracting charts...", 10);
 
@@ -189,6 +197,7 @@ export async function generatePdf(options: GeneratePdfOptions): Promise<Blob> {
       onProgress?.(`Processing chart ${current} of ${total}...`, progress);
     }
   );
+  await yieldToMain();
 
   onProgress?.("Capturing content...", 30);
 
@@ -235,6 +244,7 @@ export async function generatePdf(options: GeneratePdfOptions): Promise<Blob> {
       });
     },
   });
+  await yieldToMain();
 
   onProgress?.("Generating PDF...", 50);
 
@@ -314,6 +324,7 @@ export async function generatePdf(options: GeneratePdfOptions): Promise<Blob> {
       `Creating page ${page + 1} of ${pageCount}...`,
       50 + (45 * (page + 1)) / pageCount
     );
+    await yieldToMain();
   }
 
   onProgress?.("Optimizing file size...", 98);

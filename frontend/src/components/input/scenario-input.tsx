@@ -2,6 +2,12 @@
 
 import * as React from "react";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { Info, AlertCircle, CheckCircle2, Lightbulb } from "lucide-react";
 
@@ -151,19 +157,30 @@ export function ScenarioInput({
 
   return (
     <div className={cn("space-y-2", className)}>
-      <Textarea
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        onKeyDown={handleKeyDown}
-        placeholder={placeholder}
-        disabled={disabled}
-        rows={5}
-        minLength={MIN_LENGTH}
-        className={cn(
-          "min-h-[140px] resize-y text-base transition-colors",
-          feedback.type === "good" && "border-emerald-500/30 focus:border-emerald-500/50"
-        )}
-      />
+      <TooltipProvider delayDuration={500}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Textarea
+              value={value}
+              onChange={(e) => onChange(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={placeholder}
+              disabled={disabled}
+              rows={5}
+              minLength={MIN_LENGTH}
+              className={cn(
+                "min-h-[140px] resize-y text-base transition-colors",
+                feedback.type === "good" && "border-emerald-500/30 focus:border-emerald-500/50"
+              )}
+            />
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-sm">
+            <p className="text-xs">
+              {feedback.message || "Describe who is involved, what they can do, and the payoffs."}
+            </p>
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
       <div className="flex justify-between items-start gap-4">
         <div className="flex items-center gap-2 min-h-[20px]">
           {feedback.message && (

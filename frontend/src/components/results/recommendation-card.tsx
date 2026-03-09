@@ -29,6 +29,8 @@ interface RecommendationCardProps {
   showVizLink?: boolean;
   /** Optional map from player id to display name (e.g. player_1 -> Alice) for recommendation labels */
   playerLabels?: Record<string, string>;
+  /** Called when user hovers the card so the matrix can pulse the equilibrium cell */
+  onEquilibriumHover?: (equilibrium: EquilibriumResult | null) => void;
 }
 
 /* ------------------------------------------------------------------ */
@@ -54,19 +56,19 @@ const BAND_CONFIG: Record<ConfidenceBand, {
     label: "High confidence",
     color: "text-emerald-400",
     barColor: "bg-gradient-to-r from-emerald-500 to-emerald-400",
-    explanation: "The situation is clear and the recommendation is well-supported by the analysis.",
+    explanation: "The game structure is clear and unambiguous.",
   },
   moderate: {
     label: "Moderate confidence",
     color: "text-amber-400",
     barColor: "bg-gradient-to-r from-amber-500 to-amber-400",
-    explanation: "This scenario could be interpreted in different ways. The recommendation is reasonable, but consider alternatives too.",
+    explanation: "Multiple interpretations could fit; we chose the best match.",
   },
   low: {
     label: "Low confidence",
     color: "text-rose-400",
     barColor: "bg-gradient-to-r from-rose-500 to-rose-400",
-    explanation: "The situation is ambiguous. Treat this recommendation as one possible approach among several.",
+    explanation: "The scenario is ambiguous; consider rephrasing.",
   },
 };
 
@@ -286,6 +288,7 @@ export function RecommendationCard({
   className,
   showVizLink = true,
   playerLabels,
+  onEquilibriumHover,
 }: RecommendationCardProps) {
   const confidencePct = Math.round(confidence * 100);
   const band = getConfidenceBand(confidence);
@@ -303,6 +306,10 @@ export function RecommendationCard({
     : null;
 
   return (
+    <div
+      onMouseEnter={() => onEquilibriumHover?.(equilibrium ?? null)}
+      onMouseLeave={() => onEquilibriumHover?.(null)}
+    >
     <GlassCard className={cn("p-6 space-y-5", className)}>
       {/* Header: status on left, verification on right (no empty upper-left) */}
       <div className="flex items-center justify-between gap-3">
@@ -316,7 +323,7 @@ export function RecommendationCard({
       {/* Quick-scan strategy header (3e) */}
       {strategyName && (
         <div className="rounded-lg bg-primary/5 border border-primary/20 px-3 sm:px-4 py-2.5 sm:py-3">
-          <p className="text-base sm:text-lg font-bold text-primary leading-snug break-words">
+          <p className="text-sm sm:text-base font-bold text-primary leading-snug break-words">
             {strategyName}
           </p>
         </div>
@@ -385,7 +392,7 @@ export function RecommendationCard({
             </TooltipProvider>
           </div>
         </div>
-        <div className="h-1.5 w-full max-w-xs sm:max-w-none rounded-full bg-background-elevated overflow-hidden">
+        <div className="h-1.5 w-full max-w-[200px] sm:max-w-none rounded-full bg-background-elevated overflow-hidden">
           <motion.div
             initial={{ width: 0 }}
             animate={{ width: `${confidencePct}%` }}
@@ -420,5 +427,6 @@ export function RecommendationCard({
         </div>
       )}
     </GlassCard>
+    </div>
   );
 }

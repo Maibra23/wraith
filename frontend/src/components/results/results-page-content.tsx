@@ -153,6 +153,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
   const [refining, setRefining] = React.useState(false);
   const [vizCount, setVizCount] = React.useState<{ visible: number; total: number } | null>(null);
   const [highlightRecommendation, setHighlightRecommendation] = React.useState(false);
+  const [highlightedEquilibrium, setHighlightedEquilibrium] = React.useState<EquilibriumResult | null>(null);
   const [warningsDismissed, setWarningsDismissed] = React.useState(false);
 
   // Track previous equilibrium for comparison overlay
@@ -415,6 +416,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                       equilibrium={solution.equilibrium}
                       caveats={explanation.caveats}
                       playerLabels={playerLabels}
+                      onEquilibriumHover={setHighlightedEquilibrium}
                     />
                   </motion.div>
                 </div>
@@ -436,6 +438,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                     <VisualizationTabs
                       data={visualization}
                       equilibrium={solution.equilibrium}
+                      highlightedEquilibrium={highlightedEquilibrium}
                       onCountChange={handleVizCountChange}
                     />
                   </section>

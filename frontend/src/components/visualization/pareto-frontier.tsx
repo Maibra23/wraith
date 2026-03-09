@@ -167,7 +167,7 @@ export function ParetoFrontier({
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-3 h-3 text-blue-500">&#9733;</span>
-          Solution
+          Solution (Recommended)
         </span>
       </div>
       {pointsOverlap && (

@@ -1,7 +1,6 @@
 import * as React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { LAYOUT } from "@/lib/constants";
 import { WraithLogo } from "@/components/input/hero-section";
 
 interface HeaderProps extends React.HTMLAttributes<HTMLElement> {
@@ -14,10 +13,9 @@ const Header = React.forwardRef<HTMLElement, HeaderProps>(
     <header
       ref={ref}
       className={cn(
-        "fixed top-0 left-0 right-0 z-50 bg-zinc-900/80 backdrop-blur-xl border-b border-zinc-800/50",
+        "fixed top-0 left-0 right-0 z-50 bg-zinc-900/80 backdrop-blur-xl border-b border-zinc-800/50 h-14 sm:h-16",
         className
       )}
-      style={{ height: LAYOUT.headerHeight }}
       {...props}
     >
       {children ?? (
