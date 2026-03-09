@@ -1,6 +1,7 @@
 """
 Centralized error handling with consistent response format and request ID.
 """
+from __future__ import annotations
 
 import uuid
 from typing import Any, Dict

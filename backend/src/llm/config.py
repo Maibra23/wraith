@@ -2,11 +2,19 @@
 
 from __future__ import annotations
 import os
+import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Optional
 
-DEFAULT_MODEL_DIR = Path(os.getenv("WRAITH_MODEL_DIR", r"C:\wraith-llm\models"))
+def _default_model_dir() -> Path:
+    if os.getenv("WRAITH_MODEL_DIR"):
+        return Path(os.environ["WRAITH_MODEL_DIR"])
+    if sys.platform == "win32":
+        return Path(r"C:\wraith-llm\models")
+    return Path.home() / "wraith-llm" / "models"
+
+DEFAULT_MODEL_DIR = _default_model_dir()
 PRIMARY_MODEL = "Qwen3-4B-Instruct-2507-F16.gguf"
 FALLBACK_MODEL = "Qwen3-8B-Q8_0.gguf"
 

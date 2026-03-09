@@ -1,0 +1,353 @@
+"""HuggingFace serverless LLM provider (OpenAI-compatible router API)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from typing import Any, AsyncIterator, Dict, List, Optional
+
+import httpx
+
+from .base import LLMBase
+from .hf_config import HFConfig
+
+logger = logging.getLogger(__name__)
+
+HF_ROUTER_CHAT_URL = "/v1/chat/completions"
+
+
+def _strip_think_tags(text: str) -> str:
+    """Remove Qwen3 <think>...</think> reasoning traces from output."""
+    if not text:
+        return text
+    cleaned = re.sub(r"<think>[\s\S]*?</think>\s*", "", text).strip()
+    if cleaned.startswith("<think>"):
+        for marker in ("\n## ", "\n# ", "\n**"):
+            idx = cleaned.find(marker)
+            if idx >= 0:
+                cleaned = cleaned[idx:].strip()
+                break
+        else:
+            cleaned = re.sub(r"^<think>[^<]*", "", cleaned).strip()
+    return cleaned
+
+
+def _extract_json(text: str) -> Dict[str, Any]:
+    """Extract JSON from model output, handling thinking tags and markdown."""
+    if not text:
+        raise json.JSONDecodeError("Empty response", "", 0)
+    original_text = text
+    text = text.strip()
+    think_pattern = r"<think>[\s\S]*?</think>\s*"
+    text = re.sub(think_pattern, "", text).strip()
+    if text.startswith("<think>"):
+        think_end = text.find("</think>")
+        json_start = text.find("{")
+        if think_end >= 0:
+            text = text[think_end + 8 :].strip()
+        elif json_start >= 0:
+            text = text[json_start:]
+        else:
+            raise json.JSONDecodeError(
+                "Response contains only unclosed <think> tag",
+                original_text[:200],
+                0,
+            )
+    if text.startswith('"') and text.endswith('"'):
+        text = text[1:-1]
+    for prefix in ["Here is", "JSON:", "Output:", "Response:", "Result:"]:
+        if text.lower().startswith(prefix.lower()):
+            text = text[len(prefix) :].strip()
+            if text.startswith(":"):
+                text = text[1:].strip()
+    if not text.strip():
+        raise json.JSONDecodeError(
+            "Empty or non-JSON response after stripping",
+            (original_text[:200] if original_text else ""),
+            0,
+        )
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+    for pattern in [r"```json\s*([\s\S]*?)\s*```", r"```\s*([\s\S]*?)\s*```"]:
+        match = re.search(pattern, text)
+        if match:
+            try:
+                return json.loads(match.group(1).strip())
+            except json.JSONDecodeError:
+                continue
+    start = text.find("{")
+    if start >= 0:
+        depth = 0
+        in_string = False
+        escape_next = False
+        for i in range(start, len(text)):
+            char = text[i]
+            if escape_next:
+                escape_next = False
+                continue
+            if char == "\\":
+                escape_next = True
+                continue
+            if char == '"' and not escape_next:
+                in_string = not in_string
+                continue
+            if not in_string:
+                if char == "{":
+                    depth += 1
+                elif char == "}":
+                    depth -= 1
+                    if depth == 0:
+                        candidate = text[start : i + 1]
+                        try:
+                            return json.loads(candidate)
+                        except json.JSONDecodeError:
+                            fixed = re.sub(r",\s*}", "}", candidate)
+                            fixed = re.sub(r",\s*]", "]", fixed)
+                            try:
+                                return json.loads(fixed)
+                            except json.JSONDecodeError:
+                                break
+    raise json.JSONDecodeError(
+        f"No valid JSON found in {len(original_text)} chars",
+        original_text[:200],
+        0,
+    )
+
+
+class HFServerlessProvider(LLMBase):
+    """LLM provider using HuggingFace serverless (router) API with model fallback chain."""
+
+    def __init__(self, config: Optional[HFConfig] = None) -> None:
+        self._config = config or HFConfig.from_env()
+        self._client: Optional[httpx.AsyncClient] = None
+        self._model_chain: List[str] = self._config.model_chain()
+        self._current_model_index: int = 0
+        self._active_model_name: str = self._model_chain[0] if self._model_chain else "none"
+        self._is_loaded = False
+        self._health_checked_once = False
+
+    def _current_model_id(self) -> str:
+        if 0 <= self._current_model_index < len(self._model_chain):
+            return self._model_chain[self._current_model_index]
+        return self._model_chain[0] if self._model_chain else ""
+
+    def _full_model_id(self) -> str:
+        return self._config.full_model_id(self._current_model_id())
+
+    async def _ensure_client(self) -> httpx.AsyncClient:
+        if self._client is None:
+            self._client = httpx.AsyncClient(
+                base_url=self._config.base_url,
+                timeout=self._config.timeout_seconds,
+                headers={
+                    "Authorization": f"Bearer {self._config.token}",
+                    "Content-Type": "application/json",
+                },
+            )
+        return self._client
+
+    async def _request(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: float = 0.7,
+        max_tokens: int = 2048,
+    ) -> str:
+        """Call chat completions; on failure try next model in chain."""
+        last_error: Optional[Exception] = None
+        for idx in range(len(self._model_chain)):
+            self._current_model_index = idx
+            self._active_model_name = self._current_model_id()
+            client = await self._ensure_client()
+            payload = {
+                "model": self._full_model_id(),
+                "messages": messages,
+                "temperature": temperature,
+                "max_tokens": max_tokens,
+                "stream": False,
+            }
+            try:
+                resp = await client.post(HF_ROUTER_CHAT_URL, json=payload)
+                resp.raise_for_status()
+                data = resp.json()
+                choice = data.get("choices", [{}])[0]
+                msg = choice.get("message", {})
+                content = msg.get("content", "") or ""
+                self._is_loaded = True
+                return _strip_think_tags(content).strip()
+            except (httpx.HTTPStatusError, httpx.RequestError, KeyError) as e:
+                last_error = e
+                logger.warning(
+                    "HF model %s failed: %s; trying next in chain",
+                    self._active_model_name,
+                    e,
+                )
+                continue
+        if last_error:
+            raise last_error
+        raise RuntimeError("No models in chain")
+
+    async def _stream_response(
+        self, client: httpx.AsyncClient, payload: Dict[str, Any]
+    ) -> AsyncIterator[str]:
+        payload["stream"] = True
+        async with client.stream("POST", HF_ROUTER_CHAT_URL, json=payload) as resp:
+            resp.raise_for_status()
+            async for line in resp.aiter_lines():
+                if not line or not line.startswith("data: "):
+                    continue
+                if line.strip() == "data: [DONE]":
+                    break
+                try:
+                    data = json.loads(line[6:])
+                    delta = data.get("choices", [{}])[0].get("delta", {})
+                    if "content" in delta and delta["content"]:
+                        yield delta["content"]
+                except json.JSONDecodeError:
+                    continue
+
+    async def complete(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        temperature: float = 0.7,
+        max_tokens: int = 2048,
+    ) -> str:
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
+        return await self._request(
+            messages=messages,
+            temperature=temperature,
+            max_tokens=max_tokens,
+        )
+
+    async def complete_json(
+        self,
+        prompt: str,
+        schema: Dict[str, Any],
+        system_prompt: Optional[str] = None,
+        temperature: float = 0.3,
+        max_tokens: Optional[int] = None,
+        max_retries: int = 3,
+    ) -> Dict[str, Any]:
+        schema_text = json.dumps(schema, indent=2)
+        tokens = max_tokens if max_tokens is not None else 2048
+        instructions = [
+            "/no_think\n"
+            "You MUST respond with ONLY valid JSON matching this schema. "
+            "No thinking, no markdown, no explanation, no text before or after. "
+            "Start your response directly with the opening brace {.\n"
+            f"SCHEMA:\n{schema_text}",
+            "/no_think\n"
+            "CRITICAL: Output ONLY a JSON object. No other text.\n"
+            "- Start with { on the first character\n"
+            "- End with } on the last character\n"
+            "- No markdown code blocks\n"
+            f"REQUIRED SCHEMA:\n{schema_text}",
+            "/no_think\n"
+            "OUTPUT FORMAT: Raw JSON only.\n"
+            f"YOUR SCHEMA:\n{schema_text}\n"
+            "BEGIN JSON OUTPUT:",
+            "/no_think\n"
+            "Reply with only a JSON object. Start with { and end with }. No other text.\n"
+            f"SCHEMA:\n{schema_text}",
+        ]
+        last_raw_text = ""
+        for attempt in range(max_retries + 1):
+            instruction = instructions[min(attempt, len(instructions) - 1)]
+            full_prompt = f"{prompt}\n\n{instruction}"
+            temp = max(0.1, temperature - (attempt * 0.1))
+            try:
+                text = await self.complete(
+                    prompt=full_prompt,
+                    system_prompt=system_prompt,
+                    temperature=temp,
+                    max_tokens=tokens,
+                )
+                last_raw_text = text
+                if not text or not text.strip():
+                    continue
+                result = _extract_json(text)
+                self._is_loaded = True
+                return result
+            except json.JSONDecodeError as e:
+                logger.warning("JSON attempt %d/%d failed: %s", attempt + 1, max_retries + 1, e)
+                continue
+            except Exception as e:
+                logger.error("JSON attempt %d error: %s", attempt + 1, e)
+                continue
+        raise json.JSONDecodeError(
+            f"No valid JSON after {max_retries + 1} attempts.",
+            last_raw_text[:300] if last_raw_text else "",
+            0,
+        )
+
+    async def stream(
+        self,
+        prompt: str,
+        system_prompt: Optional[str] = None,
+        temperature: float = 0.7,
+    ) -> AsyncIterator[str]:
+        messages = []
+        if system_prompt:
+            messages.append({"role": "system", "content": system_prompt})
+        messages.append({"role": "user", "content": prompt})
+        client = await self._ensure_client()
+        payload = {
+            "model": self._full_model_id(),
+            "messages": messages,
+            "temperature": temperature,
+            "max_tokens": 4096,
+            "stream": True,
+        }
+        async for chunk in self._stream_response(client, payload):
+            yield chunk
+        self._is_loaded = True
+
+    async def initialize(self) -> bool:
+        """No-op for HF (ready when token is set). Returns True if token present."""
+        if not self._config.token:
+            return False
+        self._is_loaded = True
+        return True
+
+    async def health_check(self) -> bool:
+        if not self._config.token:
+            return False
+        try:
+            await self.complete("Say ok", max_tokens=5, temperature=0.0)
+            self._is_loaded = True
+            self._health_checked_once = True
+            return True
+        except Exception as e:
+            logger.debug("HF health check failed: %s", e)
+            return False
+
+    @property
+    def active_model(self) -> str:
+        return self._active_model_name
+
+    @property
+    def is_loaded(self) -> bool:
+        return self._is_loaded or self._health_checked_once
+
+    def get_status(self) -> Dict[str, Any]:
+        return {
+            "loaded": self._is_loaded or self._health_checked_once,
+            "active_model": self._active_model_name,
+            "model_path": None,
+            "config": {
+                "provider": "hf",
+                "model_chain": self._model_chain,
+                "timeout": self._config.timeout_seconds,
+            },
+        }
+
+    async def close(self) -> None:
+        if self._client is not None:
+            await self._client.aclose()
+            self._client = None

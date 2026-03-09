@@ -1,19 +1,25 @@
 """
 Verify Hugging Face token (HF_TOKEN) for the Wraith backend.
 
-Loads .env from repo root (same as the API), then:
-1. Checks HF_TOKEN or HUGGINGFACE_TOKEN is set
-2. Validates token with HF whoami API
-3. Optionally tests Inference API (serverless) access
+Tries two approaches (same format our LLM provider uses):
+1. Curl-style: POST to router.huggingface.co/v1/chat/completions (stdlib urllib)
+2. OpenAI-compatible: openai.OpenAI(base_url=..., api_key=...) if 'openai' is installed
 
-Run from repo root: python scripts/verify_hf_token.py
+Whoami is optional (some tokens are inference-only and may 401 on whoami).
+
+Run from repo root: python3 scripts/verify_hf_token.py
+
+Or run separately:
+  python3 scripts/verify_hf_curl.py   # curl-style, no extra deps
+  python3 scripts/verify_hf_openai.py # needs: pip install openai
 """
 
+import json
 import os
 import sys
+import urllib.request
 from pathlib import Path
 
-# Repo root: parent of scripts/
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ENV_FILE = REPO_ROOT / ".env"
 
@@ -35,6 +41,57 @@ def load_dotenv():
                 os.environ.setdefault(key, value)
 
 
+def try_curl_style(token: str, model: str):
+    """Same as curl POST to router.huggingface.co/v1/chat/completions."""
+    url = "https://router.huggingface.co/v1/chat/completions"
+    body = json.dumps({
+        "model": model,
+        "messages": [{"role": "user", "content": "What is the capital of France?"}],
+        "stream": False,
+        "max_tokens": 50,
+    }).encode("utf-8")
+    req = urllib.request.Request(
+        url,
+        data=body,
+        method="POST",
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read().decode())
+            content = (data.get("choices") or [{}])[0].get("message", {}).get("content", "")
+            return True, (content or "OK")[:80]
+    except urllib.error.HTTPError as e:
+        return False, f"HTTP {e.code}: {e.read().decode()[:200]}"
+    except Exception as e:
+        return False, str(e)
+
+
+def try_openai_client(token: str, model: str):
+    """OpenAI-compatible client with base_url=router.huggingface.co/v1."""
+    try:
+        from openai import OpenAI
+    except ImportError:
+        return False, "openai not installed (pip install openai)"
+    try:
+        client = OpenAI(
+            base_url="https://router.huggingface.co/v1",
+            api_key=token,
+        )
+        completion = client.chat.completions.create(
+            model=model,
+            messages=[{"role": "user", "content": "What is the capital of France?"}],
+            max_tokens=50,
+        )
+        msg = completion.choices[0].message
+        return True, (getattr(msg, "content", None) or str(msg))[:80]
+    except Exception as e:
+        return False, str(e)
+
+
 def main():
     load_dotenv()
     token = os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN")
@@ -42,97 +99,71 @@ def main():
     print("Hugging Face token verification")
     print("=" * 50)
     print(f"  .env file: {ENV_FILE} ({'found' if ENV_FILE.exists() else 'NOT FOUND'})")
-    print(f"  HF_TOKEN set: {'yes' if os.getenv('HF_TOKEN') else 'no'}")
-    print(f"  HUGGINGFACE_TOKEN set: {'yes' if os.getenv('HUGGINGFACE_TOKEN') else 'no'}")
+    print(f"  HF_TOKEN set: {'yes' if (token and token.strip()) else 'no'}")
 
     if not token or not token.strip():
         print()
         print("  Result: FAIL - No token set.")
         print("  Set HF_TOKEN in .env (repo root). Create a token at:")
-        print("  https://huggingface.co/settings/tokens/new")
-        print("  Required permission: 'Make calls to the serverless Inference API'")
+        print("  https://huggingface.co/settings/tokens")
+        print("  Permission: 'Make calls to the serverless Inference API'")
         return 1
 
     print(f"  Token length: {len(token)} chars (starts with {token[:6]}...)")
 
-    # 1) Whoami - validates token is accepted by HF at all
+    model = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-14B:nscale").strip()
+    suffix = os.getenv("HF_MODEL_SUFFIX", "").strip()
+    if suffix and ":" not in model and not model.endswith(suffix):
+        model = model + suffix
+    print(f"  Model: {model}")
+    print()
+
+    # Optional: whoami (some tokens are inference-only and 401 here)
     try:
-        import urllib.request
         req = urllib.request.Request(
             "https://huggingface.co/api/whoami",
             headers={"Authorization": f"Bearer {token}"},
         )
         with urllib.request.urlopen(req, timeout=10) as resp:
             data = resp.read().decode()
-            print()
             print("  Whoami: OK (token accepted by Hugging Face)")
-            if "name" in data or "email" in data:
-                import json
+            try:
                 info = json.loads(data)
                 print(f"  Logged in as: {info.get('name') or info.get('fullname') or info.get('email', '?')}")
+            except Exception:
+                pass
     except urllib.error.HTTPError as e:
         if e.code == 401:
-            print()
-            print("  Whoami: FAIL - 401 Unauthorized.")
-            print("  The token is invalid, expired, or revoked.")
-            print("  Create a new token at: https://huggingface.co/settings/tokens")
-            return 1
-        print()
-        print(f"  Whoami: FAIL - HTTP {e.code}")
-        return 1
+            print("  Whoami: 401 (token may be inference-only; continuing to inference check)")
+        else:
+            print(f"  Whoami: HTTP {e.code}")
     except Exception as e:
-        print()
-        print(f"  Whoami: FAIL - {e}")
-        return 1
-
-    # 2) Inference API - required for Wraith analyze
+        print(f"  Whoami: {e}")
     print()
-    print("  Testing Inference API (serverless)...")
-    try:
-        import json
-        import urllib.request
-        body = json.dumps({
-            "model": "Qwen/Qwen2.5-7B-Instruct",
-            "messages": [{"role": "user", "content": "Say OK"}],
-            "max_tokens": 5,
-        }).encode()
-        req = urllib.request.Request(
-            "https://router.huggingface.co/v1/chat/completions",
-            data=body,
-            method="POST",
-            headers={
-                "Authorization": f"Bearer {token}",
-                "Content-Type": "application/json",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            print("  Inference API: OK (token has serverless inference permission)")
-    except urllib.error.HTTPError as e:
-        if e.code == 401:
-            print("  Inference API: FAIL - 401 Unauthorized.")
-            print("  Token may lack 'Make calls to the serverless Inference API' permission.")
-            print("  Create a fine-grained token with that permission:")
-            print("  https://huggingface.co/settings/tokens/new?ownUserPermissions=inference.serverless.write&tokenType=fineGrained")
-            return 1
-        if e.code == 403:
-            print("  Inference API: FAIL - 403 Forbidden (missing inference permission).")
-            print("  Add permission: 'Make calls to the serverless Inference API'")
-            return 1
-        print(f"  Inference API: FAIL - HTTP {e.code}")
-        try:
-            err_body = e.read().decode()
-            if err_body:
-                print(f"  Response: {err_body[:200]}")
-        except Exception:
-            pass
-        return 1
-    except Exception as e:
-        print(f"  Inference API: FAIL - {e}")
-        return 1
 
+    # 1) Curl-style (same as our backend: POST to router)
+    print("  [1] Curl-style (router.huggingface.co/v1/chat/completions)...")
+    ok1, msg1 = try_curl_style(token, model)
+    if ok1:
+        print("      OK -", msg1)
+    else:
+        print("      FAIL -", msg1)
     print()
-    print("  Result: Token is valid and has Inference API access.")
-    return 0
+
+    # 2) OpenAI client if available
+    print("  [2] OpenAI-compatible client...")
+    ok2, msg2 = try_openai_client(token, model)
+    if ok2:
+        print("      OK -", msg2)
+    else:
+        print("      FAIL -", msg2)
+    print()
+
+    if ok1 or ok2:
+        print("  Result: Token works with inference API (same format as Wraith backend).")
+        return 0
+    print("  Result: FAIL - Both methods failed. Check token and model (e.g. Qwen/Qwen3-14B:nscale).")
+    return 1
 
 
 if __name__ == "__main__":

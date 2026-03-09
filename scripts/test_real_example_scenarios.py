@@ -17,7 +17,7 @@ from typing import List, Optional
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from backend.src.llm.local_provider import get_initialized_provider
+from backend.src.llm import get_initialized_provider
 from backend.src.llm.prompts.parse import ParsePrompt
 from backend.src.llm.service import LLMService
 from backend.src.solvers.factory import HybridSolverFactory

@@ -1,0 +1,105 @@
+"""Unit tests for HuggingFace serverless provider (no network, mocked httpx)."""
+
+from __future__ import annotations
+
+import asyncio
+import json
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from backend.src.llm.hf_config import HFConfig
+from backend.src.llm.hf_serverless_provider import (
+    HFServerlessProvider,
+    _extract_json,
+    _strip_think_tags,
+)
+
+
+def _run(coro):
+    return asyncio.run(coro)
+
+
+def test_strip_think_tags():
+    assert _strip_think_tags("hello") == "hello"
+    assert _strip_think_tags("<think>reasoning</think>\nanswer") == "answer"
+    assert _strip_think_tags("<think>only</think>") == ""
+
+
+def test_extract_json():
+    assert _extract_json('{"a": 1}') == {"a": 1}
+    assert _extract_json('<think>\n</think>\n{"b": 2}') == {"b": 2}
+    with pytest.raises(json.JSONDecodeError):
+        _extract_json("not json")
+
+
+def test_hf_config_from_env(monkeypatch):
+    monkeypatch.setenv("HF_TOKEN", "hf_abc")
+    monkeypatch.setenv("HF_MODEL_ID", "Qwen/Qwen3-14B:nscale")
+    monkeypatch.setenv("HF_MODEL_FALLBACKS", "Qwen/Qwen3-32B:ovhcloud")
+    cfg = HFConfig.from_env()
+    assert cfg.token == "hf_abc"
+    assert cfg.model_id == "Qwen/Qwen3-14B:nscale"
+    assert "Qwen/Qwen3-32B:ovhcloud" in cfg.fallback_ids
+    assert cfg.model_chain()[0] == "Qwen/Qwen3-14B:nscale"
+
+
+def test_hf_provider_complete_mocked():
+    async def _test():
+        config = HFConfig(
+            token="hf_test",
+            model_id="Qwen/Qwen3-14B:nscale",
+            fallback_ids=[],
+            model_suffix="",
+            base_url="https://router.huggingface.co",
+            timeout_seconds=30.0,
+            max_retries=2,
+        )
+        provider = HFServerlessProvider(config=config)
+        mock_resp = MagicMock()
+        mock_resp.raise_for_status = MagicMock()
+        mock_resp.json.return_value = {
+            "choices": [{"message": {"content": "Hello"}}]
+        }
+        mock_post = AsyncMock(return_value=mock_resp)
+        with patch.object(provider, "_ensure_client", new_callable=AsyncMock) as mock_ensure:
+            mock_client = MagicMock()
+            mock_client.post = mock_post
+            mock_ensure.return_value = mock_client
+            result = await provider.complete("Hi", temperature=0.7, max_tokens=10)
+        assert result == "Hello"
+        assert provider.active_model == "Qwen/Qwen3-14B:nscale"
+        assert provider.is_loaded
+
+    _run(_test())
+
+
+def test_hf_provider_initialize():
+    async def _test():
+        config = HFConfig(
+            token="hf_ok",
+            model_id="Qwen/Qwen3-14B:nscale",
+            fallback_ids=[],
+            model_suffix="",
+            base_url="https://router.huggingface.co",
+            timeout_seconds=30.0,
+            max_retries=2,
+        )
+        provider = HFServerlessProvider(config=config)
+        ok = await provider.initialize()
+        assert ok is True
+        assert provider.is_loaded
+        config_empty = HFConfig(
+            token="",
+            model_id="Qwen/Qwen3-14B:nscale",
+            fallback_ids=[],
+            model_suffix="",
+            base_url="https://router.huggingface.co",
+            timeout_seconds=30.0,
+            max_retries=2,
+        )
+        provider_empty = HFServerlessProvider(config=config_empty)
+        ok_empty = await provider_empty.initialize()
+        assert ok_empty is False
+
+    _run(_test())
