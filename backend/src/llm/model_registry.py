@@ -39,17 +39,25 @@ class ModelConfig:
     max_output_tokens: int = 4096
 
 
-# Updated fallback chain: Qwen-7B primary for better latency/speed balance
+# Fallback chain: Qwen3-14B primary (Nscale), Qwen3-32B first fallback (OVHcloud)
 MODEL_REGISTRY: List[ModelConfig] = [
-    # PRIMARY: Qwen 2.5 7B - Fast primary with good game theory capability
+    # PRIMARY: Qwen 3 14B - Main model (use HF_MODEL_ID=Qwen/Qwen3-14B:nscale for Nscale)
     ModelConfig(
-        model_id="Qwen/Qwen2.5-7B-Instruct",
+        model_id="Qwen/Qwen3-14B",
         tier=ModelTier.PRIMARY,
         context_length=32768,
-        avg_latency_ms=1100,
+        avg_latency_ms=1200,
         max_output_tokens=4096,
     ),
-    # FALLBACK 1: Qwen 2.5 72B - Higher quality when needed
+    # FALLBACK 1: Qwen 3 32B - Fallback (use HF_MODEL_FALLBACKS=Qwen/Qwen3-32B:ovhcloud for OVHcloud)
+    ModelConfig(
+        model_id="Qwen/Qwen3-32B",
+        tier=ModelTier.FALLBACK,
+        context_length=32768,
+        avg_latency_ms=2000,
+        max_output_tokens=4096,
+    ),
+    # FALLBACK 2: Qwen 2.5 72B
     ModelConfig(
         model_id="Qwen/Qwen2.5-72B-Instruct",
         tier=ModelTier.FALLBACK,
@@ -57,7 +65,7 @@ MODEL_REGISTRY: List[ModelConfig] = [
         avg_latency_ms=900,
         max_output_tokens=8192,
     ),
-    # FALLBACK 2: Llama 3.3 70B - Very fast, good quality
+    # FALLBACK 3: Llama 3.3 70B
     ModelConfig(
         model_id="meta-llama/Llama-3.3-70B-Instruct",
         tier=ModelTier.FALLBACK,
@@ -65,7 +73,7 @@ MODEL_REGISTRY: List[ModelConfig] = [
         avg_latency_ms=300,
         max_output_tokens=4096,
     ),
-    # EMERGENCY: Llama 3 8B - Lightweight, always available
+    # EMERGENCY: Llama 3 8B
     ModelConfig(
         model_id="meta-llama/Meta-Llama-3-8B-Instruct",
         tier=ModelTier.EMERGENCY,

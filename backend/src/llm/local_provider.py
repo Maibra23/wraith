@@ -636,18 +636,5 @@ class LocalLLMProvider(LLMBase):
         )
 
 
-_provider: Optional[LocalLLMProvider] = None
-
-
-def get_llm_provider() -> LocalLLMProvider:
-    global _provider
-    if _provider is None:
-        _provider = LocalLLMProvider()
-    return _provider
-
-
-async def get_initialized_provider() -> LocalLLMProvider:
-    provider = get_llm_provider()
-    if not provider.is_loaded:
-        await provider.initialize()
-    return provider
+# get_llm_provider and get_initialized_provider live in provider_factory.py
+# so that provider selection (local vs HF) is centralized.

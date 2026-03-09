@@ -6,7 +6,7 @@
 
 | Variable | Default | Purpose | Effect |
 |----------|---------|---------|--------|
-| **WRAITH_MODEL_DIR** | `C:\wraith-llm\models` | Directory containing GGUF model files | Where the backend looks for primary and fallback models. Change if your models are in another folder. |
+| **WRAITH_MODEL_DIR** | Windows: `C:\wraith-llm\models`; Mac/Linux: `~/wraith-llm/models` | Directory containing GGUF model files | Where the backend looks for primary and fallback models. Override in .env if your models are elsewhere. |
 | **WRAITH_PRIMARY_MODEL** | `Qwen3-4B-Instruct-2507-F16.gguf` | Filename of the first model to load | If this file is missing, the fallback model is used. |
 | **WRAITH_FALLBACK_MODEL** | `Qwen3-8B-Q8_0.gguf` | Filename of the backup model | Used when the primary model fails to load or is not found. |
 | **WRAITH_CTX_SIZE** | `8192` | Context window size (tokens) | Larger values allow longer scenarios and prompts but use more VRAM/RAM. Reduce (e.g. 4096) if you run out of memory. |
@@ -22,8 +22,8 @@
 | Variable | Purpose | Effect |
 |----------|---------|--------|
 | **HF_TOKEN** | Your HuggingFace API token | Required when using HuggingFace as the LLM backend. Used for auth. |
-| **HF_MODEL_ID** | Primary HuggingFace model id (e.g. `Qwen/Qwen2.5-7B-Instruct`) | Overrides local model when the app is configured to use HuggingFace. |
-| **HF_MODEL_FALLBACKS** | Comma-separated list of fallback model ids | Used by the model registry when the primary HF model is unavailable. |
+| **HF_MODEL_ID** | Primary HuggingFace model id with provider (e.g. `Qwen/Qwen3-14B:nscale`) | Overrides local model when the app is configured to use HuggingFace. |
+| **HF_MODEL_FALLBACKS** | Comma-separated list of fallback model ids with provider (e.g. `Qwen/Qwen3-32B:ovhcloud`) | Used when the primary HF model is unavailable. |
 
 ---
 
@@ -104,7 +104,7 @@ For HuggingFace later:
 
 ```powershell
 $env:HF_TOKEN = "your_token_here"
-$env:HF_MODEL_ID = "Qwen/Qwen2.5-7B-Instruct"
+$env:HF_MODEL_ID = "Qwen/Qwen3-14B:nscale"
 ```
 
 ---

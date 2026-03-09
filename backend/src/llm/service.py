@@ -12,7 +12,7 @@ from .exceptions import (
     LLMError,
     ParsingError,
 )
-from .local_provider import LocalLLMProvider, get_initialized_provider
+from .provider_factory import get_initialized_provider
 from .prompts import (
     AssumptionPrompt,
     ClassifyPrompt,
@@ -37,14 +37,14 @@ class LLMService:
     - Solve games
     """
 
-    def __init__(self, provider: Optional[LocalLLMProvider] = None) -> None:
+    def __init__(self, provider: Optional[LLMBase] = None) -> None:
         self._provider = provider
         self.parse_prompt = ParsePrompt()
         self.classify_prompt = ClassifyPrompt()
         self.explain_prompt = ExplainPrompt()
         self.assumption_prompt = AssumptionPrompt()
 
-    async def _get_provider(self) -> LocalLLMProvider:
+    async def _get_provider(self) -> LLMBase:
         if self._provider is None:
             self._provider = await get_initialized_provider()
         return self._provider
