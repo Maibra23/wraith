@@ -21,6 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from backend.src.api.main import app
+from backend.src.api.dependencies import get_analyzer
 from backend.src.core.analyzer import AnalysisResult, AnalysisStep
 from backend.src.game_theory.definitions import GameType
 from backend.src.models.game import (
@@ -45,10 +46,39 @@ def client() -> Generator[TestClient, None, None]:
     Provide a TestClient instance for API testing.
 
     Uses module scope to avoid repeated LLM initialization attempts.
-    The app runs in degraded mode if LLM fails to load.
+    Mocks get_llm_provider and get_initialized_provider everywhere so no real LLM or env is required.
     """
-    with TestClient(app, raise_server_exceptions=False) as c:
-        yield c
+    mock_provider = create_mock_provider()
+    # Patch at use sites so routes and lifespan all get the mock (imports are already bound).
+    patches = [
+        patch("backend.src.api.main.get_llm_provider", return_value=mock_provider),
+        patch("backend.src.llm.provider_factory._use_hf", return_value=False),
+        patch("backend.src.api.dependencies.get_llm_provider", return_value=mock_provider),
+        patch("backend.src.api.routes.health.get_llm_provider", return_value=mock_provider),
+        patch(
+            "backend.src.api.dependencies.get_initialized_provider",
+            new_callable=AsyncMock,
+            return_value=mock_provider,
+        ),
+        patch(
+            "backend.src.api.routes.llm.get_initialized_provider",
+            new_callable=AsyncMock,
+            return_value=mock_provider,
+        ),
+    ]
+    with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+        with TestClient(app, raise_server_exceptions=False) as c:
+            yield c
+
+
+@pytest.fixture
+def override_analyzer(mock_analysis_result):
+    """Override get_analyzer so the route uses our mock analyzer (avoids import-time binding)."""
+    async def _get_analyzer():
+        return create_mock_analyzer(mock_analysis_result)
+    app.dependency_overrides[get_analyzer] = _get_analyzer
+    yield
+    app.dependency_overrides.pop(get_analyzer, None)
 
 
 @pytest.fixture
@@ -167,11 +197,15 @@ def mock_analysis_result(
     )
 
 
-def create_mock_analyzer(analysis_result: AnalysisResult) -> AsyncMock:
-    """Create a mock Analyzer that returns the given result."""
-    mock = AsyncMock()
-    mock.analyze = AsyncMock(return_value=analysis_result)
-    mock.refine = AsyncMock(return_value=analysis_result)
+def create_mock_analyzer(analysis_result: AnalysisResult):
+    """Create a mock Analyzer that returns the given result. Uses real async so await works."""
+    mock = MagicMock()
+    async def _analyze(_scenario: str):
+        return analysis_result
+    async def _refine(_session_id: str, _params):
+        return analysis_result
+    mock.analyze = _analyze
+    mock.refine = _refine
     return mock
 
 
@@ -285,42 +319,36 @@ class TestHealthEndpoints:
 class TestAnalyzeEndpointSuccess:
     """Tests for POST /analyze/ with valid requests."""
 
-    @patch("backend.src.api.routes.analyze.get_analyzer")
     @patch("backend.src.api.routes.analyze.get_session_store")
     @patch("backend.src.api.routes.analyze.get_provider")
     def test_analyze_valid_scenario_success(
         self,
         mock_get_provider: MagicMock,
         mock_get_session_store: MagicMock,
-        mock_get_analyzer: MagicMock,
         client: TestClient,
         valid_scenario: str,
+        override_analyzer,
         mock_analysis_result: AnalysisResult,
     ):
         """Valid scenario should return 200 with analysis result."""
-        mock_analyzer = create_mock_analyzer(mock_analysis_result)
-        mock_get_analyzer.return_value = mock_analyzer
         mock_get_session_store.return_value = MagicMock()
         mock_get_provider.return_value = create_mock_provider()
 
         response = client.post("/analyze/", json={"scenario": valid_scenario})
         assert response.status_code == 200
 
-    @patch("backend.src.api.routes.analyze.get_analyzer")
     @patch("backend.src.api.routes.analyze.get_session_store")
     @patch("backend.src.api.routes.analyze.get_provider")
     def test_analyze_returns_session_id(
         self,
         mock_get_provider: MagicMock,
         mock_get_session_store: MagicMock,
-        mock_get_analyzer: MagicMock,
         client: TestClient,
         valid_scenario: str,
+        override_analyzer,
         mock_analysis_result: AnalysisResult,
     ):
         """Response should include analysis_id (session ID)."""
-        mock_analyzer = create_mock_analyzer(mock_analysis_result)
-        mock_get_analyzer.return_value = mock_analyzer
         mock_get_session_store.return_value = MagicMock()
         mock_get_provider.return_value = create_mock_provider()
 
@@ -330,21 +358,18 @@ class TestAnalyzeEndpointSuccess:
         # Verify it's a valid UUID
         uuid.UUID(data["analysis_id"])
 
-    @patch("backend.src.api.routes.analyze.get_analyzer")
     @patch("backend.src.api.routes.analyze.get_session_store")
     @patch("backend.src.api.routes.analyze.get_provider")
     def test_analyze_returns_classification(
         self,
         mock_get_provider: MagicMock,
         mock_get_session_store: MagicMock,
-        mock_get_analyzer: MagicMock,
         client: TestClient,
         valid_scenario: str,
+        override_analyzer,
         mock_analysis_result: AnalysisResult,
     ):
         """Response should include classification with required fields."""
-        mock_analyzer = create_mock_analyzer(mock_analysis_result)
-        mock_get_analyzer.return_value = mock_analyzer
         mock_get_session_store.return_value = MagicMock()
         mock_get_provider.return_value = create_mock_provider()
 
@@ -358,21 +383,18 @@ class TestAnalyzeEndpointSuccess:
         assert "reasoning" in classification
         assert 0.0 <= classification["confidence"] <= 1.0
 
-    @patch("backend.src.api.routes.analyze.get_analyzer")
     @patch("backend.src.api.routes.analyze.get_session_store")
     @patch("backend.src.api.routes.analyze.get_provider")
     def test_analyze_returns_solution(
         self,
         mock_get_provider: MagicMock,
         mock_get_session_store: MagicMock,
-        mock_get_analyzer: MagicMock,
         client: TestClient,
         valid_scenario: str,
+        override_analyzer,
         mock_analysis_result: AnalysisResult,
     ):
         """Response should include solution with strategy and outcome."""
-        mock_analyzer = create_mock_analyzer(mock_analysis_result)
-        mock_get_analyzer.return_value = mock_analyzer
         mock_get_session_store.return_value = MagicMock()
         mock_get_provider.return_value = create_mock_provider()
 
@@ -385,21 +407,18 @@ class TestAnalyzeEndpointSuccess:
         assert "expected_outcome" in solution
         assert "equilibrium" in solution
 
-    @patch("backend.src.api.routes.analyze.get_analyzer")
     @patch("backend.src.api.routes.analyze.get_session_store")
     @patch("backend.src.api.routes.analyze.get_provider")
     def test_analyze_returns_explanation(
         self,
         mock_get_provider: MagicMock,
         mock_get_session_store: MagicMock,
-        mock_get_analyzer: MagicMock,
         client: TestClient,
         valid_scenario: str,
+        override_analyzer,
         mock_analysis_result: AnalysisResult,
     ):
         """Response should include structured explanation."""
-        mock_analyzer = create_mock_analyzer(mock_analysis_result)
-        mock_get_analyzer.return_value = mock_analyzer
         mock_get_session_store.return_value = MagicMock()
         mock_get_provider.return_value = create_mock_provider()
 
@@ -413,21 +432,18 @@ class TestAnalyzeEndpointSuccess:
         assert "action" in explanation
         assert "assumptions" in explanation
 
-    @patch("backend.src.api.routes.analyze.get_analyzer")
     @patch("backend.src.api.routes.analyze.get_session_store")
     @patch("backend.src.api.routes.analyze.get_provider")
     def test_analyze_returns_visualization(
         self,
         mock_get_provider: MagicMock,
         mock_get_session_store: MagicMock,
-        mock_get_analyzer: MagicMock,
         client: TestClient,
         valid_scenario: str,
+        override_analyzer,
         mock_analysis_result: AnalysisResult,
     ):
         """Response should include visualization data as a list."""
-        mock_analyzer = create_mock_analyzer(mock_analysis_result)
-        mock_get_analyzer.return_value = mock_analyzer
         mock_get_session_store.return_value = MagicMock()
         mock_get_provider.return_value = create_mock_provider()
 
@@ -438,21 +454,18 @@ class TestAnalyzeEndpointSuccess:
         # Visualization is a list of visualization objects
         assert isinstance(data["visualization"], list)
 
-    @patch("backend.src.api.routes.analyze.get_analyzer")
     @patch("backend.src.api.routes.analyze.get_session_store")
     @patch("backend.src.api.routes.analyze.get_provider")
     def test_analyze_returns_metadata(
         self,
         mock_get_provider: MagicMock,
         mock_get_session_store: MagicMock,
-        mock_get_analyzer: MagicMock,
         client: TestClient,
         valid_scenario: str,
+        override_analyzer,
         mock_analysis_result: AnalysisResult,
     ):
         """Response should include metadata with processing info."""
-        mock_analyzer = create_mock_analyzer(mock_analysis_result)
-        mock_get_analyzer.return_value = mock_analyzer
         mock_get_session_store.return_value = MagicMock()
         mock_get_provider.return_value = create_mock_provider()
 
@@ -466,21 +479,18 @@ class TestAnalyzeEndpointSuccess:
         assert "verification_passed" in metadata
         assert metadata["processing_time_ms"] >= 0
 
-    @patch("backend.src.api.routes.analyze.get_analyzer")
     @patch("backend.src.api.routes.analyze.get_session_store")
     @patch("backend.src.api.routes.analyze.get_provider")
     def test_analyze_returns_interactive_params(
         self,
         mock_get_provider: MagicMock,
         mock_get_session_store: MagicMock,
-        mock_get_analyzer: MagicMock,
         client: TestClient,
         valid_scenario: str,
+        override_analyzer,
         mock_analysis_result: AnalysisResult,
     ):
         """Response should include interactive parameters for what-if analysis."""
-        mock_analyzer = create_mock_analyzer(mock_analysis_result)
-        mock_get_analyzer.return_value = mock_analyzer
         mock_get_session_store.return_value = MagicMock()
         mock_get_provider.return_value = create_mock_provider()
 
@@ -557,78 +567,93 @@ class TestAnalyzeEndpointErrors:
         data = response.json()
         assert "error" in data
 
-    def test_analyze_valid_language_en(self, client: TestClient, valid_scenario: str):
+    @patch("backend.src.api.routes.analyze.get_session_store")
+    @patch("backend.src.api.routes.analyze.get_provider")
+    def test_analyze_valid_language_en(
+        self,
+        mock_get_provider: MagicMock,
+        mock_get_session_store: MagicMock,
+        client: TestClient,
+        valid_scenario: str,
+    ):
         """Language 'en' should be accepted."""
-        # This test just validates the request is accepted, mocking full response
-        with patch("backend.src.api.routes.analyze.get_analyzer") as mock_get_analyzer, \
-             patch("backend.src.api.routes.analyze.get_session_store") as mock_get_session_store, \
-             patch("backend.src.api.routes.analyze.get_provider") as mock_get_provider:
-
-            mock_result = AnalysisResult(
-                session_id=str(uuid.uuid4()),
-                success=True,
-                game_context=None,
-                classification=GameClassification(
-                    primary_classification="unknown",
-                    confidence=0.5,
-                    reasoning="Test",
-                    alternative_classifications=[],
-                    key_features=[],
-                ),
-                solution=SolverResult(success=True, solver_name="test"),
-                verification=VerificationResult(
-                    is_valid=True,
-                    reason="Test",
-                    status=VerificationStatus.SKIPPED,
-                    scope="",
-                ),
-                explanation="Test",
-                total_time_ms=100,
-            )
-            mock_get_analyzer.return_value = create_mock_analyzer(mock_result)
-            mock_get_session_store.return_value = MagicMock()
-            mock_get_provider.return_value = create_mock_provider()
-
+        mock_result = AnalysisResult(
+            session_id=str(uuid.uuid4()),
+            success=True,
+            game_context=None,
+            classification=GameClassification(
+                primary_classification="unknown",
+                confidence=0.5,
+                reasoning="Test",
+                alternative_classifications=[],
+                key_features=[],
+            ),
+            solution=SolverResult(success=True, solver_name="test"),
+            verification=VerificationResult(
+                is_valid=True,
+                reason="Test",
+                status=VerificationStatus.SKIPPED,
+                scope="",
+            ),
+            explanation="Test",
+            total_time_ms=100,
+        )
+        async def _get_analyzer():
+            return create_mock_analyzer(mock_result)
+        app.dependency_overrides[get_analyzer] = _get_analyzer
+        mock_get_session_store.return_value = MagicMock()
+        mock_get_provider.return_value = create_mock_provider()
+        try:
             response = client.post(
                 "/analyze/", json={"scenario": valid_scenario, "language": "en"}
             )
             assert response.status_code == 200
+        finally:
+            app.dependency_overrides.pop(get_analyzer, None)
 
-    def test_analyze_valid_language_sv(self, client: TestClient, valid_scenario: str):
+    @patch("backend.src.api.routes.analyze.get_session_store")
+    @patch("backend.src.api.routes.analyze.get_provider")
+    def test_analyze_valid_language_sv(
+        self,
+        mock_get_provider: MagicMock,
+        mock_get_session_store: MagicMock,
+        client: TestClient,
+        valid_scenario: str,
+    ):
         """Language 'sv' should be accepted."""
-        with patch("backend.src.api.routes.analyze.get_analyzer") as mock_get_analyzer, \
-             patch("backend.src.api.routes.analyze.get_session_store") as mock_get_session_store, \
-             patch("backend.src.api.routes.analyze.get_provider") as mock_get_provider:
-
-            mock_result = AnalysisResult(
-                session_id=str(uuid.uuid4()),
-                success=True,
-                game_context=None,
-                classification=GameClassification(
-                    primary_classification="unknown",
-                    confidence=0.5,
-                    reasoning="Test",
-                    alternative_classifications=[],
-                    key_features=[],
-                ),
-                solution=SolverResult(success=True, solver_name="test"),
-                verification=VerificationResult(
-                    is_valid=True,
-                    reason="Test",
-                    status=VerificationStatus.SKIPPED,
-                    scope="",
-                ),
-                explanation="Test",
-                total_time_ms=100,
-            )
-            mock_get_analyzer.return_value = create_mock_analyzer(mock_result)
-            mock_get_session_store.return_value = MagicMock()
-            mock_get_provider.return_value = create_mock_provider()
-
+        mock_result = AnalysisResult(
+            session_id=str(uuid.uuid4()),
+            success=True,
+            game_context=None,
+            classification=GameClassification(
+                primary_classification="unknown",
+                confidence=0.5,
+                reasoning="Test",
+                alternative_classifications=[],
+                key_features=[],
+            ),
+            solution=SolverResult(success=True, solver_name="test"),
+            verification=VerificationResult(
+                is_valid=True,
+                reason="Test",
+                status=VerificationStatus.SKIPPED,
+                scope="",
+            ),
+            explanation="Test",
+            total_time_ms=100,
+        )
+        async def _get_analyzer():
+            return create_mock_analyzer(mock_result)
+        app.dependency_overrides[get_analyzer] = _get_analyzer
+        mock_get_session_store.return_value = MagicMock()
+        mock_get_provider.return_value = create_mock_provider()
+        try:
             response = client.post(
                 "/analyze/", json={"scenario": valid_scenario, "language": "sv"}
             )
             assert response.status_code == 200
+        finally:
+            app.dependency_overrides.pop(get_analyzer, None)
 
     def test_analyze_error_response_format(self, client: TestClient):
         """Error responses should have consistent format with request_id."""
@@ -733,7 +758,7 @@ class TestRefineEndpoint:
         mock_cache = MagicMock()
         mock_get_cache.return_value = mock_cache
 
-        mock_get_analyzer.return_value = MagicMock()
+        mock_get_analyzer.return_value = AsyncMock(return_value=MagicMock())
         mock_get_provider.return_value = create_mock_provider()
 
         fake_id = str(uuid.uuid4())
