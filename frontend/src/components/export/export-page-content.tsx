@@ -14,6 +14,7 @@ import { getAnalysis } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 import {
   exportToPDF,
+  exportToPDFViaWorker,
   exportToJSON,
   exportToMarkdown,
   type PdfQualityPreset,
@@ -163,18 +164,16 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
 
   const handlePdfExport = async () => {
     if (!data) return;
-    
-    // Temporarily switch to print mode for export if not already
+
     const wasPrintMode = previewMode === "print";
     if (!wasPrintMode) {
       setPreviewMode("print");
-      // Wait for React to re-render
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    
+
     setExportProgress({ step: "Starting...", percent: 0 });
     try {
-      await exportToPDF(data, previewRef.current, {
+      await exportToPDFViaWorker(data, previewRef.current, {
         sections,
         quality,
         onProgress: (step, percent) => setExportProgress({ step, percent }),

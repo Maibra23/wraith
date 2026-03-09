@@ -333,3 +333,104 @@ export async function generatePdf(options: GeneratePdfOptions): Promise<Blob> {
   onProgress?.("Complete!", 100);
   return blob;
 }
+
+/**
+ * Payload for PDF assembly in a Web Worker (avoids blocking main thread during jsPDF work).
+ * Main thread captures to canvas and converts to blob; worker assembles pages and returns blob.
+ */
+export interface PdfWorkerPayload {
+  blob: Blob;
+  width: number;
+  height: number;
+  contentWidthMm: number;
+  contentHeightMm: number;
+  marginsLeft: number;
+  marginsTop: number;
+  jpegQuality: number;
+}
+
+/**
+ * Run the DOM-dependent capture (SVG extraction + html2canvas) and return a payload
+ * that can be sent to a Web Worker for PDF assembly. Caller is responsible for
+ * converting the canvas to a blob and passing it to the worker.
+ */
+export async function captureToPdfPayload(options: GeneratePdfOptions): Promise<{
+  canvas: HTMLCanvasElement;
+  payload: Omit<PdfWorkerPayload, "blob">;
+}> {
+  const { rootElement, quality, onProgress } = options;
+  const preset = PDF_QUALITY_PRESETS[quality];
+  const { contentWidth, contentHeight, margins } = PDF_SETTINGS;
+
+  onProgress?.("Preparing document...", 5);
+  await yieldToMain();
+
+  const html2canvas = (await import("html2canvas")).default;
+  await yieldToMain();
+
+  onProgress?.("Extracting charts...", 10);
+
+  const svgCanvasMap = await processVisualizationSvgs(
+    rootElement,
+    preset.scale,
+    (current, total) => {
+      const progress = 10 + (20 * current) / Math.max(total, 1);
+      onProgress?.(`Processing chart ${current} of ${total}...`, progress);
+    }
+  );
+  await yieldToMain();
+
+  onProgress?.("Capturing content...", 30);
+
+  const containerIndices = new Map<HTMLElement, number>();
+  const originalContainers = rootElement.querySelectorAll("[data-export-viz]");
+  originalContainers.forEach((container, index) => {
+    if (container instanceof HTMLElement) {
+      containerIndices.set(container, index);
+    }
+  });
+
+  const canvas = await html2canvas(rootElement, {
+    scale: preset.scale,
+    useCORS: true,
+    logging: false,
+    backgroundColor: "#FFFFFF",
+    windowWidth: 800,
+    onclone: (clonedDoc, clonedElement) => {
+      const clonedVizContainers = clonedElement.querySelectorAll("[data-export-viz]");
+      clonedVizContainers.forEach((clonedContainer, index) => {
+        if (!(clonedContainer instanceof HTMLElement)) return;
+        const originalContainer = originalContainers[index];
+        if (!(originalContainer instanceof HTMLElement)) return;
+        const highResCanvas = svgCanvasMap.get(originalContainer);
+        if (!highResCanvas) return;
+        const svg = clonedContainer.querySelector("svg");
+        if (svg) {
+          const img = clonedDoc.createElement("img");
+          img.src = highResCanvas.toDataURL("image/png");
+          img.style.width = "100%";
+          img.style.height = "auto";
+          svg.replaceWith(img);
+        }
+      });
+    },
+  });
+  await yieldToMain();
+
+  for (const c of svgCanvasMap.values()) {
+    releaseCanvas(c);
+  }
+  svgCanvasMap.clear();
+
+  const payload: Omit<PdfWorkerPayload, "blob"> = {
+    width: canvas.width,
+    height: canvas.height,
+    contentWidthMm: contentWidth,
+    contentHeightMm: contentHeight,
+    marginsLeft: margins.left,
+    marginsTop: margins.top,
+    jpegQuality: preset.jpegQuality,
+  };
+
+  return { canvas, payload };
+}

@@ -375,7 +375,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
         </motion.div>
       )}
 
-      <main className="pt-12">
+      <main className="pt-14 sm:pt-12">
         <AnimatePresence mode="wait">
           <motion.div
             key="content"
@@ -383,14 +383,14 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
             animate="visible"
             variants={fadeIn}
           >
-            <Container className="py-8 max-w-4xl mx-auto space-y-10 pt-14">
-              <h1 className="text-xl font-semibold text-foreground mb-2">
+            <Container className="py-8 max-w-4xl mx-auto space-y-10 pt-14 scroll-mt-20">
+              <h1 className="text-lg sm:text-xl font-semibold text-foreground mb-2">
                 Analysis Results
               </h1>
 
               {/* Section 1: Recommendation (full-width hero) */}
               <RevealSection>
-                <div id="section-1">
+                <div id="section-1" className="scroll-mt-24 sm:scroll-mt-20">
                   <h2 className="text-lg font-semibold text-foreground mb-2 flex items-center gap-2">
                     <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>1</span>
                     Recommendation
@@ -424,7 +424,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
 
               {/* Section 2: Visualizations (full-width) */}
               <RevealSection>
-                <div id="section-2">
+                <div id="section-2" className="scroll-mt-24 sm:scroll-mt-20">
                   <h2 id="section-visualizations" className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
                     <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>2</span>
                     Visualizations
@@ -447,7 +447,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
 
               {/* Section 3: Explanation (6 parts + Assumptions) */}
               <RevealSection>
-                <div id="section-3">
+                <div id="section-3" className="scroll-mt-24 sm:scroll-mt-20">
                   <h2 id="section-explanation" className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
                     <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>3</span>
                     Explanation
@@ -466,7 +466,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
 
               {/* Section 4: What-if Explorer */}
               <RevealSection>
-                <div id="section-4">
+                <div id="section-4" className="scroll-mt-24 sm:scroll-mt-20">
                   <h2 className="text-lg font-semibold text-foreground mb-2 flex items-center gap-2">
                     <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold">4</span>
                     What-if Explorer

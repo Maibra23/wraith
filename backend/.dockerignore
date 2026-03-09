@@ -1,0 +1,77 @@
+# =============================================================================
+# Docker Ignore - Wraith Backend
+# =============================================================================
+
+# Environment and secrets
+.env
+.env.*
+*.env
+secrets/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+.coverage.*
+
+# Virtual environments
+venv/
+.venv/
+ENV/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Testing
+tests/
+pytest.ini
+conftest.py
+.pytest_cache/
+
+# Documentation
+docs/
+*.md
+!requirements*.txt
+
+# Git
+.git/
+.gitignore
+
+# Logs
+logs/
+*.log
+
+# Local development
+*.local
+scripts/
+Makefile
+
+# Other Dockerfiles
+Dockerfile
+Dockerfile.prod

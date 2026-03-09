@@ -101,8 +101,8 @@ frontend/tsconfig.tsbuildinfo
 nul
 backend/nul
 
-# Test results
-results/
+# Test results (root level only, not frontend/src/components/results)
+/results/
 
 # MCP servers (local setup with node_modules)
 mcp-servers/
