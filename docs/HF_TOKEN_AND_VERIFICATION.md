@@ -180,3 +180,22 @@ Use any of these from the **repo root** (with `HF_TOKEN` set in `.env`).
 **Success:** Scripts print "OK" or "Token works with inference API". Curl returns JSON with a `choices` array. Health shows `llm.loaded: true` and `active_model` like `Qwen/Qwen3-14B:nscale`.
 
 **Failure:** Scripts print "FAIL" and often an error message (e.g. `model_not_supported` = wrong provider for that model; `Invalid username or password` = token not set or wrong in that shell).
+
+---
+
+## Cloud request count and where requests come from
+
+The HF serverless provider counts every HTTP request sent to the HuggingFace router (chat completions and streaming). You can see the total since the process started via:
+
+- **GET /health/llm** — response includes `cloud_request_count` (number of requests to the cloud LLM since backend start).
+
+### What generates cloud requests
+
+| Source | Requests per action | Notes |
+|--------|---------------------|--------|
+| **GET /health** | Previously 1 per call; now 0 after first success | Each call used to run a real "Say ok" completion. Now the backend only calls the cloud on the first successful health check; later /health responses use cached status so they do not add to the count. |
+| **POST /analyze/** (one scenario) | About 4–12+ | One parse (1–4 attempts), optional disambiguate (1), solver steps (1–4), surface_assumptions (1), explain_solution (1). Retries and fallbacks add more. |
+| **POST /analyze/{id}/refine** | About 2–6+ | Re-solve and re-explain; no parse. |
+| **POST /llm/chat** | 1 per call | Single completion. |
+
+If you see a large count (e.g. 59) with little or no use of the analyze UI, the usual cause was **repeated GET /health** (e.g. a dashboard, load balancer, or script polling /health). With the health-check change above, only the first /health after startup triggers one cloud request; further /health calls do not.

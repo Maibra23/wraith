@@ -141,6 +141,13 @@ backend-run-prod:
 
 # Run both backend and frontend in one terminal (logs from both stream together).
 # Backend must run from repo root so 'backend' package resolves. Requires Node (npx).
+# Frontend: Next.js 16 needs Node >= 20; use nvm if available so 'make dev' works with Node 18 default.
 dev:
 	@echo "Starting backend + frontend (all logs in this terminal)..."
-	@PYTHON=$$($(PYTHON_RESOLVE)); npx concurrently -k -n backend,frontend "$$PYTHON -m uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000" "cd frontend && npm run dev"
+	@PYTHON=$$($(PYTHON_RESOLVE)); \
+	NVM_SCRIPT="$${NVM_DIR:-$$HOME/.nvm}/nvm.sh"; \
+	FRONT_CMD="cd frontend && npm run dev"; \
+	if [ -f "$$NVM_SCRIPT" ]; then \
+	  FRONT_CMD=". $$NVM_SCRIPT && nvm use 22 2>/dev/null || nvm use 20 2>/dev/null || true; cd frontend && npm run dev"; \
+	fi; \
+	npx concurrently -k -n backend,frontend "$$PYTHON -m uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000" "bash -c '$$FRONT_CMD'"
