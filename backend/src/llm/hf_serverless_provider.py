@@ -128,6 +128,7 @@ class HFServerlessProvider(LLMBase):
         self._active_model_name: str = self._model_chain[0] if self._model_chain else "none"
         self._is_loaded = False
         self._health_checked_once = False
+        self._cloud_request_count: int = 0  # total requests sent to HF router (for debugging/billing)
 
     def _current_model_id(self) -> str:
         if 0 <= self._current_model_index < len(self._model_chain):
@@ -169,6 +170,7 @@ class HFServerlessProvider(LLMBase):
                 "stream": False,
             }
             try:
+                self._cloud_request_count += 1
                 resp = await client.post(HF_ROUTER_CHAT_URL, json=payload)
                 resp.raise_for_status()
                 data = resp.json()
@@ -193,6 +195,7 @@ class HFServerlessProvider(LLMBase):
         self, client: httpx.AsyncClient, payload: Dict[str, Any]
     ) -> AsyncIterator[str]:
         payload["stream"] = True
+        self._cloud_request_count += 1
         async with client.stream("POST", HF_ROUTER_CHAT_URL, json=payload) as resp:
             resp.raise_for_status()
             async for line in resp.aiter_lines():
@@ -318,6 +321,9 @@ class HFServerlessProvider(LLMBase):
     async def health_check(self) -> bool:
         if not self._config.token:
             return False
+        # Avoid calling the cloud on every /health: after first success, trust cached state.
+        if self._health_checked_once or self._is_loaded:
+            return True
         try:
             await self.complete("Say ok", max_tokens=5, temperature=0.0)
             self._is_loaded = True
@@ -340,6 +346,7 @@ class HFServerlessProvider(LLMBase):
             "loaded": self._is_loaded or self._health_checked_once,
             "active_model": self._active_model_name,
             "model_path": None,
+            "cloud_request_count": self._cloud_request_count,
             "config": {
                 "provider": "hf",
                 "model_chain": self._model_chain,
