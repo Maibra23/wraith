@@ -115,21 +115,27 @@ The Edge Function needs the same URL and service role key so it can write to the
 
 ### Step 6: Verify
 
-1. Open the deployed frontend and use the app (submit a scenario, open results, etc.).
-2. In Supabase: **Table Editor** → `analytics.events` (or your events table) and confirm new rows appear.
-3. Optional: check Edge Function logs in Supabase for `ingest-events` to confirm requests and no errors.
+1. **Backend Supabase connection:** `GET https://wraith-api.fly.dev/health/analytics` should return `client_configured: true` and `supabase_connection_ok: true`.
+2. Open the deployed frontend and use the app (submit a scenario, open results, etc.).
+3. In Supabase: **Table Editor** → `analytics.events` (or your events table) and confirm new rows appear.
+4. Optional: check Edge Function logs in Supabase for `ingest-events` to confirm requests and no errors.
 
 ---
 
 ## Summary
 
-| Where | Variables |
-|--------|-----------|
-| **Vercel (frontend)** | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` |
-| **Backend (Fly.io etc.)** | `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` |
-| **Supabase Edge Function** | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (often auto-set) |
+| Where | Variables | Status |
+|--------|-----------|--------|
+| **Vercel (frontend)** | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `NEXT_PUBLIC_ANALYTICS_ENABLED` | Configured |
+| **Backend (Fly.io)** | `SUPABASE_URL`, `ANALYTICS_ENABLED`, `ALLOWED_ORIGINS` | Configured |
+| **Supabase Edge Function** | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (auto-set) | Active |
 
-Once these are set and you redeploy frontend and backend, Supabase analytics are integrated with your deployment. Rename the Vercel project (and/or add a custom domain) as in section 1 to get a cleaner URL than `frontend-96dvdmbse-maibra23s-projects.vercel.app`.
+Vercel project renamed to `wraith-strategies`. Production URLs: `https://wraith-strategies.vercel.app` (primary), `https://wraith-strategies-maibra23s-projects.vercel.app`
+
+Note: `SUPABASE_SERVICE_KEY` (service_role key) must be set manually in Fly.io once retrieved from Supabase Dashboard -> Settings -> API -> service_role key:
+```bash
+flyctl secrets set SUPABASE_SERVICE_KEY="<service_role_key>" -a wraith-api
+```
 
 ---
 
