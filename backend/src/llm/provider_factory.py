@@ -9,15 +9,12 @@ from .hf_serverless_provider import HFServerlessProvider
 
 
 def _use_hf() -> bool:
-    """True if HuggingFace provider should be used (default when HF_TOKEN set)."""
+    """True if HuggingFace provider should be used. HF is the standard; local is opt-in only."""
     provider = (os.getenv("WRAITH_LLM_PROVIDER") or "").strip().lower()
-    token = (os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN") or "").strip()
-    if provider == "hf":
-        return bool(token)
     if provider == "local":
         return False
-    # Unset: use HF when token is present (disables local by default when HF configured)
-    return bool(token)
+    # hf or unset: use HF (standard). Local LLM is disabled until WRAITH_LLM_PROVIDER=local is set.
+    return True
 
 
 _hf_provider: HFServerlessProvider | None = None
@@ -28,6 +25,12 @@ def get_llm_provider():
     """Return the singleton LLM provider (HF or local) based on env."""
     global _hf_provider, _local_provider
     if _use_hf():
+        token = (os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN") or "").strip()
+        if not token:
+            raise RuntimeError(
+                "HuggingFace LLM is the standard and requires HF_TOKEN. "
+                "Set HF_TOKEN in .env, or set WRAITH_LLM_PROVIDER=local to use local GGUF."
+            )
         if _hf_provider is None:
             _hf_provider = HFServerlessProvider()
         return _hf_provider

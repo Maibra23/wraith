@@ -320,10 +320,10 @@ export function RecommendationCard({
         <VerificationBadge status={effectiveStatus} scope={verificationScope} />
       </div>
 
-      {/* Quick-scan strategy header (3e) */}
+      {/* Quick-scan strategy header (3e) — restrained on mobile to avoid dominating viewport */}
       {strategyName && (
-        <div className="rounded-lg bg-primary/5 border border-primary/20 px-3 sm:px-4 py-2.5 sm:py-3">
-          <p className="text-sm sm:text-base font-bold text-primary leading-snug break-words">
+        <div className="rounded-lg bg-primary/5 border border-primary/20 px-3 sm:px-4 py-2.5 sm:py-3 max-w-full min-w-0">
+          <p className="text-sm sm:text-base font-bold text-primary leading-snug break-words max-w-full">
             {strategyName}
           </p>
         </div>
@@ -371,36 +371,36 @@ export function RecommendationCard({
         </div>
       )}
 
-      {/* Confidence band (4a) — semantic label with subtle bar */}
-      <div className="pt-1">
-        <div className="flex justify-between items-center text-foreground-muted mb-2">
-          <div className="flex items-center gap-2">
-            <span className={cn("text-sm font-medium", bandCfg.color)}>
-              {bandCfg.label}
-            </span>
-            <TooltipProvider>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Info className="h-3.5 w-3.5 text-foreground-muted/60 cursor-help" />
-                </TooltipTrigger>
-                <TooltipContent side="top" className="max-w-xs">
-                  <p className="text-xs">
-                    <span className="font-medium">{confidencePct}%</span> — {bandCfg.explanation}
-                  </p>
-                </TooltipContent>
-              </Tooltip>
-            </TooltipProvider>
-          </div>
-        </div>
-        <div className="h-1.5 w-full max-w-[200px] sm:max-w-none rounded-full bg-background-elevated overflow-hidden">
-          <motion.div
-            initial={{ width: 0 }}
-            animate={{ width: `${confidencePct}%` }}
-            transition={{ duration: 0.8, ease: "easeOut", delay: 0.4 }}
-            className={cn("h-full rounded-full", bandCfg.barColor)}
-          />
-        </div>
-      </div>
+      {/* Confidence band (4a) — semantic label with subtle bar; whole block has explanatory tooltip */}
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <div className="pt-1 max-w-full cursor-help">
+              <div className="flex justify-between items-center text-foreground-muted mb-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className={cn("text-sm font-medium shrink-0", bandCfg.color)}>
+                    {bandCfg.label}
+                  </span>
+                  <Info className="h-3.5 w-3.5 text-foreground-muted/60 shrink-0" aria-hidden />
+                </div>
+              </div>
+              <div className="h-1.5 w-full max-w-full sm:max-w-[280px] rounded-full bg-background-elevated overflow-hidden">
+                <motion.div
+                  initial={{ width: 0 }}
+                  animate={{ width: `${confidencePct}%` }}
+                  transition={{ duration: 0.8, ease: "easeOut", delay: 0.4 }}
+                  className={cn("h-full rounded-full", bandCfg.barColor)}
+                />
+              </div>
+            </div>
+          </TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs">
+            <p className="text-xs">
+              <span className="font-medium">{confidencePct}%</span> — {bandCfg.explanation}
+            </p>
+          </TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
 
       {/* See in chart link */}
       {showVizLink && (
