@@ -2,26 +2,34 @@
 # Run `make help` for targets.
 # Backend: HF serverless (default when HF_TOKEN set) or local GGUF (set WRAITH_LLM_PROVIDER=local and WRAITH_MODEL_DIR).
 # Makefile works on macOS and Windows (PowerShell for backend-run-prod on Windows, shell on Mac/Linux).
-# Python: 3.11 is the standard; Make resolves python3.11 then python3 then python.
+# Python: use the standard resolution (python3.11, python3, python). On macOS only, 3.11 is the project standard; elsewhere use whatever resolves.
 
-# Detect OS for targets that differ (Windows vs Mac/Linux)
-UNAME_S := $(shell uname -s 2>/dev/null || echo Unknown)
-# Resolve Python: prefer 3.11, then python3, then python (used in recipes via PYTHON_RESOLVE)
-PYTHON_RESOLVE = command -v python3.11 2>/dev/null || command -v python3 2>/dev/null || command -v python 2>/dev/null
-ifeq ($(UNAME_S),Darwin)
-  OS = macos
-else ifeq ($(UNAME_S),Linux)
-  OS = linux
+# Detect OS without running uname on Windows (avoids "path specified" in new terminals)
+# On Windows, OS is set to Windows_NT; then we never invoke uname/shell.
+ifeq ($(OS),Windows_NT)
+  DETECTED_OS = windows
 else
-  OS = windows
+  UNAME_S := $(shell uname -s 2>/dev/null || echo Unknown)
+  ifeq ($(UNAME_S),Darwin)
+    DETECTED_OS = macos
+  else ifeq ($(UNAME_S),Linux)
+    DETECTED_OS = linux
+  else
+    DETECTED_OS = windows
+  endif
 endif
+OS = $(DETECTED_OS)
+# Resolve Python: standard order (Unix only; Windows targets use PowerShell scripts)
+PYTHON_RESOLVE = command -v python3.11 2>/dev/null || command -v python3 2>/dev/null || command -v python 2>/dev/null
 
 .PHONY: help setup-env \
-	backend-install backend-run backend-run-prod \
-	frontend-install frontend-dev frontend-build \
+	backend-install backend-run backend-run-windows backend-run-macos backend-run-linux \
+	backend-run-prod backend-run-prod-windows backend-run-prod-macos backend-run-prod-linux \
+	frontend-install frontend-dev frontend-dev-windows frontend-dev-macos frontend-dev-linux \
+	frontend-build \
 	docker-frontend docker-prod-up docker-prod-down docker-prod-ps docker-prod-logs docker-prod-build \
-	dev \
-	api-health llm-check python-check stop
+	dev dev-webpack dev-windows dev-macos dev-linux \
+	api-health llm-check python-check python-check-windows python-check-macos python-check-linux stop stop-windows stop-macos stop-linux
 
 # Default target
 help:
@@ -31,7 +39,7 @@ help:
 	@echo ""
 	@echo "  make api-health     Check backend (curl /health; backend must be running)"
 	@echo "  make llm-check      Check LLM status (curl /health/llm; backend must be running)"
-	@echo "  make python-check  Verify Python (prefers 3.11; version, path, import test). No pyenv required."
+	@echo "  make python-check  Verify Python (version, path, import test). On macOS, 3.11 is standard."
 	@echo ""
 	@echo "  make backend-install   Create venv + pip install in backend/"
 	@echo "  make backend-run       Run FastAPI backend (dev; 127.0.0.1:8000)"
@@ -42,6 +50,7 @@ help:
 	@echo "  make frontend-build   Production build"
 	@echo ""
 	@echo "  make dev              Start backend + frontend on host (one terminal). GPU works."
+	@echo "  make dev-webpack      Same as dev but frontend uses webpack instead of Turbopack (lower RAM)."
 	@echo "  make docker-frontend  Start only frontend in Docker (run backend with make backend-run in another terminal)"
 	@echo ""
 	@echo "  Docker (prod / hybrid):"
@@ -58,14 +67,20 @@ setup-env:
 	cp .env.example .env
 	@echo "Created .env - set HF_TOKEN for HuggingFace (Mac: HF-only, no local LLM). On Windows with local LLM set WRAITH_MODEL_DIR."
 
-# Verify Python (prefer 3.11). Version, path, backend import. Warns if not 3.11 (project standard).
+# Verify Python (resolution: python3.11, python3, python). On macOS only, warn if not 3.11.
 python-check:
+	@$(MAKE) python-check-$(OS)
+
+python-check-windows:
+	powershell -ExecutionPolicy Bypass -NoProfile -File scripts/python-check.ps1
+
+python-check-macos python-check-linux:
 	@PYTHON=$$($(PYTHON_RESOLVE)); \
 	if [ -z "$$PYTHON" ]; then echo "No python3.11, python3, or python found."; exit 1; fi; \
 	echo "Python version:"; $$PYTHON --version; \
 	echo "Executable:"; $$PYTHON -c "import sys; print(sys.executable)"; \
 	ver=$$($$PYTHON -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" 2>/dev/null); \
-	if [ "$$ver" != "3.11" ]; then echo "WARNING: Project standard is Python 3.11 (you have $$ver). Install: brew install python@3.11"; fi; \
+	if [ "$(OS)" = "macos" ] && [ "$$ver" != "3.11" ]; then echo "WARNING: On macOS the project standard is Python 3.11 (you have $$ver). Install: brew install python@3.11"; fi; \
 	echo "Backend import test:"; \
 	PYTHONPATH=. $$PYTHON -c "import backend.src.api.main; print('OK')"; \
 	echo "python-check passed."
@@ -81,6 +96,13 @@ llm-check:
 
 # Stop backend and frontend (by port; cross-platform via scripts/kill_dev_ports.py)
 stop:
+	@$(MAKE) stop-$(OS)
+
+stop-windows:
+	@echo "Stopping processes on ports 8000 and 3000..."
+	powershell -ExecutionPolicy Bypass -NoProfile -File scripts/stop.ps1
+
+stop-macos stop-linux:
 	@echo "Stopping processes on ports 8000 and 3000..."
 	@PYTHON=$$($(PYTHON_RESOLVE)); $$PYTHON scripts/kill_dev_ports.py 2>/dev/null || true
 	@echo "Done."
@@ -94,6 +116,12 @@ backend-install:
 
 # Run from repo root so 'backend.src' imports resolve. Use "make stop" to free port 8000.
 backend-run:
+	@$(MAKE) backend-run-$(OS)
+
+backend-run-windows:
+	powershell -ExecutionPolicy Bypass -NoProfile -File scripts/run-backend.ps1
+
+backend-run-macos backend-run-linux:
 	@PYTHON=$$($(PYTHON_RESOLVE)); $$PYTHON -m uvicorn backend.src.api.main:app --reload --host 127.0.0.1 --port 8000
 
 # Frontend
@@ -101,6 +129,12 @@ frontend-install:
 	cd frontend && npm install
 
 frontend-dev:
+	@$(MAKE) frontend-dev-$(OS)
+
+frontend-dev-windows:
+	powershell -ExecutionPolicy Bypass -NoProfile -File scripts/run-frontend.ps1
+
+frontend-dev-macos frontend-dev-linux:
 	cd frontend && npm run dev
 
 frontend-build:
@@ -134,15 +168,31 @@ docker-prod-build:
 	docker compose -f docker-compose.prod.yml up -d --build frontend
 
 # Backend for hybrid/prod: loads .env.production (if present), binds 0.0.0.0:8000.
-# Windows: scripts/start-backend.ps1 (local LLM + Redis). macOS/Linux: scripts/start-backend.sh (HF or local).
 backend-run-prod:
 	@echo "Starting backend (hybrid/prod)..."
-	@if [ "$(OS)" = "windows" ]; then powershell -ExecutionPolicy Bypass -NoProfile -File scripts/start-backend.ps1; else bash scripts/start-backend.sh; fi
+	@$(MAKE) backend-run-prod-$(OS)
+
+backend-run-prod-windows:
+	powershell -ExecutionPolicy Bypass -NoProfile -File scripts/start-backend.ps1
+
+backend-run-prod-macos backend-run-prod-linux:
+	bash scripts/start-backend.sh
 
 # Run both backend and frontend in one terminal (logs from both stream together).
 # Backend must run from repo root so 'backend' package resolves. Requires Node (npx).
-# Frontend: Next.js 16 needs Node >= 20; use nvm if available so 'make dev' works with Node 18 default.
+# Windows: scripts/start-dev.ps1. macOS/Linux: bash recipe below.
 dev:
+	@$(MAKE) dev-$(OS)
+
+dev-windows:
+	@echo "Starting backend + frontend (Windows)..."
+	powershell -ExecutionPolicy Bypass -NoProfile -File scripts/start-dev.ps1
+
+dev-webpack:
+	@echo "Starting backend + frontend (Windows, frontend with webpack)..."
+	powershell -ExecutionPolicy Bypass -NoProfile -File scripts/start-dev-webpack.ps1
+
+dev-macos dev-linux:
 	@echo "Starting backend + frontend (all logs in this terminal)..."
 	@PYTHON=$$($(PYTHON_RESOLVE)); \
 	NVM_SCRIPT="$${NVM_DIR:-$$HOME/.nvm}/nvm.sh"; \

@@ -2,7 +2,6 @@ import type { AnalysisResult } from "@/types/analysis";
 import type { ExportSections } from "@/types/export";
 import { normalizeDisplayText } from "@/lib/normalize-display-text";
 import type { PdfQualityPreset } from "@/lib/export/pdf-generator";
-import { generatePdf, captureToPdfPayload } from "@/lib/export/pdf-generator";
 
 export type { PdfQualityPreset } from "@/lib/export/pdf-generator";
 
@@ -131,103 +130,6 @@ export function exportToMarkdown(result: AnalysisResult): void {
 }
 
 /**
- * Export analysis as PDF using the print document element.
- * Uses quality presets (draft/standard/print/press), JPEG compression, and multi-page A4 output.
+ * PDF export is in @/lib/export-pdf (lazy-loaded to reduce dev memory).
+ * Use: const { exportToPDFViaWorker } = await import("@/lib/export-pdf");
  */
-export async function exportToPDF(
-  result: AnalysisResult,
-  printDocumentElement: HTMLElement | null,
-  options: PdfExportOptions
-): Promise<void> {
-  if (!printDocumentElement) {
-    throw new Error("No element to capture");
-  }
-
-  const { sections, quality = "standard", onProgress } = options;
-
-  const blob = await generatePdf({
-    rootElement: printDocumentElement,
-    quality,
-    sections,
-    onProgress,
-  });
-
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `wraith-analysis-${result.analysis_id}.pdf`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-/**
- * Export PDF using a Web Worker for assembly so the main thread stays responsive.
- * Capture (DOM) runs on main thread with progress; jsPDF assembly runs in the worker.
- * Falls back to exportToPDF if Worker or OffscreenCanvas is not supported.
- */
-export async function exportToPDFViaWorker(
-  result: AnalysisResult,
-  printDocumentElement: HTMLElement | null,
-  options: PdfExportOptions
-): Promise<void> {
-  if (!printDocumentElement) {
-    throw new Error("No element to capture");
-  }
-
-  const { sections, quality = "standard", onProgress } = options;
-
-  onProgress?.("Starting...", 0);
-  const { canvas, payload } = await captureToPdfPayload({
-    rootElement: printDocumentElement,
-    quality,
-    sections,
-    onProgress,
-  });
-
-  onProgress?.("Assembling PDF...", 85);
-
-  return new Promise((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          reject(new Error("Failed to encode document image"));
-          return;
-        }
-        if (typeof Worker === "undefined") {
-          exportToPDF(result, printDocumentElement, options).then(resolve).catch(reject);
-          return;
-        }
-        try {
-          const workerUrl = new URL("./export/pdf-worker.ts", import.meta.url);
-          const worker = new Worker(workerUrl, { type: "module" });
-          worker.postMessage({
-            ...payload,
-            blob,
-          } as import("@/lib/export/pdf-worker").PdfWorkerPayload);
-          worker.onmessage = (e: MessageEvent<{ success: boolean; blob?: Blob; error?: string }>) => {
-            worker.terminate();
-            if (e.data.success && e.data.blob) {
-              const url = URL.createObjectURL(e.data.blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `wraith-analysis-${result.analysis_id}.pdf`;
-              a.click();
-              URL.revokeObjectURL(url);
-              resolve();
-            } else {
-              reject(new Error(e.data.error ?? "PDF assembly failed"));
-            }
-          };
-          worker.onerror = () => {
-            worker.terminate();
-            exportToPDF(result, printDocumentElement, options).then(resolve).catch(reject);
-          };
-        } catch {
-          exportToPDF(result, printDocumentElement, options).then(resolve).catch(reject);
-        }
-      },
-      "image/jpeg",
-      payload.jpegQuality
-    );
-  });
-}
