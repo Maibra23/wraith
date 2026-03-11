@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { motion, useInView, AnimatePresence } from "framer-motion";
 import { Container } from "@/components/layout/container";
@@ -8,8 +9,15 @@ import { RecommendationCard } from "@/components/results/recommendation-card";
 import { GameTypeBadge } from "@/components/results/game-type-badge";
 import { ExplanationPanel } from "@/components/results/explanation-panel";
 import { AssumptionSliders } from "@/components/results/assumption-sliders";
-import { VisualizationTabs } from "@/components/visualization/visualization-tabs";
 import { InlineExportMenu } from "@/components/export/inline-export-menu";
+
+const VisualizationTabs = dynamic(
+  () =>
+    import("@/components/visualization/visualization-tabs").then((m) => ({
+      default: m.VisualizationTabs,
+    })),
+  { ssr: false }
+);
 import { StickyNav } from "@/components/results/sticky-nav";
 import {
   Tooltip,

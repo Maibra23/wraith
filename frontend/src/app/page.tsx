@@ -1,15 +1,25 @@
 "use client";
 
 import { useState } from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Container } from "@/components/layout/container";
 import { HeroSection } from "@/components/input/hero-section";
 import { ScenarioInput } from "@/components/input/scenario-input";
 import { ExampleTemplates } from "@/components/input/example-templates";
 import { AnalysisProgress } from "@/components/input/analysis-progress";
-import { GuidedWizard } from "@/components/input/guided-wizard";
-import { ValidationDialog, validateScenario } from "@/components/input/validation-dialog";
+import { validateScenario } from "@/components/input/validation-dialog";
 import { Button } from "@/components/ui/button";
+
+const GuidedWizard = dynamic(
+  () => import("@/components/input/guided-wizard").then((m) => ({ default: m.GuidedWizard })),
+  { ssr: false }
+);
+
+const ValidationDialog = dynamic(
+  () => import("@/components/input/validation-dialog").then((m) => ({ default: m.ValidationDialog })),
+  { ssr: false }
+);
 import { toast } from "@/hooks/use-toast";
 import { analyzeScenario, ApiError } from "@/lib/api";
 import { motion } from "framer-motion";
@@ -144,26 +154,18 @@ export default function InputPage() {
             <AnalysisProgress startTime={analyzeStartTime} />
           ) : (
             <motion.div
-              initial="hidden"
+              initial={false}
               animate="visible"
               variants={fadeIn}
             >
-              {/* Vertical layout: hero (with feature bullets) at top, then input and examples (order swaps on mobile so examples above fold) */}
-              <motion.div variants={slideUp}>
+              {/* Vertical layout: hero at top, then input, then examples (same order on all viewports) */}
+              <motion.div initial={false} variants={slideUp}>
                 <HeroSection />
               </motion.div>
 
               <div className="flex flex-col mt-6 md:mt-0">
-                {/* Examples: on mobile show first (above fold), on md+ show after input */}
-                <div className="order-1 md:order-2 mt-0 md:mt-12">
-                  <h2 className="text-lg font-semibold text-foreground mb-4">
-                    Or start with an example
-                  </h2>
-                  <ExampleTemplates onSelect={handleExampleSelect} />
-                </div>
-
                 {/* Input section */}
-                <motion.div variants={slideUp} className="order-2 md:order-1 mt-6 md:mt-10 max-w-2xl mx-auto space-y-5">
+                <motion.div initial={false} variants={slideUp} className="mt-6 md:mt-10 max-w-2xl mx-auto space-y-5">
                 {/* Template selector - only in beginner mode */}
                 {beginnerMode && (
                   <div className="space-y-3">
@@ -248,6 +250,14 @@ export default function InputPage() {
                   )}
                 </div>
               </motion.div>
+
+                {/* Examples: same order on all viewports, after input */}
+                <div className="mt-6 md:mt-12">
+                  <h2 className="text-lg font-semibold text-foreground mb-4">
+                    Or start with an example
+                  </h2>
+                  <ExampleTemplates onSelect={handleExampleSelect} />
+                </div>
               </div>
             </motion.div>
           )}
