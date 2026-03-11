@@ -40,12 +40,12 @@ export function WraithLogo({ className }: { className?: string }) {
 export function HeroSection() {
   return (
     <motion.section
-      initial="hidden"
+      initial={false}
       animate="visible"
       variants={fadeIn}
       className="py-8 text-center"
     >
-      <motion.div variants={slideUp} className="flex flex-col items-center justify-center mb-4">
+      <motion.div initial={false} variants={slideUp} className="flex flex-col items-center justify-center mb-4">
         <div className="relative">
           <div
             className="w-16 h-16 rounded-2xl bg-primary/20 flex items-center justify-center border border-primary/30"
@@ -60,12 +60,14 @@ export function HeroSection() {
         <span className="font-semibold text-foreground mt-3">Wraith</span>
       </motion.div>
       <motion.h1
+        initial={false}
         variants={slideUp}
         className="text-3xl sm:text-4xl font-bold text-foreground mb-2 text-center"
       >
         Decide with <span className="gradient-text">clarity</span>.
       </motion.h1>
       <motion.p
+        initial={false}
         variants={slideUp}
         className="text-foreground-muted text-sm max-w-md mx-auto text-center"
       >
