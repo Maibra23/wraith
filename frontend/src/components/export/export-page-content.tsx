@@ -12,13 +12,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { GlassCard } from "@/components/ui/glass-card";
 import { getAnalysis } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
-import {
-  exportToPDF,
-  exportToPDFViaWorker,
-  exportToJSON,
-  exportToMarkdown,
-  type PdfQualityPreset,
-} from "@/lib/export";
+import { exportToJSON, exportToMarkdown, type PdfQualityPreset } from "@/lib/export";
 import type { AnalysisResult } from "@/types/analysis";
 import type { ExportSections } from "@/types/export";
 import { sectionReveal, fadeIn } from "@/lib/animations";
@@ -173,6 +167,7 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
 
     setExportProgress({ step: "Starting...", percent: 0 });
     try {
+      const { exportToPDFViaWorker } = await import("@/lib/export-pdf");
       await exportToPDFViaWorker(data, previewRef.current, {
         sections,
         quality,

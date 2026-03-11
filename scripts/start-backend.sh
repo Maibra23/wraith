@@ -16,7 +16,7 @@ fi
 
 export PYTHONPATH="$PROJECT_ROOT"
 cd "$PROJECT_ROOT"
-# Prefer Python 3.11 (project standard), then python3, then python
+# Standard resolution: python3.11 (macOS standard), then python3, then python
 PYTHON=$(command -v python3.11 2>/dev/null || command -v python3 2>/dev/null || command -v python 2>/dev/null)
 echo "Starting backend (0.0.0.0:8000) with $PYTHON..."
 exec "$PYTHON" -m uvicorn backend.src.api.main:app --host 0.0.0.0 --port 8000 --reload
