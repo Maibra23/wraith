@@ -34,6 +34,7 @@ primary_region = "arn"  # Stockholm, Sweden
 
 # Secrets (set via: fly secrets set HF_TOKEN=xxx ALLOWED_ORIGINS=xxx)
 # - HF_TOKEN: HuggingFace API token (required)
+# - HF_TOKEN_FALLBACK: Optional second token; used on 401 when main token fails
 # - ALLOWED_ORIGINS: Comma-separated list of allowed CORS origins (required)
 # - API_KEYS: Optional API key authentication
 

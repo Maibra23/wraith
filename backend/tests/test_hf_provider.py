@@ -37,17 +37,29 @@ def test_hf_config_from_env(monkeypatch):
     monkeypatch.setenv("HF_TOKEN", "hf_abc")
     monkeypatch.setenv("HF_MODEL_ID", "Qwen/Qwen3-14B:nscale")
     monkeypatch.setenv("HF_MODEL_FALLBACKS", "Qwen/Qwen3-32B:ovhcloud")
+    for key in ("HF_TOKEN_FALLBACK", "HUGGINGFACE_TOKEN_FALLBACK", "hf_token_fallback"):
+        monkeypatch.delenv(key, raising=False)
     cfg = HFConfig.from_env()
     assert cfg.token == "hf_abc"
+    assert cfg.token_fallback == ""
     assert cfg.model_id == "Qwen/Qwen3-14B:nscale"
     assert "Qwen/Qwen3-32B:ovhcloud" in cfg.fallback_ids
     assert cfg.model_chain()[0] == "Qwen/Qwen3-14B:nscale"
+
+
+def test_hf_config_fallback_token_from_env(monkeypatch):
+    monkeypatch.setenv("HF_TOKEN", "hf_primary")
+    monkeypatch.setenv("HF_TOKEN_FALLBACK", "hf_fallback")
+    cfg = HFConfig.from_env()
+    assert cfg.token == "hf_primary"
+    assert cfg.token_fallback == "hf_fallback"
 
 
 def test_hf_provider_complete_mocked():
     async def _test():
         config = HFConfig(
             token="hf_test",
+            token_fallback="",
             model_id="Qwen/Qwen3-14B:nscale",
             fallback_ids=[],
             model_suffix="",
@@ -78,6 +90,7 @@ def test_hf_provider_initialize():
     async def _test():
         config = HFConfig(
             token="hf_ok",
+            token_fallback="",
             model_id="Qwen/Qwen3-14B:nscale",
             fallback_ids=[],
             model_suffix="",
@@ -91,6 +104,7 @@ def test_hf_provider_initialize():
         assert provider.is_loaded
         config_empty = HFConfig(
             token="",
+            token_fallback="",
             model_id="Qwen/Qwen3-14B:nscale",
             fallback_ids=[],
             model_suffix="",

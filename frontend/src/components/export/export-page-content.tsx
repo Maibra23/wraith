@@ -6,18 +6,17 @@ import { motion } from "framer-motion";
 import { Header } from "@/components/layout/header";
 import { Container } from "@/components/layout/container";
 import { ExportDocumentPreview } from "@/components/export/export-document-preview";
-import { ShareDialog } from "@/components/export/share-dialog";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { GlassCard } from "@/components/ui/glass-card";
 import { getAnalysis } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
-import { exportToJSON, exportToMarkdown, type PdfQualityPreset } from "@/lib/export";
+import { exportToJSON, type PdfQualityPreset } from "@/lib/export";
 import type { AnalysisResult } from "@/types/analysis";
 import type { ExportSections } from "@/types/export";
 import { sectionReveal, fadeIn } from "@/lib/animations";
 import { cn } from "@/lib/utils";
-import { ArrowLeft, FileDown, FileJson, FileText, Share2, Eye, Printer } from "lucide-react";
+import { ArrowLeft, FileDown, FileJson, Eye, Printer } from "lucide-react";
 
 interface ExportPageContentProps {
   sessionId: string;
@@ -96,7 +95,6 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
   const [data, setData] = React.useState<AnalysisResult | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
-  const [shareOpen, setShareOpen] = React.useState(false);
   const [sections, setSections] = React.useState<ExportSections>(DEFAULT_SECTIONS);
   const [exportProgress, setExportProgress] = React.useState<{
     step: string;
@@ -148,13 +146,6 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
   React.useEffect(() => {
     fetchAnalysis();
   }, [fetchAnalysis]);
-
-  const [shareUrl, setShareUrl] = React.useState("");
-  React.useEffect(() => {
-    if (typeof window !== "undefined") {
-      setShareUrl(`${window.location.origin}/results/${sessionId}`);
-    }
-  }, [sessionId]);
 
   const handlePdfExport = async () => {
     if (!data) return;
@@ -284,7 +275,7 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
               <div className="mb-6">
                 <h1 className="text-xl font-bold text-foreground">Export Your Analysis</h1>
                 <p className="text-sm text-foreground-muted mt-1">
-                  Create a shareable PDF, JSON, or Markdown file
+                  Create a PDF or JSON file
                 </p>
               </div>
               <SectionToggles sections={sections} onChange={setSections} />
@@ -392,45 +383,20 @@ export function ExportPageContent({ sessionId }: ExportPageContentProps) {
                   <span className="font-semibold">Download PDF</span>
                   <span className="text-xs opacity-70">Includes charts & diagrams</span>
                 </Button>
-                <div className="flex gap-3 flex-wrap">
-                  <Button
-                    variant="outline"
-                    onClick={() => data && exportToJSON(data)}
-                    disabled={!data}
-                    className="flex items-center gap-2"
-                  >
-                    <FileJson className="h-4 w-4" />
-                    JSON
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => data && exportToMarkdown(data)}
-                    disabled={!data}
-                    className="flex items-center gap-2"
-                  >
-                    <FileText className="h-4 w-4" />
-                    Markdown
-                  </Button>
-                  <Button
-                    variant="outline"
-                    onClick={() => setShareOpen(true)}
-                    disabled={!data}
-                    className="flex items-center gap-2"
-                  >
-                    <Share2 className="h-4 w-4" />
-                    Share
-                  </Button>
-                </div>
+                <Button
+                  variant="outline"
+                  onClick={() => data && exportToJSON(data)}
+                  disabled={!data}
+                  className="flex items-center gap-2"
+                >
+                  <FileJson className="h-4 w-4" />
+                  JSON
+                </Button>
               </div>
             </motion.div>
           </Container>
         </motion.div>
       </main>
-      <ShareDialog
-        open={shareOpen}
-        onOpenChange={setShareOpen}
-        shareUrl={shareUrl}
-      />
     </div>
   );
 }

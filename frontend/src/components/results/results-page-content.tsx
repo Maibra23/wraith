@@ -38,7 +38,7 @@ import { toast } from "@/hooks/use-toast";
 import type { AnalysisResult, EquilibriumResult } from "@/types/analysis";
 import { sectionReveal, fadeIn, heroEntrance, highlightPulse } from "@/lib/animations";
 import { GlassCard } from "@/components/ui/glass-card";
-import { ArrowLeft, AlertTriangle, X, HelpCircle, AlertCircle } from "lucide-react";
+import { ArrowLeft, AlertTriangle, X } from "lucide-react";
 
 interface ResultsPageContentProps {
   sessionId: string;
@@ -325,10 +325,11 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Sticky navigation header */}
+      {/* Sticky navigation header; hide What-if nav item when no adjustable params */}
       <StickyNav
         classification={classification}
         confidence={classification.confidence}
+        showWhatIf={Object.keys(interactive_params).length > 0}
       />
 
       {/* Floating controls: back + export */}
@@ -472,74 +473,42 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                 </div>
               </RevealSection>
 
-              {/* Section 4: What-if Explorer */}
-              <RevealSection>
-                <div id="section-4" className="scroll-mt-24 sm:scroll-mt-20">
-                  <h2 className="text-lg font-semibold text-foreground mb-2 flex items-center gap-2">
-                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold">4</span>
-                    What-if Explorer
-                    {Object.keys(interactive_params).length > 0 && (
-                      <span className="text-xs font-normal text-primary bg-primary/10 rounded-full px-2 py-0.5">
-                        {Object.keys(interactive_params).length} parameter{Object.keys(interactive_params).length !== 1 ? "s" : ""}
-                      </span>
-                    )}
-                    {/* How-to-use tooltip */}
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <button type="button" className="inline-flex items-center justify-center rounded-full p-0.5 text-foreground-muted/50 hover:text-foreground-muted transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50" aria-label="How to use the What-if Explorer">
-                            <HelpCircle className="h-4 w-4" />
-                          </button>
-                        </TooltipTrigger>
-                        <TooltipContent side="bottom" className="max-w-xs space-y-1">
-                          <p className="text-xs font-medium text-foreground">How to use</p>
-                          <p className="text-xs text-foreground-muted">Move the sliders to change your assumptions, then click <span className="font-medium text-foreground">Re-analyze</span> to see how the outcome changes.</p>
-                          <p className="text-xs text-foreground-muted">Any changes to payoffs or strategy will appear below the button.</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                    {/* Limitations + recommendations tooltip */}
+              {/* Section 4: Adjust assumptions — only when backend provides interactive params */}
+              {Object.keys(interactive_params).length > 0 && (
+                <RevealSection>
+                  <div id="section-4" className="scroll-mt-24 sm:scroll-mt-20">
                     {(() => {
                       const compat = getCompatInfo(classification.primary_classification);
                       return (
-                        <TooltipProvider>
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <button type="button" className={`inline-flex items-center justify-center rounded-full p-0.5 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 ${compat.level === "full" ? "text-emerald-400/60 hover:text-emerald-400" : compat.level === "partial" ? "text-amber-400/60 hover:text-amber-400" : "text-red-400/60 hover:text-red-400"}`} aria-label="What-if compatibility and limitations">
-                                <AlertCircle className="h-4 w-4" />
-                              </button>
-                            </TooltipTrigger>
-                            <TooltipContent side="bottom" className="max-w-xs space-y-2">
-                              <div className="flex items-center gap-1.5">
-                                <span className={`text-xs font-semibold ${compat.badgeColor}`}>{compat.badge}</span>
-                                <span className="text-xs text-foreground-muted">for this game type</span>
-                              </div>
-                              <p className="text-xs text-foreground-muted">{compat.limitation}</p>
-                              <div className="border-t border-zinc-700/50 pt-1.5">
-                                <p className="text-xs text-foreground-muted"><span className="font-medium text-foreground">Next step:</span> {compat.nextStep}</p>
-                              </div>
-                            </TooltipContent>
-                          </Tooltip>
-                        </TooltipProvider>
+                        <>
+                          <h2 className="text-lg font-semibold text-foreground mb-2 flex flex-wrap items-center gap-2">
+                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold">4</span>
+                            Adjust assumptions
+                            <span className="text-xs font-normal text-primary bg-primary/10 rounded-full px-2 py-0.5">
+                              {Object.keys(interactive_params).length} parameter{Object.keys(interactive_params).length !== 1 ? "s" : ""}
+                            </span>
+                            <span className={`text-xs font-medium ${compat.badgeColor}`}>
+                              {compat.badge}
+                            </span>
+                          </h2>
+                          <p className="text-sm text-foreground-muted mb-4">
+                            Move the sliders, then click Re-analyze to see how the outcome changes.
+                          </p>
+                        </>
                       );
                     })()}
-                  </h2>
-                  {Object.keys(interactive_params).length > 0 && (
-                    <p className="text-sm text-foreground-muted mb-4">
-                      Change an assumption and see how the outcome shifts.
-                    </p>
-                  )}
-                  <AssumptionSliders
-                    key={data.analysis_id}
-                    parameters={interactive_params}
-                    onRefine={handleRefine}
-                    isRefining={refining}
-                    previousEquilibrium={previousEquilibrium}
-                    currentEquilibrium={solution.equilibrium}
-                    sessionId={sessionId}
-                  />
-                </div>
-              </RevealSection>
+                    <AssumptionSliders
+                      key={data.analysis_id}
+                      parameters={interactive_params}
+                      onRefine={handleRefine}
+                      isRefining={refining}
+                      previousEquilibrium={previousEquilibrium}
+                      currentEquilibrium={solution.equilibrium}
+                      sessionId={sessionId}
+                    />
+                  </div>
+                </RevealSection>
+              )}
 
             </Container>
           </motion.div>

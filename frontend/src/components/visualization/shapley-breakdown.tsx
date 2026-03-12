@@ -15,7 +15,8 @@ import {
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
-import { formatDisplayNumber, formatDisplayPercent } from "@/lib/format-display-number";
+import { formatDisplayNumber, formatDisplayPercent, formatDisplayPercentFrom100 } from "@/lib/format-display-number";
+import { PRINT_COLORS } from "@/lib/export/print-styles";
 
 const COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#ec4899", "#06b6d4"];
 
@@ -29,45 +30,54 @@ interface ShapleyBreakdownProps {
   players: ShapleyPlayer[];
   grandCoalitionValue: number;
   className?: string;
+  printMode?: boolean;
 }
 
 export function ShapleyBreakdown({
   players,
   grandCoalitionValue,
   className,
+  printMode = false,
 }: ShapleyBreakdownProps) {
   const allZeros =
     players.length === 0 ||
     (grandCoalitionValue === 0 && players.every((p) => p.value === 0));
 
-  // Validate that Shapley values sum to grand coalition value
   const shapleySum = players.reduce((sum, p) => sum + p.value, 0);
   const sumDifference = Math.abs(shapleySum - grandCoalitionValue);
-  // Use relative tolerance for large values, absolute tolerance for small values
   const tolerance = Math.max(0.01, grandCoalitionValue * 0.001);
   const hasSumMismatch = grandCoalitionValue > 0 && sumDifference > tolerance;
 
+  const gridStroke = printMode ? PRINT_COLORS.border : "#27272a";
+  const axisStroke = printMode ? PRINT_COLORS.border : "#52525b";
+  const tickFill = printMode ? PRINT_COLORS.text.primary : "#a1a1aa";
+  const tooltipBg = printMode ? PRINT_COLORS.background : "#27272a";
+  const tooltipBorder = printMode ? PRINT_COLORS.border : "#3f3f46";
+
+  const EmptyWrap = printMode ? "div" : GlassCard;
+  const emptyStyle = printMode ? { backgroundColor: "#f9fafb", border: `1px solid ${PRINT_COLORS.border}`, borderRadius: "0.75rem", color: PRINT_COLORS.text.muted } : undefined;
+
   if (players.length === 0) {
     return (
-      <GlassCard className={cn("p-8 text-center text-sm text-foreground-muted", className)}>
+      <EmptyWrap className={cn("p-8 text-center text-sm", !printMode && "text-foreground-muted", className)} style={emptyStyle}>
         No Shapley value data available.
-      </GlassCard>
+      </EmptyWrap>
     );
   }
 
   if (allZeros) {
     return (
-      <GlassCard className={cn("p-8 text-center space-y-2", className)}>
-        <p className="text-sm font-medium text-foreground">
+      <EmptyWrap className={cn("p-8 text-center space-y-2", className)} style={emptyStyle}>
+        <p className={cn("text-sm font-medium", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
           No coalition value data was extracted
         </p>
-        <p className="text-sm text-foreground-muted max-w-md mx-auto">
+        <p className={cn("text-sm max-w-md mx-auto", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
           For cost sharing and coalition games, describe coalition values in your scenario,
           e.g. &ldquo;If all three cooperate, total value is 100&rdquo; or
           &ldquo;Maya and James together get 60, grand coalition gets 100&rdquo;.
           Use player names or IDs (player_1, player_2) in the outcome.
         </p>
-      </GlassCard>
+      </EmptyWrap>
     );
   }
 
@@ -82,22 +92,23 @@ export function ShapleyBreakdown({
     value: p.value,
   }));
 
+  const Wrapper = printMode ? "div" : GlassCard;
+  const wrapperStyle = printMode ? { backgroundColor: "#f9fafb", border: `1px solid ${PRINT_COLORS.border}`, borderRadius: "0.75rem" } : undefined;
+
   return (
-    <GlassCard className={cn("p-4 space-y-4", className)}>
-      {/* Grand coalition header */}
+    <Wrapper className={cn("p-4 space-y-4", className)} style={wrapperStyle}>
       <div className="flex items-center justify-between px-2">
-        <span className="text-xs font-medium text-foreground-muted uppercase tracking-wider">
+        <span className={cn("text-xs font-medium uppercase tracking-wider", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
           Grand Coalition Value
         </span>
-        <span className="text-lg font-semibold text-foreground">
+        <span className={cn("text-lg font-semibold", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
           {formatDisplayNumber(grandCoalitionValue)}
         </span>
       </div>
 
-      {/* Sum validation warning */}
       {hasSumMismatch && (
-        <div className="mx-2 rounded-md bg-amber-500/10 border border-amber-500/30 px-3 py-2">
-          <p className="text-xs text-amber-400">
+        <div className={cn("mx-2 rounded-md border px-3 py-2", !printMode && "bg-amber-500/10 border-amber-500/30")} style={printMode ? { backgroundColor: "#fef3c7", borderColor: PRINT_COLORS.accent.warning } : undefined}>
+          <p className={cn("text-xs", !printMode && "text-amber-400")} style={printMode ? { color: PRINT_COLORS.accent.warning } : undefined}>
             <span className="font-medium">Note:</span> Shapley values sum to{" "}
             {formatDisplayNumber(shapleySum)} (difference of{" "}
             {formatDisplayNumber(sumDifference)} from grand coalition value).
@@ -111,35 +122,35 @@ export function ShapleyBreakdown({
         <div>
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={barData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+              <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
               <XAxis
                 dataKey="name"
-                tick={{ fill: "#a1a1aa", fontSize: 11 }}
-                stroke="#52525b"
+                tick={{ fill: tickFill, fontSize: 11 }}
+                stroke={axisStroke}
               />
               <YAxis
-                tick={{ fill: "#a1a1aa", fontSize: 11 }}
-                stroke="#52525b"
+                tick={{ fill: tickFill, fontSize: 11 }}
+                stroke={axisStroke}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#27272a",
-                  border: "1px solid #3f3f46",
+                  backgroundColor: tooltipBg,
+                  border: `1px solid ${tooltipBorder}`,
                   borderRadius: "8px",
                   fontSize: 12,
                 }}
-                labelStyle={{ color: "#fafafa" }}
-                itemStyle={{ color: "#e4e4e7" }}
+                labelStyle={{ color: printMode ? PRINT_COLORS.text.primary : "#fafafa" }}
+                itemStyle={{ color: printMode ? PRINT_COLORS.text.secondary : "#e4e4e7" }}
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
                   const pt = payload[0]?.payload as { name?: string; value?: number; percentage?: number } | undefined;
                   if (!pt) return null;
                   return (
-                    <div className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs shadow-lg">
-                      <p className="font-medium text-zinc-200 mb-1">{pt.name}</p>
-                      <p className="text-zinc-300">Shapley Value: {pt.value != null ? formatDisplayNumber(pt.value) : "n/a"}</p>
+                    <div className={cn("rounded-lg border px-3 py-2 text-xs shadow-lg", !printMode && "border-zinc-700 bg-zinc-800")} style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: PRINT_COLORS.background } : undefined}>
+                      <p className={cn("font-medium mb-1", !printMode && "text-zinc-200")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{pt.name}</p>
+                      <p style={printMode ? { color: PRINT_COLORS.text.secondary } : undefined}>Shapley Value: {pt.value != null ? formatDisplayNumber(pt.value) : "n/a"}</p>
                       {pt.percentage != null && (
-                        <p className="text-zinc-400">Share: {formatDisplayPercent(pt.percentage)}</p>
+                        <p className={cn("", !printMode && "text-zinc-400")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>Share: {formatDisplayPercentFrom100(pt.percentage)}</p>
                       )}
                     </div>
                   );
@@ -178,13 +189,13 @@ export function ShapleyBreakdown({
               </Pie>
               <Tooltip
                 contentStyle={{
-                  backgroundColor: "#27272a",
-                  border: "1px solid #3f3f46",
+                  backgroundColor: tooltipBg,
+                  border: `1px solid ${tooltipBorder}`,
                   borderRadius: "8px",
                   fontSize: 12,
                 }}
-                labelStyle={{ color: "#fafafa" }}
-                itemStyle={{ color: "#e4e4e7" }}
+                labelStyle={{ color: printMode ? PRINT_COLORS.text.primary : "#fafafa" }}
+                itemStyle={{ color: printMode ? PRINT_COLORS.text.secondary : "#e4e4e7" }}
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
                   const pt = payload[0]?.payload as { name?: string; value?: number } | undefined;
@@ -192,10 +203,10 @@ export function ShapleyBreakdown({
                   const total = grandCoalitionValue || 1;
                   const pct = pt.value != null ? (pt.value / total) * 100 : 0;
                   return (
-                    <div className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs shadow-lg">
-                      <p className="font-medium text-zinc-200 mb-1">{pt.name}</p>
-                      <p className="text-zinc-300">Value: {pt.value != null ? formatDisplayNumber(pt.value) : "n/a"}</p>
-                      <p className="text-zinc-400">Share: {formatDisplayPercent(pct)}</p>
+                    <div className={cn("rounded-lg border px-3 py-2 text-xs shadow-lg", !printMode && "border-zinc-700 bg-zinc-800")} style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: PRINT_COLORS.background } : undefined}>
+                      <p className={cn("font-medium mb-1", !printMode && "text-zinc-200")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{pt.name}</p>
+                      <p style={printMode ? { color: PRINT_COLORS.text.secondary } : undefined}>Value: {pt.value != null ? formatDisplayNumber(pt.value) : "n/a"}</p>
+                      <p className={cn("", !printMode && "text-zinc-400")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>Share: {formatDisplayPercentFrom100(pct)}</p>
                     </div>
                   );
                 }}
@@ -205,26 +216,26 @@ export function ShapleyBreakdown({
         </div>
       </div>
 
-      {/* Player cards */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 px-1">
         {players.map((p, i) => (
           <div
             key={p.player}
-            className="flex items-center gap-2 rounded-lg border border-zinc-700/50 bg-zinc-800/40 px-3 py-2"
+            className={cn("flex items-center gap-2 rounded-lg border px-3 py-2", !printMode && "border-zinc-700/50 bg-zinc-800/40")}
+            style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: "#f3f4f6" } : undefined}
           >
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0"
               style={{ backgroundColor: COLORS[i % COLORS.length] }}
             />
             <div className="min-w-0">
-              <p className="text-xs font-medium text-foreground truncate">{p.player}</p>
-              <p className="text-xs text-foreground-muted">
-                {formatDisplayNumber(p.value)} ({formatDisplayPercent(p.percentage)})
+              <p className={cn("text-xs font-medium truncate", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{p.player}</p>
+              <p className={cn("text-xs", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
+                {formatDisplayNumber(p.value)} ({formatDisplayPercentFrom100(p.percentage)})
               </p>
             </div>
           </div>
         ))}
       </div>
-    </GlassCard>
+    </Wrapper>
   );
 }

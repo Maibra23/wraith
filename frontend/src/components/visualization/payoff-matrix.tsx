@@ -3,6 +3,7 @@
 import * as React from "react";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { PRINT_COLORS } from "@/lib/export/print-styles";
 import { formatDisplayNumber } from "@/lib/format-display-number";
 import { Star } from "lucide-react";
 import type { EquilibriumResult } from "@/types/analysis";
@@ -33,6 +34,8 @@ interface PayoffMatrixProps {
   player2Label?: string;
   extraPlayers?: ExtraPlayer[];
   className?: string;
+  /** When true, use print-optimized (white background) styling. */
+  printMode?: boolean;
 }
 
 /**
@@ -135,6 +138,7 @@ export function PayoffMatrix({
   player2Label = "Player 2",
   extraPlayers,
   className,
+  printMode = false,
 }: PayoffMatrixProps) {
   const isPulsing = pulseEquilibrium != null && equilibrium != null && pulseEquilibrium === equilibrium;
   const [hovered, setHovered] = React.useState<{
@@ -149,12 +153,19 @@ export function PayoffMatrix({
     [equilibrium, rows, cols, cells, player1Id, player2Id]
   );
 
+  const wrapperClassName = cn("w-full max-w-full p-4 overflow-x-auto", className);
+  const Wrapper = printMode ? "div" : GlassCard;
+  const wrapperStyle = printMode ? { backgroundColor: "#f9fafb", border: `1px solid ${PRINT_COLORS.border}`, borderRadius: "0.75rem" } : undefined;
+
   return (
-    <GlassCard className={cn("w-full max-w-full p-4 overflow-x-auto", className)}>
+    <Wrapper className={wrapperClassName} style={wrapperStyle}>
       {/* Multi-player context note */}
       {hasExtraPlayers && (
-        <div className="mb-3 rounded-md border border-amber-800/30 bg-amber-950/20 px-3 py-2.5 space-y-1">
-          <p className="text-xs font-medium text-amber-400/90">
+        <div
+          className={cn("mb-3 rounded-md border px-3 py-2.5 space-y-1", !printMode && "border-amber-800/30 bg-amber-950/20")}
+          style={printMode ? { borderColor: PRINT_COLORS.accent.warning, backgroundColor: "#fef3c7" } : undefined}
+        >
+          <p className={cn("text-xs font-medium", !printMode && "text-amber-400/90")} style={printMode ? { color: PRINT_COLORS.accent.warning } : undefined}>
             Multi-player game: Showing 2-player slice
           </p>
           <p className="text-xs text-foreground-muted">
@@ -191,8 +202,8 @@ export function PayoffMatrix({
           {/* Row 0: Player 2 label spanning above column strategies */}
           <div className="col-span-2" /> {/* Empty space for Player 1 label area */}
           <div
-            className="text-xs font-medium text-amber-400 py-1"
-            style={{ gridColumn: `span ${cols.length}` }}
+            className={cn("text-xs font-medium py-1", !printMode && "text-amber-400")}
+            style={{ gridColumn: `span ${cols.length}`, ...(printMode ? { color: PRINT_COLORS.text.primary } : {}) }}
           >
             {player2Label}
           </div>
@@ -203,7 +214,8 @@ export function PayoffMatrix({
           {cols.map((col, j) => (
             <div
               key={j}
-              className="text-xs font-medium truncate px-1.5 py-1 text-amber-400/90"
+              className={cn("text-xs font-medium truncate px-1.5 py-1", !printMode && "text-amber-400/90")}
+              style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}
               title={col}
             >
               {col}
@@ -216,8 +228,8 @@ export function PayoffMatrix({
               {/* Player 1 label - only on first row, spans all rows */}
               {i === 0 && (
                 <div
-                  className="flex items-center justify-center text-xs font-medium text-blue-400 pr-2"
-                  style={{ gridRow: `span ${rows.length}` }}
+                  className={cn("flex items-center justify-center text-xs font-medium pr-2", !printMode && "text-blue-400")}
+                  style={{ gridRow: `span ${rows.length}`, ...(printMode ? { color: PRINT_COLORS.accent.primary } : {}) }}
                 >
                   <span
                     style={{
@@ -232,7 +244,8 @@ export function PayoffMatrix({
               )}
               {/* Row strategy label */}
               <div
-                className="text-xs font-medium truncate py-1.5 pr-2 flex items-center justify-end text-blue-400/90"
+                className={cn("text-xs font-medium truncate py-1.5 pr-2 flex items-center justify-end", !printMode && "text-blue-400/90")}
+                style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined}
                 title={rowLabel}
               >
                 {rowLabel}
@@ -266,21 +279,29 @@ export function PayoffMatrix({
                   ([, v]) => typeof v === "number"
                 );
 
+                const cellStyle = printMode
+                  ? {
+                      borderColor: PRINT_COLORS.border,
+                      backgroundColor: isEq ? "#eff6ff" : isPositiveVsEq ? "#d1fae5" : "#f3f4f6",
+                      ...(isEq && { boxShadow: `0 0 0 2px ${PRINT_COLORS.accent.primary}` }),
+                    }
+                  : undefined;
                 return (
                   <div
                     key={j}
                     className={cn(
                       "border rounded-md p-2 min-h-[44px] min-w-[56px] flex flex-col justify-center transition-colors cursor-default",
-                      isEq
+                      !printMode && (isEq
                         ? "border-zinc-300/60 bg-zinc-400/15 ring-2 ring-zinc-300/40 shadow-md shadow-zinc-950/50"
                         : isPositiveVsEq
                           ? "border-zinc-600/60 bg-emerald-950/20 hover:bg-emerald-950/30"
                           : isNegativeVsEq
                             ? "border-zinc-700/50 bg-zinc-800/50 hover:bg-zinc-800/70"
-                            : "border-zinc-700/50 bg-zinc-800/40 hover:bg-zinc-800/70",
-                      isHovered && !isEq && "ring-1 ring-primary/50",
-                      isEq && isPulsing && "ring-2 ring-primary/60 animate-pulse"
+                            : "border-zinc-700/50 bg-zinc-800/40 hover:bg-zinc-800/70"),
+                      !printMode && isHovered && !isEq && "ring-1 ring-primary/50",
+                      !printMode && isEq && isPulsing && "ring-2 ring-primary/60 animate-pulse"
                     )}
+                    style={cellStyle}
                     onMouseEnter={() =>
                       setHovered({ row: i, col: j, data: cell })
                     }
@@ -295,10 +316,11 @@ export function PayoffMatrix({
                     <span
                       className={cn(
                         "text-xs tabular-nums",
-                        isEq && "font-semibold text-zinc-200",
-                        isPositiveVsEq && !isEq && "text-emerald-400/90",
-                        isNegativeVsEq && "text-foreground-muted"
+                        !printMode && isEq && "font-semibold text-zinc-200",
+                        !printMode && isPositiveVsEq && !isEq && "text-emerald-400/90",
+                        !printMode && isNegativeVsEq && "text-foreground-muted"
                       )}
+                      style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}
                     >
                       {typeof cell.p1 === "number" && <span>{formatDisplayNumber(cell.p1)}</span>}
                       {typeof cell.p1 === "number" &&
@@ -318,8 +340,8 @@ export function PayoffMatrix({
                       )}
                     </span>
                     {isEq && (
-                      <span className="text-[10px] font-medium text-zinc-300 mt-0.5 flex items-center justify-center gap-1">
-                        <Star className="h-2.5 w-2.5 fill-zinc-400" />
+                      <span className={cn("text-[10px] font-medium mt-0.5 flex items-center justify-center gap-1", !printMode && "text-zinc-300")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
+                        <Star className={cn("h-2.5 w-2.5", !printMode && "fill-zinc-400")} style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined} />
                         Best outcome
                       </span>
                     )}
@@ -341,7 +363,7 @@ export function PayoffMatrix({
 
       {/* Hover details with deviation analysis */}
       {hovered && (
-        <div className="mt-3 p-2.5 rounded-md bg-background-elevated text-xs text-foreground-muted space-y-1.5">
+        <div className={cn("mt-3 p-2.5 rounded-md text-xs space-y-1.5", !printMode && "bg-background-elevated text-foreground-muted")} style={printMode ? { backgroundColor: "#f3f4f6", color: PRINT_COLORS.text.muted } : undefined}>
           <div>
             <span className="font-medium text-foreground">
               {rows[hovered.row]} vs {cols[hovered.col]}
@@ -400,6 +422,6 @@ export function PayoffMatrix({
             })()}
         </div>
       )}
-    </GlassCard>
+    </Wrapper>
   );
 }

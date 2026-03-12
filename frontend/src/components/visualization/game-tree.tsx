@@ -4,6 +4,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { PRINT_COLORS } from "@/lib/export/print-styles";
 import { formatDisplayNumber } from "@/lib/format-display-number";
 import type { GameTreeNode, GameTreeEdge } from "@/types/analysis";
 
@@ -261,14 +262,13 @@ interface TipState {
   isEq?: boolean;
 }
 
-function Tooltip({ t }: { t: TipState }) {
+function Tooltip({ t, printMode }: { t: TipState; printMode?: boolean }) {
   const W = 240;
   const MARGIN = 10;
   const vw = typeof window !== "undefined" ? window.innerWidth : 800;
   const vh = typeof window !== "undefined" ? window.innerHeight : 600;
 
   const left = clamp(t.vx - W / 2, MARGIN, vw - W - MARGIN);
-  // Prefer above cursor; flip below if near top of viewport
   const top = t.vy > 140 ? t.vy - 120 : t.vy + 22;
 
   const el = (
@@ -280,10 +280,10 @@ function Tooltip({ t }: { t: TipState }) {
         width: W,
         zIndex: 9999,
         pointerEvents: "none",
+        ...(printMode ? { backgroundColor: PRINT_COLORS.background, border: `1px solid ${PRINT_COLORS.border}`, borderRadius: "0.75rem", padding: 14, boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)" } : {}),
       }}
-      className="rounded-xl border border-white/10 bg-[#111113]/95 backdrop-blur-md p-3.5 shadow-2xl"
+      className={cn(!printMode && "rounded-xl border border-white/10 bg-[#111113]/95 backdrop-blur-md p-3.5 shadow-2xl")}
     >
-      {/* Code badge + title */}
       <div className="flex items-start gap-2 mb-2">
         <span
           className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-mono font-bold leading-tight"
@@ -291,39 +291,35 @@ function Tooltip({ t }: { t: TipState }) {
         >
           {t.code}
         </span>
-        <span className="min-w-0 text-[11px] font-medium text-zinc-200 leading-snug break-words">
+        <span className={cn("min-w-0 text-[11px] font-medium leading-snug break-words", !printMode && "text-zinc-200")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
           {t.title}
         </span>
       </div>
 
-      {/* Detail lines */}
       {t.lines.map((line, i) => (
-        <p key={i} className="text-[10px] text-zinc-400 leading-relaxed mt-0.5">{line}</p>
+        <p key={i} className={cn("text-[10px] leading-relaxed mt-0.5", !printMode && "text-zinc-400")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>{line}</p>
       ))}
 
-      {/* Belief probability bar */}
       {t.prob != null && (
         <div className="mt-2.5">
-          <div className="flex justify-between text-[9px] text-zinc-500 mb-1">
+          <div className={cn("flex justify-between text-[9px] mb-1", !printMode && "text-zinc-500")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
             <span>Posterior confidence</span>
             <span className="font-mono">{Math.round(t.prob * 100)}%</span>
           </div>
-          <div className="h-1.5 rounded-full bg-white/10 overflow-hidden">
+          <div className={cn("h-1.5 rounded-full overflow-hidden", !printMode && "bg-white/10")} style={printMode ? { backgroundColor: "#e5e7eb" } : undefined}>
             <div
               className="h-full rounded-full"
               style={{
                 width: `${Math.round(t.prob * 100)}%`,
-                background:
-                  t.prob >= 0.7 ? "#22c55e" : t.prob >= 0.4 ? "#eab308" : "#ef4444",
+                background: t.prob >= 0.7 ? "#22c55e" : t.prob >= 0.4 ? "#eab308" : "#ef4444",
               }}
             />
           </div>
         </div>
       )}
 
-      {/* Equilibrium indicator */}
       {t.isEq && (
-        <div className="mt-2 flex items-center gap-1.5 text-[9px] font-semibold text-blue-400">
+        <div className={cn("mt-2 flex items-center gap-1.5 text-[9px] font-semibold", !printMode && "text-blue-400")} style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined}>
           <span className="text-[8px]">&#9670;</span>
           <span>Equilibrium path</span>
         </div>
@@ -347,7 +343,7 @@ const LEGEND_COLORS: Record<LegendColorClass, string> = {
   muted: "#71717a",
 };
 
-function Legend({ items }: { items: LegendItem[] }) {
+function Legend({ items, printMode }: { items: LegendItem[]; printMode?: boolean }) {
   if (items.length === 0) return null;
   return (
     <div className="flex flex-wrap gap-1.5 pb-3">
@@ -361,7 +357,7 @@ function Legend({ items }: { items: LegendItem[] }) {
             title={text}
           >
             <span className="font-mono font-bold" style={{ color }}>{code}</span>
-            <span className="text-zinc-500 max-w-[72px] truncate">{text}</span>
+            <span className={cn("max-w-[72px] truncate", !printMode && "text-zinc-500")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>{text}</span>
           </span>
         );
       })}
@@ -377,13 +373,14 @@ interface GameTreeProps {
   nodes: GameTreeNode[];
   edges: GameTreeEdge[];
   className?: string;
+  printMode?: boolean;
 }
 
 const ZOOM_MIN = 0.3;
 const ZOOM_MAX = 3.0;
 const ZOOM_STEP = 0.25;
 
-export function GameTree({ nodes, edges, className }: GameTreeProps) {
+export function GameTree({ nodes, edges, className, printMode = false }: GameTreeProps) {
   const { laid, svgW, svgH } = React.useMemo(() => buildLayout(nodes, edges), [nodes, edges]);
   const sym = React.useMemo(() => buildSymbolicMap(nodes, edges), [nodes, edges]);
 
@@ -475,19 +472,24 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
   }
 
   if (laid.length === 0) {
+    const EmptyWrap = printMode ? "div" : GlassCard;
+    const emptyStyle = printMode ? { backgroundColor: "#f9fafb", border: `1px solid ${PRINT_COLORS.border}`, borderRadius: "0.75rem", color: PRINT_COLORS.text.muted } : undefined;
     return (
-      <GlassCard className={cn("p-8 text-center text-sm text-foreground-muted", className)}>
+      <EmptyWrap className={cn("p-8 text-center text-sm", !printMode && "text-foreground-muted", className)} style={emptyStyle}>
         No game tree data available.
-      </GlassCard>
+      </EmptyWrap>
     );
   }
 
   const needsZoom = svgW > 600 || svgH > 520 || laid.length > 8;
   const zoomPct = Math.round(zoom * 100);
 
+  const Wrapper = printMode ? "div" : GlassCard;
+  const wrapperStyle = printMode ? { backgroundColor: "#f9fafb", border: `1px solid ${PRINT_COLORS.border}`, borderRadius: "0.75rem" } : undefined;
+
   return (
-    <GlassCard className={cn("p-4", className)}>
-      <Legend items={sym.legend} />
+    <Wrapper className={cn("p-4", className)} style={wrapperStyle}>
+      <Legend items={sym.legend} printMode={printMode} />
       <p className="text-[10px] text-primary/80 mb-2" role="note">
         Highlighted path = recommended strategy
       </p>
@@ -796,13 +798,13 @@ export function GameTree({ nodes, edges, className }: GameTreeProps) {
       </div>
 
       {/* Floating tooltip — rendered outside SVG to avoid clip issues */}
-      {tip && <Tooltip t={tip} />}
+      {tip && <Tooltip t={tip} printMode={printMode} />}
 
       {needsZoom && zoom !== 1 && (
         <p className="text-[10px] text-zinc-500 mt-1.5 text-center">
           Viewing at {zoomPct}% &mdash; click the percentage to reset
         </p>
       )}
-    </GlassCard>
+    </Wrapper>
   );
 }

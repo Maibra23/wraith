@@ -185,8 +185,18 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
                 payoffs=bs.equilibrium_split,
                 type="bargaining_solution",
             )
-            solution_response_strategy = f"Split: {bs.equilibrium_split}"
-            solution_response_outcome = f"Total surplus: {bs.total_surplus}, Deal reached: {bs.deal_reached}"
+            # Human-readable strategy: avoid raw dict; split details are in equilibrium.payoffs
+            vals = list(bs.equilibrium_split.values()) if bs.equilibrium_split else []
+            if len(vals) == 2 and abs(vals[0] - vals[1]) < 1e-9:
+                solution_response_strategy = "Accept an equal split."
+            else:
+                solution_response_strategy = "Accept the proposed split."
+            # User-friendly outcome text instead of "Total surplus: X, Deal reached: True"
+            if bs.deal_reached:
+                surplus_str = str(int(bs.total_surplus)) if abs(bs.total_surplus - round(bs.total_surplus)) < 1e-9 else f"{bs.total_surplus:.1f}"
+                solution_response_outcome = f"Both parties gain from this deal. The total value created is {surplus_str}."
+            else:
+                solution_response_outcome = "No deal is possible — both parties are better off with their backup options."
             solution_response_probability = 1.0 if bs.deal_reached else 0.0
 
     solution_response = Solution(

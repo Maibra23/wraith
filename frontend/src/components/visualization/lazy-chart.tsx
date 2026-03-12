@@ -30,6 +30,7 @@ export interface LazyPayoffChartProps {
   data: Array<{ name: string; [key: string]: string | number }>;
   bars?: Array<{ dataKey: string; color: string; name?: string }>;
   className?: string;
+  printMode?: boolean;
 }
 
 const PayoffChartLazy = dynamic(
@@ -47,8 +48,9 @@ export function LazyPayoffChart({
   data,
   bars,
   className,
+  printMode,
 }: LazyPayoffChartProps) {
   return (
-    <PayoffChartLazy data={data} bars={bars} className={className} />
+    <PayoffChartLazy data={data} bars={bars} className={className} printMode={printMode} />
   );
 }
