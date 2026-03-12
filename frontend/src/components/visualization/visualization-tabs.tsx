@@ -10,6 +10,7 @@ import { StrategySimplex } from "@/components/visualization/strategy-simplex";
 import { ShapleyBreakdown } from "@/components/visualization/shapley-breakdown";
 import { BidStrategyChart } from "@/components/visualization/bid-strategy-chart";
 import { cn } from "@/lib/utils";
+import { PRINT_COLORS } from "@/lib/export/print-styles";
 import type {
   VisualizationData,
   EquilibriumResult,
@@ -18,7 +19,7 @@ import type {
   GameTreeNode,
   GameTreeEdge,
 } from "@/types/analysis";
-import { ChevronDown, ChevronRight, BarChart3 } from "lucide-react";
+import { ChevronDown, ChevronRight, BarChart3, HelpCircle } from "lucide-react";
 
 interface VisualizationTabsProps {
   data: VisualizationData[] | VisualizationData | null;
@@ -137,7 +138,8 @@ export function normaliseViz(
 export function renderVisualization(
   viz: VisualizationData,
   equilibrium?: EquilibriumResult | null,
-  highlightedEquilibrium?: EquilibriumResult | null
+  highlightedEquilibrium?: EquilibriumResult | null,
+  printMode?: boolean
 ): React.ReactNode {
   const d = viz.data as Record<string, unknown>;
 
@@ -154,7 +156,7 @@ export function renderVisualization(
         Array.isArray(cells);
 
       if (!hasMatrix) {
-        return <EmptyState message="No matrix data for this analysis." />;
+        return <EmptyState message="No matrix data for this analysis." printMode={printMode} />;
       }
 
       // Validate dimensions: cells should have same number of rows as rows array,
@@ -188,6 +190,7 @@ export function renderVisualization(
             player1Label={d.player1_label as string}
             player2Label={d.player2_label as string}
             extraPlayers={d.extra_players as Array<{ id: string; name: string; actions: string[]; fixed_action: string }> | undefined}
+            printMode={printMode}
           />
         );
       }
@@ -204,6 +207,7 @@ export function renderVisualization(
           player1Label={d.player1_label as string}
           player2Label={d.player2_label as string}
           extraPlayers={d.extra_players as Array<{ id: string; name: string; actions: string[]; fixed_action: string }> | undefined}
+          printMode={printMode}
         />
       );
     }
@@ -212,7 +216,7 @@ export function renderVisualization(
       const labels = d.labels as string[] | undefined;
       const values = d.values as number[] | undefined;
       if (!Array.isArray(labels) || !Array.isArray(values)) {
-        return <EmptyState message="No chart data for this analysis." />;
+        return <EmptyState message="No chart data for this analysis." printMode={printMode} />;
       }
       const chartData = labels.map((label: string, i: number) => ({
         name: label,
@@ -228,6 +232,7 @@ export function renderVisualization(
               name: "Payoff",
             },
           ]}
+          printMode={printMode}
         />
       );
     }
@@ -236,7 +241,7 @@ export function renderVisualization(
       const nodes = d.nodes as GameTreeNode[] | undefined;
       const edges = d.edges as GameTreeEdge[] | undefined;
       if (!Array.isArray(nodes) || !Array.isArray(edges)) {
-        return <EmptyState message="No game tree data for this analysis." />;
+        return <EmptyState message="No game tree data for this analysis." printMode={printMode} />;
       }
 
       // Validate node/edge references: every edge's from/to should reference existing node IDs
@@ -251,12 +256,12 @@ export function renderVisualization(
           (edge) => nodeIds.has(edge.from) && nodeIds.has(edge.to)
         );
         if (filteredEdges.length === 0) {
-          return <EmptyState message="Game tree has no valid connections." />;
+          return <EmptyState message="Game tree has no valid connections." printMode={printMode} />;
         }
-        return <GameTree nodes={nodes} edges={filteredEdges} />;
+        return <GameTree nodes={nodes} edges={filteredEdges} printMode={printMode} />;
       }
 
-      return <GameTree nodes={nodes} edges={edges} />;
+      return <GameTree nodes={nodes} edges={edges} printMode={printMode} />;
     }
 
     case "pareto_frontier": {
@@ -268,6 +273,7 @@ export function renderVisualization(
           solutionPoint={(d.solution_point ?? { x: 0, y: 0 }) as { x: number; y: number; label?: string }}
           xLabel={d.x_label as string}
           yLabel={d.y_label as string}
+          printMode={printMode}
         />
       );
     }
@@ -276,13 +282,14 @@ export function renderVisualization(
       const rounds = d.rounds as Array<{ round: number; [key: string]: number | string }> | undefined;
       const players = d.players as string[] | undefined;
       if (!Array.isArray(rounds) || !Array.isArray(players)) {
-        return <EmptyState message="No timeline data for this analysis." />;
+        return <EmptyState message="No timeline data for this analysis." printMode={printMode} />;
       }
       return (
         <StrategyTimeline
           rounds={rounds}
           players={players}
           metric={d.metric as string}
+          printMode={printMode}
         />
       );
     }
@@ -290,12 +297,13 @@ export function renderVisualization(
     case "strategy_simplex": {
       const mixes = d.mixes as unknown[] | undefined;
       if (!Array.isArray(mixes)) {
-        return <EmptyState message="No mixed strategy data for this analysis." />;
+        return <EmptyState message="No mixed strategy data for this analysis." printMode={printMode} />;
       }
       return (
         <StrategySimplex
           mixes={mixes as Array<{ player: string; actions: string[]; probabilities: number[] }>}
           expectedPayoffs={d.expected_payoffs as Record<string, number>}
+          printMode={printMode}
         />
       );
     }
@@ -303,12 +311,13 @@ export function renderVisualization(
     case "shapley_breakdown": {
       const players = d.players as unknown[] | undefined;
       if (!Array.isArray(players)) {
-        return <EmptyState message="No Shapley value data for this analysis." />;
+        return <EmptyState message="No Shapley value data for this analysis." printMode={printMode} />;
       }
       return (
         <ShapleyBreakdown
           players={players as Array<{ player: string; value: number; percentage: number }>}
           grandCoalitionValue={(d.grand_coalition_value ?? 0) as number}
+          printMode={printMode}
         />
       );
     }
@@ -321,7 +330,7 @@ export function renderVisualization(
         bid: number;
       }>;
       if (curvePoints.length === 0 && bidderPoints.length === 0) {
-        return <EmptyState message="No bid strategy data for this analysis." />;
+        return <EmptyState message="No bid strategy data for this analysis." printMode={printMode} />;
       }
       return (
         <BidStrategyChart
@@ -330,18 +339,22 @@ export function renderVisualization(
           xLabel={(d.x_label as string) ?? "Value"}
           yLabel={(d.y_label as string) ?? "Optimal bid"}
           curveType={d.curve_type as string}
+          printMode={printMode}
         />
       );
     }
 
     default:
-      return <EmptyState message="Unsupported visualization type." />;
+      return <EmptyState message="Unsupported visualization type." printMode={printMode} />;
   }
 }
 
-function EmptyState({ message }: { message: string }) {
+function EmptyState({ message, printMode }: { message: string; printMode?: boolean }) {
   return (
-    <div className="rounded-2xl border border-zinc-800/50 bg-zinc-900/40 p-8 text-center text-sm text-foreground-muted">
+    <div
+      className={cn("rounded-2xl border p-8 text-center text-sm", !printMode && "border-zinc-800/50 bg-zinc-900/40 text-foreground-muted")}
+      style={printMode ? { backgroundColor: "#f9fafb", borderColor: PRINT_COLORS.border, color: PRINT_COLORS.text.muted } : undefined}
+    >
       {message}
     </div>
   );
@@ -354,6 +367,7 @@ function VizBlock({
   title,
   description,
   layout = "stack",
+  explanationCollapsible = false,
 }: {
   viz: VisualizationData;
   equilibrium: EquilibriumResult | null | undefined;
@@ -362,7 +376,10 @@ function VizBlock({
   description?: string;
   /** On large screens, put explanation beside the chart to use horizontal space */
   layout?: "stack" | "side-by-side";
+  /** When true, show explanation behind a "How to read this" toggle (for secondary/advanced) */
+  explanationCollapsible?: boolean;
 }) {
+  const [explanationOpen, setExplanationOpen] = React.useState(false);
   const explanation = TYPE_EXPLANATIONS[viz.type] || { how: "", why: "" };
   const hasExplanation = explanation.how || explanation.why;
   const displayTitle = title ?? viz.title;
@@ -388,7 +405,7 @@ function VizBlock({
     </>
   );
 
-  const explanationBlock = hasExplanation && (
+  const explanationContent = hasExplanation && (
     <div className="space-y-1.5 lg:pt-0 pt-2">
       {explanation.how && (
         <p className="text-xs text-foreground-muted/80 italic leading-relaxed">
@@ -404,7 +421,31 @@ function VizBlock({
     </div>
   );
 
-  if (layout === "side-by-side" && hasExplanation) {
+  const explanationBlock =
+    hasExplanation &&
+    (explanationCollapsible ? (
+      <div className="pt-2">
+        <button
+          type="button"
+          onClick={() => setExplanationOpen((o) => !o)}
+          className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground-muted hover:text-foreground transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded"
+          aria-expanded={explanationOpen}
+        >
+          {explanationOpen ? (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0" />
+          ) : (
+            <ChevronRight className="h-3.5 w-3.5 shrink-0" />
+          )}
+          <HelpCircle className="h-3.5 w-3.5 shrink-0" />
+          How to read this
+        </button>
+        {explanationOpen && <div className="mt-2">{explanationContent}</div>}
+      </div>
+    ) : (
+      explanationContent
+    ));
+
+  if (layout === "side-by-side" && hasExplanation && !explanationCollapsible) {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_minmax(220px,280px)] gap-4 lg:gap-6 items-start">
         <div className="min-w-0">{chartBlock}</div>
@@ -474,11 +515,6 @@ export function VisualizationTabs({
 
   return (
     <div className={cn("w-full space-y-4", className)}>
-      {/* Section intro: compact line */}
-      <p className="text-xs text-foreground-muted leading-relaxed">
-        Strategic landscape of your scenario. Highlighted elements show the recommended outcome.
-      </p>
-
       {/* Primary: always visible, side-by-side on large screens */}
       {primaryViz && (
         <div className="w-full min-w-0">
@@ -519,7 +555,13 @@ export function VisualizationTabs({
           >
             <div className="p-4 space-y-6">
               {secondary.map((viz, i) => (
-                <VizBlock key={`${viz.type}-sec-${i}`} viz={viz} equilibrium={equilibrium ?? null} highlightedEquilibrium={highlightedEquilibrium ?? null} />
+                <VizBlock
+                  key={`${viz.type}-sec-${i}`}
+                  viz={viz}
+                  equilibrium={equilibrium ?? null}
+                  highlightedEquilibrium={highlightedEquilibrium ?? null}
+                  explanationCollapsible
+                />
               ))}
             </div>
           </div>
@@ -564,6 +606,7 @@ export function VisualizationTabs({
                   equilibrium={equilibrium ?? null}
                   highlightedEquilibrium={highlightedEquilibrium ?? null}
                   title={viz.title ?? TYPE_LABELS[viz.type]}
+                  explanationCollapsible
                 />
               ))}
             </div>

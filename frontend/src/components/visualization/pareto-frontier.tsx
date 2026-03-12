@@ -15,6 +15,7 @@ import {
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
 import { formatDisplayNumber } from "@/lib/format-display-number";
+import { PRINT_COLORS } from "@/lib/export/print-styles";
 
 interface ParetoPoint {
   x: number;
@@ -30,6 +31,7 @@ interface ParetoFrontierProps {
   xLabel?: string;
   yLabel?: string;
   className?: string;
+  printMode?: boolean;
 }
 
 export function ParetoFrontier({
@@ -40,12 +42,21 @@ export function ParetoFrontier({
   xLabel = "Player 1 Payoff",
   yLabel = "Player 2 Payoff",
   className,
+  printMode = false,
 }: ParetoFrontierProps) {
+  const gridStroke = printMode ? PRINT_COLORS.border : "#27272a";
+  const axisStroke = printMode ? PRINT_COLORS.border : "#52525b";
+  const tickFill = printMode ? PRINT_COLORS.text.primary : "#a1a1aa";
+  const tooltipBg = printMode ? PRINT_COLORS.background : "#27272a";
+  const tooltipBorder = printMode ? PRINT_COLORS.border : "#3f3f46";
+
   if (frontierPoints.length === 0 && feasiblePoints.length === 0) {
+    const EmptyWrap = printMode ? "div" : GlassCard;
+    const emptyStyle = printMode ? { backgroundColor: "#f9fafb", border: `1px solid ${PRINT_COLORS.border}`, borderRadius: "0.75rem", color: PRINT_COLORS.text.muted } : undefined;
     return (
-      <GlassCard className={cn("p-8 text-center text-sm text-foreground-muted", className)}>
+      <EmptyWrap className={cn("p-8 text-center text-sm", !printMode && "text-foreground-muted", className)} style={emptyStyle}>
         No Pareto frontier data available.
-      </GlassCard>
+      </EmptyWrap>
     );
   }
 
@@ -66,47 +77,53 @@ export function ParetoFrontier({
     ? { ...solutionPoint, x: solutionPoint.x + 0.03 * xRange, y: solutionPoint.y + 0.03 * yRange }
     : solutionPoint;
 
+  const Wrapper = printMode ? "div" : GlassCard;
+  const wrapperStyle = printMode ? { backgroundColor: "#f9fafb", border: `1px solid ${PRINT_COLORS.border}`, borderRadius: "0.75rem" } : undefined;
+
   return (
-    <GlassCard className={cn("p-4", className)}>
+    <Wrapper className={cn("p-4", className)} style={wrapperStyle}>
       <ResponsiveContainer width="100%" height={320}>
         <ComposedChart margin={{ top: 16, right: 24, left: 8, bottom: 8 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+          <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
           <XAxis
             dataKey="x"
             type="number"
             name={xLabel}
-            tick={{ fill: "#a1a1aa", fontSize: 11 }}
-            stroke="#52525b"
-            label={{ value: xLabel, position: "insideBottom", offset: -4, fill: "#a1a1aa", fontSize: 11 }}
+            tick={{ fill: tickFill, fontSize: 11 }}
+            stroke={axisStroke}
+            label={{ value: xLabel, position: "insideBottom", offset: -4, fill: tickFill, fontSize: 11 }}
           />
           <YAxis
             dataKey="y"
             type="number"
             name={yLabel}
-            tick={{ fill: "#a1a1aa", fontSize: 11 }}
-            stroke="#52525b"
-            label={{ value: yLabel, angle: -90, position: "insideLeft", fill: "#a1a1aa", fontSize: 11 }}
+            tick={{ fill: tickFill, fontSize: 11 }}
+            stroke={axisStroke}
+            label={{ value: yLabel, angle: -90, position: "insideLeft", fill: tickFill, fontSize: 11 }}
           />
           <Tooltip
             contentStyle={{
-              backgroundColor: "#27272a",
-              border: "1px solid #3f3f46",
+              backgroundColor: tooltipBg,
+              border: `1px solid ${tooltipBorder}`,
               borderRadius: "8px",
               fontSize: 12,
             }}
-            labelStyle={{ color: "#fafafa" }}
-            itemStyle={{ color: "#e4e4e7" }}
+            labelStyle={{ color: printMode ? PRINT_COLORS.text.primary : "#fafafa" }}
+            itemStyle={{ color: printMode ? PRINT_COLORS.text.secondary : "#e4e4e7" }}
             content={({ active, payload }) => {
               if (!active || !payload?.length) return null;
               const pt = payload[0]?.payload as { x?: number; y?: number; label?: string } | undefined;
               if (!pt) return null;
               const series = payload[0]?.name ?? "";
               return (
-                <div className="rounded-lg border border-zinc-700 bg-zinc-800 px-3 py-2 text-xs shadow-lg">
-                  {series && <p className="font-medium text-zinc-200 mb-1">{series}</p>}
-                  {pt.label && <p className="text-zinc-400 mb-1">{pt.label}</p>}
-                  <p className="text-zinc-300">{xLabel}: {pt.x != null ? formatDisplayNumber(pt.x) : "n/a"}</p>
-                  <p className="text-zinc-300">{yLabel}: {pt.y != null ? formatDisplayNumber(pt.y) : "n/a"}</p>
+                <div
+                  className={cn("rounded-lg border px-3 py-2 text-xs shadow-lg", !printMode && "border-zinc-700 bg-zinc-800")}
+                  style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: PRINT_COLORS.background } : undefined}
+                >
+                  {series && <p className={cn("font-medium mb-1", !printMode && "text-zinc-200")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{series}</p>}
+                  {pt.label && <p className={cn("mb-1", !printMode && "text-zinc-400")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>{pt.label}</p>}
+                  <p style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{xLabel}: {pt.x != null ? formatDisplayNumber(pt.x) : "n/a"}</p>
+                  <p style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{yLabel}: {pt.y != null ? formatDisplayNumber(pt.y) : "n/a"}</p>
                 </div>
               );
             }}
@@ -152,7 +169,7 @@ export function ParetoFrontier({
       </ResponsiveContainer>
 
       {/* Legend */}
-      <div className="flex flex-wrap gap-4 mt-2 px-2 text-xs text-foreground-muted">
+      <div className={cn("flex flex-wrap gap-4 mt-2 px-2 text-xs", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-2.5 h-2.5 rounded-full bg-zinc-500/40" />
           Feasible
@@ -171,10 +188,10 @@ export function ParetoFrontier({
         </span>
       </div>
       {pointsOverlap && (
-        <p className="text-xs text-foreground-muted mt-2 px-2 italic">
+        <p className={cn("text-xs mt-2 px-2 italic", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
           Note: Solution point offset for visibility (same as disagreement).
         </p>
       )}
-    </GlassCard>
+    </Wrapper>
   );
 }

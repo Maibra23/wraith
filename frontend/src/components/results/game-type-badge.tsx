@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
+import { PRINT_COLORS } from "@/lib/export/print-styles";
 import { Info } from "lucide-react";
 
 interface GameTypeBadgeProps {
@@ -15,6 +16,8 @@ interface GameTypeBadgeProps {
   confidence: number;
   description?: string;
   className?: string;
+  /** When true, use print-optimized (white background) styling. */
+  printMode?: boolean;
 }
 
 /** Map technical classification IDs to clear, user-facing labels. Avoids jargon like "Cheap Talk". */
@@ -75,6 +78,12 @@ const BAND_COLORS: Record<ConfidenceBand, string> = {
   low: "text-rose-400",
 };
 
+const BAND_COLORS_PRINT: Record<ConfidenceBand, string> = {
+  high: PRINT_COLORS.accent.success,
+  moderate: PRINT_COLORS.accent.warning,
+  low: "#dc2626",
+};
+
 const BAND_EXPLANATIONS: Record<ConfidenceBand, string> = {
   high: "Your scenario clearly matches this type of strategic situation. The analysis is well-suited to your description.",
   moderate: "Your scenario fits this category, though some details could suggest other interpretations as well.",
@@ -86,11 +95,17 @@ export function GameTypeBadge({
   confidence,
   description,
   className,
+  printMode = false,
 }: GameTypeBadgeProps) {
   const label = formatGameType(gameType);
   const confidencePct = Math.round(confidence * 100);
   const band = getConfidenceBand(confidence);
   const reasoningText = description ?? `Classified as ${label}.`;
+
+  const containerStyle = printMode
+    ? { backgroundColor: "#f3f4f6", borderColor: PRINT_COLORS.border, color: PRINT_COLORS.text.primary }
+    : undefined;
+  const bandStyle = printMode ? { color: BAND_COLORS_PRINT[band] } : undefined;
 
   return (
     <TooltipProvider>
@@ -98,17 +113,27 @@ export function GameTypeBadge({
         <TooltipTrigger asChild>
           <div
             className={cn(
-              "inline-flex items-center gap-2 rounded-lg border border-zinc-700/60 bg-zinc-800/60 px-3 py-1.5 cursor-help",
+              "inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 cursor-help",
+              !printMode && "border-zinc-700/60 bg-zinc-800/60",
               className
             )}
+            style={containerStyle}
           >
-            <Badge variant="secondary" className="font-medium">
+            <Badge
+              variant="secondary"
+              className="font-medium"
+              style={printMode ? { backgroundColor: "#e5e7eb", color: PRINT_COLORS.text.primary } : undefined}
+            >
               {label}
             </Badge>
-            <span className={cn("text-xs font-medium", BAND_COLORS[band])}>
+            <span className={cn("text-xs font-medium", !printMode && BAND_COLORS[band])} style={bandStyle}>
               {BAND_LABELS[band]}
             </span>
-            <Info className="h-3.5 w-3.5 text-foreground-muted" />
+            <Info
+              className={cn("h-3.5 w-3.5", !printMode && "text-foreground-muted")}
+              style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}
+              aria-hidden
+            />
           </div>
         </TooltipTrigger>
         <TooltipContent side="bottom" className="max-w-sm space-y-2 p-3">

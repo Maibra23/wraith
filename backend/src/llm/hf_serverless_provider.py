@@ -123,6 +123,7 @@ class HFServerlessProvider(LLMBase):
     def __init__(self, config: Optional[HFConfig] = None) -> None:
         self._config = config or HFConfig.from_env()
         self._client: Optional[httpx.AsyncClient] = None
+        self._effective_token: Optional[str] = None  # overrides config.token after successful fallback
         self._model_chain: List[str] = self._config.model_chain()
         self._current_model_index: int = 0
         self._active_model_name: str = self._model_chain[0] if self._model_chain else "none"
@@ -138,13 +139,16 @@ class HFServerlessProvider(LLMBase):
     def _full_model_id(self) -> str:
         return self._config.full_model_id(self._current_model_id())
 
+    def _auth_token(self) -> str:
+        return self._effective_token or self._config.token
+
     async def _ensure_client(self) -> httpx.AsyncClient:
         if self._client is None:
             self._client = httpx.AsyncClient(
                 base_url=self._config.base_url,
                 timeout=self._config.timeout_seconds,
                 headers={
-                    "Authorization": f"Bearer {self._config.token}",
+                    "Authorization": f"Bearer {self._auth_token()}",
                     "Content-Type": "application/json",
                 },
             )
@@ -155,8 +159,9 @@ class HFServerlessProvider(LLMBase):
         messages: List[Dict[str, str]],
         temperature: float = 0.7,
         max_tokens: int = 2048,
+        _retry_401: bool = False,
     ) -> str:
-        """Call chat completions; on failure try next model in chain."""
+        """Call chat completions; on failure try next model in chain. On 401, invalidate singleton and retry once."""
         last_error: Optional[Exception] = None
         for idx in range(len(self._model_chain)):
             self._current_model_index = idx
@@ -181,12 +186,42 @@ class HFServerlessProvider(LLMBase):
                 return _strip_think_tags(content).strip()
             except (httpx.HTTPStatusError, httpx.RequestError, KeyError) as e:
                 last_error = e
+                if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 401:
+                    break
                 logger.warning(
                     "HF model %s failed: %s; trying next in chain",
                     self._active_model_name,
                     e,
                 )
                 continue
+        if (
+            last_error
+            and not _retry_401
+            and isinstance(last_error, httpx.HTTPStatusError)
+            and last_error.response.status_code == 401
+        ):
+            if self._client is not None:
+                await self._client.aclose()
+                self._client = None
+            if self._config.token_fallback:
+                self._effective_token = self._config.token_fallback
+                logger.info("HF 401: trying fallback token (HF_TOKEN_FALLBACK)")
+                return await self._request(
+                    messages, temperature, max_tokens, _retry_401=True
+                )
+            from pathlib import Path
+
+            from dotenv import load_dotenv
+
+            from .provider_factory import get_llm_provider, invalidate_hf_provider
+
+            await invalidate_hf_provider()
+            load_dotenv(Path(__file__).resolve().parents[3] / ".env")
+            new_provider = get_llm_provider()
+            logger.info("HF 401: token refreshed from env, retrying request once")
+            return await new_provider._request(
+                messages, temperature, max_tokens, _retry_401=True
+            )
         if last_error:
             raise last_error
         raise RuntimeError("No models in chain")

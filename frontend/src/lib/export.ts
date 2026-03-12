@@ -11,18 +11,6 @@ export interface PdfExportOptions {
   onProgress?: (step: string, percent: number) => void;
 }
 
-/**
- * Copy text to clipboard. Returns true on success.
- */
-export async function copyToClipboard(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** Normalize text fields in a copy of the result for export. */
 function normalizedResultForExport(result: AnalysisResult): AnalysisResult {
   const n = (s: string | undefined): string => (s ? normalizeDisplayText(s) : s ?? "");
@@ -61,70 +49,6 @@ export function exportToJSON(result: AnalysisResult): void {
   const a = document.createElement("a");
   a.href = url;
   a.download = `wraith-analysis-${result.analysis_id}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-/**
- * Build markdown representation of the analysis. Uses normalized text (no em/en dashes or extra symbols).
- */
-function buildMarkdown(result: AnalysisResult): string {
-  const { classification, solution, explanation, metadata } = result;
-  const n = (s: string | undefined) => (s ? normalizeDisplayText(s) : "");
-  const lines: string[] = [
-    "# Wraith Analysis",
-    "",
-    "## Classification",
-    `* **Game type:** ${classification.primary_classification}`,
-    `* **Confidence:** ${Math.round(classification.confidence * 100)}%`,
-    classification.reasoning ? `* **Reasoning:** ${n(classification.reasoning)}` : "",
-    "",
-    "## Recommendation",
-    n(solution.recommended_strategy),
-    "",
-    "### Expected outcome",
-    n(solution.expected_outcome),
-    "",
-    "## Explanation",
-    "",
-  ];
-  const sections: [string, string][] = [
-    ["Situation Summary", explanation.summary],
-    ["Recommended Action", explanation.action],
-    ["Opponent's Perspective", explanation.opponent_perspective],
-    ["Expected Outcome", explanation.outcome],
-    ["Key Insights", explanation.insights],
-    ["Important Caveats", explanation.caveats],
-  ];
-  for (const [title, content] of sections) {
-    if (content) {
-      lines.push(`### ${title}`, "", n(content), "");
-    }
-  }
-  if (explanation.assumptions?.length) {
-    lines.push("### Assumptions", "");
-    explanation.assumptions.forEach((a) => lines.push(`* ${n(a)}`));
-    lines.push("");
-  }
-  lines.push(
-    "## Metadata",
-    `* Processing time: ${metadata.processing_time_ms} ms`,
-    `* Verification passed: ${metadata.verification_passed}`,
-    ""
-  );
-  return lines.join("\n");
-}
-
-/**
- * Export analysis as Markdown and trigger download.
- */
-export function exportToMarkdown(result: AnalysisResult): void {
-  const md = buildMarkdown(result);
-  const blob = new Blob([md], { type: "text/markdown" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `wraith-analysis-${result.analysis_id}.md`;
   a.click();
   URL.revokeObjectURL(url);
 }

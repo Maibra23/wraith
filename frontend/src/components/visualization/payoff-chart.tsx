@@ -13,19 +13,30 @@ import {
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
 import { formatDisplayNumber } from "@/lib/format-display-number";
+import { PRINT_COLORS } from "@/lib/export/print-styles";
 
 interface PayoffChartProps {
   data: Array<{ name: string; [key: string]: string | number }>;
   bars?: Array<{ dataKey: string; color: string; name?: string }>;
   className?: string;
+  printMode?: boolean;
 }
 
 const DEFAULT_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7"];
+
+const GRID_STROKE_DARK = "#27272a";
+const AXIS_STROKE_DARK = "#52525b";
+const TICK_FILL_DARK = "#a1a1aa";
+const TOOLTIP_BG_DARK = "#27272a";
+const TOOLTIP_BORDER_DARK = "#3f3f46";
+const TOOLTIP_LABEL_DARK = "#fafafa";
+const TOOLTIP_ITEM_DARK = "#e4e4e7";
 
 export function PayoffChart({
   data,
   bars,
   className,
+  printMode = false,
 }: PayoffChartProps) {
   const dataKeys =
     bars?.map((b) => b.dataKey) ??
@@ -39,37 +50,50 @@ export function PayoffChart({
     name: bars?.find((b) => b.dataKey === key)?.name ?? key,
   }));
 
+  const gridStroke = printMode ? PRINT_COLORS.border : GRID_STROKE_DARK;
+  const axisStroke = printMode ? PRINT_COLORS.border : AXIS_STROKE_DARK;
+  const tickFill = printMode ? PRINT_COLORS.text.primary : TICK_FILL_DARK;
+  const tooltipBg = printMode ? PRINT_COLORS.background : TOOLTIP_BG_DARK;
+  const tooltipBorder = printMode ? PRINT_COLORS.border : TOOLTIP_BORDER_DARK;
+  const tooltipLabel = printMode ? PRINT_COLORS.text.primary : TOOLTIP_LABEL_DARK;
+  const tooltipItem = printMode ? PRINT_COLORS.text.secondary : TOOLTIP_ITEM_DARK;
+
   if (data.length === 0) {
+    const EmptyWrapper = printMode ? "div" : GlassCard;
+    const emptyStyle = printMode ? { backgroundColor: "#f9fafb", border: `1px solid ${PRINT_COLORS.border}`, borderRadius: "0.75rem" } : undefined;
     return (
-      <GlassCard className={cn("p-6 flex items-center justify-center min-h-[200px]", className)}>
-        <p className="text-sm text-foreground-muted">No chart data</p>
-      </GlassCard>
+      <EmptyWrapper className={cn("p-6 flex items-center justify-center min-h-[200px]", className)} style={emptyStyle}>
+        <p className={cn("text-sm", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>No chart data</p>
+      </EmptyWrapper>
     );
   }
 
+  const ChartWrapper = printMode ? "div" : GlassCard;
+  const chartWrapperStyle = printMode ? { backgroundColor: "#f9fafb", border: `1px solid ${PRINT_COLORS.border}`, borderRadius: "0.75rem" } : undefined;
+
   return (
-    <GlassCard className={cn("p-4", className)}>
+    <ChartWrapper className={cn("p-4", className)} style={chartWrapperStyle}>
       <ResponsiveContainer width="100%" height={280}>
         <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="#27272a" />
+          <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
           <XAxis
             dataKey="name"
-            tick={{ fill: "#a1a1aa", fontSize: 12 }}
-            stroke="#52525b"
+            tick={{ fill: tickFill, fontSize: 12 }}
+            stroke={axisStroke}
           />
           <YAxis
-            tick={{ fill: "#a1a1aa", fontSize: 12 }}
-            stroke="#52525b"
+            tick={{ fill: tickFill, fontSize: 12 }}
+            stroke={axisStroke}
           />
           <Tooltip
             contentStyle={{
-              backgroundColor: "#27272a",
-              border: "1px solid #3f3f46",
+              backgroundColor: tooltipBg,
+              border: `1px solid ${tooltipBorder}`,
               borderRadius: "8px",
               fontSize: 12,
             }}
-            labelStyle={{ color: "#fafafa" }}
-            itemStyle={{ color: "#e4e4e7" }}
+            labelStyle={{ color: tooltipLabel }}
+            itemStyle={{ color: tooltipItem }}
             formatter={(value: number | undefined, name: string | undefined) => [
               value != null ? formatDisplayNumber(value) : "n/a",
               name ?? "Payoff",
@@ -78,7 +102,7 @@ export function PayoffChart({
           />
           <Legend
             wrapperStyle={{ fontSize: 12 }}
-            formatter={(value) => <span style={{ color: "#a1a1aa" }}>{value}</span>}
+            formatter={(value) => <span style={{ color: tickFill }}>{value}</span>}
           />
           {barConfig.map(({ dataKey, color, name }) => (
             <Bar
@@ -91,6 +115,6 @@ export function PayoffChart({
           ))}
         </BarChart>
       </ResponsiveContainer>
-    </GlassCard>
+    </ChartWrapper>
   );
 }

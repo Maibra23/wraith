@@ -27,6 +27,10 @@ The `.env` file is in `.gitignore`, so it is **not** in the GitHub repo. On a ne
    Get a token from: https://huggingface.co/settings/tokens (create with permission **“Make calls to the serverless Inference API”**).
 5. Save the file. The backend and scripts load it from the repo root automatically.
 
+### Changing the token after the backend is running
+
+After changing `HF_TOKEN` (or `HUGGINGFACE_TOKEN`) in `.env`, **restart the backend** (`make dev` or `make backend-run`) so the new token is loaded. If you do not restart, the next request that gets a **401 Unauthorized** from HuggingFace will trigger an automatic reload of the token from `.env` and one retry; if the updated token is valid, that request will succeed without a manual restart.
+
 ---
 
 ## Main and fallback models (with providers)

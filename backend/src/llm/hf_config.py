@@ -12,6 +12,7 @@ class HFConfig:
     """Configuration for HuggingFace serverless inference."""
 
     token: str
+    token_fallback: str  # optional; used on 401 when main token fails
     model_id: str
     fallback_ids: List[str]
     model_suffix: str
@@ -22,6 +23,12 @@ class HFConfig:
     @classmethod
     def from_env(cls) -> "HFConfig":
         token = (os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN") or "").strip()
+        token_fallback = (
+            os.getenv("HF_TOKEN_FALLBACK")
+            or os.getenv("HUGGINGFACE_TOKEN_FALLBACK")
+            or os.getenv("hf_token_fallback")
+            or ""
+        ).strip()
         model_id = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-14B:nscale").strip()
         fallbacks_str = os.getenv("HF_MODEL_FALLBACKS", "Qwen/Qwen3-32B:ovhcloud").strip()
         fallback_ids = [f.strip() for f in fallbacks_str.split(",") if f.strip()]
@@ -31,6 +38,7 @@ class HFConfig:
         max_retries = int(os.getenv("HF_MAX_RETRIES", "3"))
         return cls(
             token=token,
+            token_fallback=token_fallback,
             model_id=model_id,
             fallback_ids=fallback_ids,
             model_suffix=suffix,

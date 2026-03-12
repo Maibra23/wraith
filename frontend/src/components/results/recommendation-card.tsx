@@ -3,13 +3,14 @@
 import { motion } from "framer-motion";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { PRINT_COLORS } from "@/lib/export/print-styles";
 import {
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { CheckCircle2, AlertTriangle, MinusCircle, ShieldCheck, Info, ChartBar } from "lucide-react";
+import { CheckCircle2, AlertTriangle, Info, ChartBar } from "lucide-react";
 import type { EquilibriumResult, VerificationStatus } from "@/types/analysis";
 import { formatDisplayNumber } from "@/lib/format-display-number";
 import { Button } from "@/components/ui/button";
@@ -31,6 +32,8 @@ interface RecommendationCardProps {
   playerLabels?: Record<string, string>;
   /** Called when user hovers the card so the matrix can pulse the equilibrium cell */
   onEquilibriumHover?: (equilibrium: EquilibriumResult | null) => void;
+  /** When true, use print-optimized (white background) styling. */
+  printMode?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -88,11 +91,96 @@ function formatPlayerName(key: string, playerLabels?: Record<string, string>): s
 }
 
 /* ------------------------------------------------------------------ */
+/*  Split pattern (legacy/cached "Split: {'player_1': 115.0, ...}" )    */
+/* ------------------------------------------------------------------ */
+
+function parseSplitRecommendation(
+  text: string,
+  playerLabels?: Record<string, string>,
+  printMode?: boolean
+): React.ReactNode | null {
+  const match = text.match(/Split:\s*\{([^}]+)\}/i);
+  if (!match) return null;
+  try {
+    const inner = match[1].replace(/'/g, '"').trim();
+    const parsed = JSON.parse(`{${inner}}`) as Record<string, number>;
+    const entries = Object.entries(parsed);
+    if (entries.length === 0) return null;
+    const badgeStyle = printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: "#f3f4f6", color: PRINT_COLORS.text.primary } : undefined;
+    const mutedStyle = printMode ? { color: PRINT_COLORS.text.muted } : undefined;
+    return (
+      <div className="flex flex-wrap gap-2">
+        {entries.map(([k, v]) => (
+          <span
+            key={k}
+            className={cn("inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1", !printMode && "border-zinc-700/50 bg-zinc-800/50")}
+            style={badgeStyle}
+          >
+            <span className={cn("text-xs", !printMode && "text-foreground-muted")} style={mutedStyle}>{formatPlayerName(k, playerLabels)}</span>
+            <span className="font-semibold tabular-nums" style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{formatDisplayNumber(v)}</span>
+          </span>
+        ))}
+      </div>
+    );
+  } catch {
+    return null;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /*  Expected outcome formatting                                        */
 /* ------------------------------------------------------------------ */
 
-/** Parse expected_outcome when it looks like "Expected payoffs: {'p1': 4.0, 'p2': 4.0}" (Python-style) */
-function formatExpectedOutcome(outcome: string, playerLabels?: Record<string, string>): React.ReactNode {
+/** Parse expected_outcome: "Total surplus: X, Deal reached: Y" (backend legacy) or "Expected payoffs: {...}" */
+function formatExpectedOutcome(
+  outcome: string,
+  playerLabels?: Record<string, string>,
+  equilibrium?: EquilibriumResult | null,
+  printMode?: boolean
+): React.ReactNode {
+  const badgeStyle = printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: "#f3f4f6", color: PRINT_COLORS.text.primary } : undefined;
+  const mutedStyle = printMode ? { color: PRINT_COLORS.text.muted } : undefined;
+  const surplusMatch = outcome.match(/Total surplus:\s*([\d.]+),\s*Deal reached:\s*(True|False)/i);
+  if (surplusMatch) {
+    const surplus = parseFloat(surplusMatch[1]);
+    const dealReached = surplusMatch[2].toLowerCase() === "true";
+    const surplusStr = formatDisplayNumber(surplus);
+    return (
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className={cn(
+              "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium",
+              !printMode && (dealReached ? "border-success/50 bg-success/10 text-success" : "border-amber-500/50 bg-amber-500/10 text-amber-400")
+            )}
+            style={printMode ? { borderColor: dealReached ? PRINT_COLORS.accent.success : PRINT_COLORS.accent.warning, backgroundColor: dealReached ? "#d1fae5" : "#fef3c7", color: dealReached ? PRINT_COLORS.accent.success : PRINT_COLORS.accent.warning } : undefined}
+          >
+            {dealReached ? "Deal reached" : "No deal"}
+          </span>
+          {dealReached && (
+            <span className={cn("text-xs", !printMode && "text-foreground-muted")} style={mutedStyle}>
+              Total value created: <span className="font-medium tabular-nums" style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{surplusStr}</span>
+            </span>
+          )}
+        </div>
+        {dealReached && equilibrium?.payoffs && Object.keys(equilibrium.payoffs).length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {Object.entries(equilibrium.payoffs).map(([k, v]) => (
+              <span
+                key={k}
+                className={cn("inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1", !printMode && "border-zinc-700/50 bg-zinc-800/50")}
+                style={badgeStyle}
+              >
+                <span className={cn("text-xs", !printMode && "text-foreground-muted")} style={mutedStyle}>{formatPlayerName(k, playerLabels)}</span>
+                <span className="font-semibold tabular-nums" style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{formatDisplayNumber(v)}</span>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   const match = outcome.match(/Expected payoffs:\s*\{([^}]+)\}/i);
   if (match) {
     try {
@@ -101,7 +189,6 @@ function formatExpectedOutcome(outcome: string, playerLabels?: Record<string, st
       const entries = Object.entries(parsed);
       if (entries.length === 0) return outcome;
 
-      // Find max payoff for relative framing
       const values = entries.map(([, v]) => v);
       const maxVal = Math.max(...values);
       const minVal = Math.min(...values);
@@ -113,40 +200,42 @@ function formatExpectedOutcome(outcome: string, playerLabels?: Record<string, st
             {entries.map(([k, v]) => (
               <span
                 key={k}
-                className="inline-flex items-baseline gap-1.5 rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2.5 py-1"
+                className={cn("inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1", !printMode && "border-zinc-700/50 bg-zinc-800/50")}
+                style={badgeStyle}
               >
-                <span className="text-foreground-muted text-xs">{formatPlayerName(k, playerLabels)}</span>
-                <span className="font-semibold tabular-nums text-foreground">{formatDisplayNumber(v)}</span>
+                <span className={cn("text-xs", !printMode && "text-foreground-muted")} style={mutedStyle}>{formatPlayerName(k, playerLabels)}</span>
+                <span className="font-semibold tabular-nums" style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{formatDisplayNumber(v)}</span>
               </span>
             ))}
           </div>
           {entries.length === 2 && !allEqual && (
-            <p className="text-xs text-foreground-muted">
+            <p className={cn("text-xs", !printMode && "text-foreground-muted")} style={mutedStyle}>
               {formatPlayerName(entries.find(([, v]) => v === maxVal)?.[0] ?? "", playerLabels)} comes out ahead by{" "}
-              <span className="font-medium text-foreground tabular-nums">{formatDisplayNumber(maxVal - minVal)}</span>
+              <span className="font-medium tabular-nums" style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{formatDisplayNumber(maxVal - minVal)}</span>
             </p>
           )}
         </div>
       );
     } catch {
-      return <span className="text-sm text-foreground">{outcome}</span>;
+      return <span className="text-sm text-foreground" style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{outcome}</span>;
     }
   }
-  // Try to format any numbers in the raw outcome string
   const formattedOutcome = outcome.replace(/\b(\d{4,}(?:\.\d+)?)\b/g, (match) => {
     const num = parseFloat(match);
     return isNaN(num) ? match : formatDisplayNumber(num);
   });
-  return <span className="text-sm text-foreground">{formattedOutcome}</span>;
+  return <span className="text-sm text-foreground" style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{formattedOutcome}</span>;
 }
 
 /* ------------------------------------------------------------------ */
 /*  Equilibrium display                                                */
 /* ------------------------------------------------------------------ */
 
-function EquilibriumRow({ eq, playerLabels }: { eq: EquilibriumResult; playerLabels?: Record<string, string> }) {
+function EquilibriumRow({ eq, playerLabels, printMode }: { eq: EquilibriumResult; playerLabels?: Record<string, string>; printMode?: boolean }) {
   const entries = Object.entries(eq.strategies ?? {});
   const payoffs = eq.payoffs ?? {};
+  const primaryStyle = printMode ? { borderColor: "#bfdbfe", backgroundColor: "#eff6ff", color: PRINT_COLORS.accent.primary } : undefined;
+  const neutralStyle = printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: "#f3f4f6", color: PRINT_COLORS.text.muted } : undefined;
 
   if (entries.length === 0) return null;
 
@@ -159,25 +248,26 @@ function EquilibriumRow({ eq, playerLabels }: { eq: EquilibriumResult; playerLab
     const strategy = entries[0][1];
     return (
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="rounded-md border border-primary/30 bg-primary/5 px-2 py-0.5 font-medium text-primary">
+        <span className={cn("rounded-md border px-2 py-0.5 font-medium", !printMode && "border-primary/30 bg-primary/5 text-primary")} style={primaryStyle}>
           {strategy}
         </span>
         {Object.keys(payoffs).length > 0 && (
-          <span className="text-foreground-muted text-xs">
+          <span className={cn("text-xs", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
             →
           </span>
         )}
         {Object.entries(payoffs).map(([player, value]) => (
           <span
             key={player}
-            className="inline-flex items-baseline gap-1 rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2 py-0.5"
+            className={cn("inline-flex items-baseline gap-1 rounded-md border px-2 py-0.5", !printMode && "border-zinc-700/50 bg-zinc-800/50")}
+            style={neutralStyle}
           >
-            <span className="text-foreground-muted text-xs">{formatPlayerName(player, playerLabels)}</span>
-            <span className="tabular-nums text-foreground">{formatDisplayNumber(value)}</span>
+            <span className={cn("text-xs", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>{formatPlayerName(player, playerLabels)}</span>
+            <span className="tabular-nums" style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{formatDisplayNumber(value)}</span>
           </span>
         ))}
         {eq.type && (
-          <span className="rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2 py-0.5 text-xs text-foreground-muted capitalize">
+          <span className={cn("rounded-md border px-2 py-0.5 text-xs capitalize", !printMode && "border-zinc-700/50 bg-zinc-800/50 text-foreground-muted")} style={neutralStyle}>
             {eq.type.replace(/_/g, " ")}
           </span>
         )}
@@ -192,18 +282,19 @@ function EquilibriumRow({ eq, playerLabels }: { eq: EquilibriumResult; playerLab
         return (
           <span
             key={player}
-            className="inline-flex items-baseline gap-1 rounded-md border border-primary/30 bg-primary/5 px-2 py-0.5"
+            className={cn("inline-flex items-baseline gap-1 rounded-md border px-2 py-0.5", !printMode && "border-primary/30 bg-primary/5")}
+            style={primaryStyle}
           >
-            <span className="text-foreground-muted text-xs">{formatPlayerName(player, playerLabels)}</span>
-            <span className="font-medium text-primary">{action}</span>
+            <span className={cn("text-xs", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>{formatPlayerName(player, playerLabels)}</span>
+            <span className={cn("font-medium", !printMode && "text-primary")} style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined}>{action}</span>
             {payoff != null && (
-              <span className="text-foreground tabular-nums">→ {formatDisplayNumber(payoff)}</span>
+              <span className="tabular-nums" style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>→ {formatDisplayNumber(payoff)}</span>
             )}
           </span>
         );
       })}
       {eq.type && (
-        <span className="rounded-md border border-zinc-700/50 bg-zinc-800/50 px-2 py-0.5 text-xs text-foreground-muted capitalize">
+        <span className={cn("rounded-md border px-2 py-0.5 text-xs capitalize", !printMode && "border-zinc-700/50 bg-zinc-800/50 text-foreground-muted")} style={neutralStyle}>
           {eq.type.replace(/_/g, " ")}
         </span>
       )}
@@ -215,14 +306,16 @@ function EquilibriumRow({ eq, playerLabels }: { eq: EquilibriumResult; playerLab
 /*  Verification badge                                                 */
 /* ------------------------------------------------------------------ */
 
-function VerificationBadge({ status, scope }: { status?: VerificationStatus; scope?: string }) {
+/** Trust badge: only show for verified or failed; hide for skipped/unknown to reduce clutter. */
+function VerificationBadge({ status, scope, printMode }: { status?: VerificationStatus; scope?: string; printMode?: boolean }) {
   if (status === "verified") {
     return (
       <motion.span
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.3, delay: 0.2 }}
-        className="inline-flex items-center gap-1.5 rounded-md border border-success/50 bg-success/10 px-2 py-0.5 text-xs font-medium text-success"
+        className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium", !printMode && "border-success/50 bg-success/10 text-success")}
+        style={printMode ? { borderColor: PRINT_COLORS.accent.success, backgroundColor: "#d1fae5", color: PRINT_COLORS.accent.success } : undefined}
         title={scope ? `Scope: ${scope.replace(/_/g, " ")}` : undefined}
       >
         <CheckCircle2 className="h-3.5 w-3.5" />
@@ -236,23 +329,11 @@ function VerificationBadge({ status, scope }: { status?: VerificationStatus; sco
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.3, delay: 0.2 }}
-        className="inline-flex items-center gap-1.5 rounded-md border border-destructive/50 bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive"
+        className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium", !printMode && "border-amber-500/50 bg-amber-500/10 text-amber-400")}
+        style={printMode ? { borderColor: PRINT_COLORS.accent.warning, backgroundColor: "#fef3c7", color: PRINT_COLORS.accent.warning } : undefined}
       >
         <AlertTriangle className="h-3.5 w-3.5" />
-        Failed
-      </motion.span>
-    );
-  }
-  if (status === "skipped") {
-    return (
-      <motion.span
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        transition={{ duration: 0.3, delay: 0.2 }}
-        className="inline-flex items-center gap-1.5 rounded-md border border-zinc-500/50 bg-zinc-500/10 px-2 py-0.5 text-xs font-medium text-foreground-muted"
-      >
-        <MinusCircle className="h-3.5 w-3.5" />
-        Not verified
+        Review needed
       </motion.span>
     );
   }
@@ -276,6 +357,12 @@ function extractStrategyName(recommendation: string): string | null {
 /*  Main component                                                     */
 /* ------------------------------------------------------------------ */
 
+const BAND_BAR_COLORS_PRINT: Record<ConfidenceBand, string> = {
+  high: PRINT_COLORS.accent.success,
+  moderate: PRINT_COLORS.accent.warning,
+  low: "#dc2626",
+};
+
 export function RecommendationCard({
   recommendation,
   outcome,
@@ -289,6 +376,7 @@ export function RecommendationCard({
   showVizLink = true,
   playerLabels,
   onEquilibriumHover,
+  printMode = false,
 }: RecommendationCardProps) {
   const confidencePct = Math.round(confidence * 100);
   const band = getConfidenceBand(confidence);
@@ -305,67 +393,83 @@ export function RecommendationCard({
     ? caveats.split(/\n/)[0]?.replace(/^[-*]\s*/, "").trim()
     : null;
 
-  return (
-    <div
-      onMouseEnter={() => onEquilibriumHover?.(equilibrium ?? null)}
-      onMouseLeave={() => onEquilibriumHover?.(null)}
-    >
-    <GlassCard className={cn("p-6 space-y-5", className)}>
-      {/* Header: status on left, verification on right (no empty upper-left) */}
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-2 text-foreground-muted">
-          <ShieldCheck className="h-4 w-4 text-primary/70 shrink-0" aria-hidden />
-          <span className="text-xs font-medium uppercase tracking-wider">Status</span>
+  const cardContent = (
+    <>
+      {/* Trust indicator top-right only when verified or failed; skipped/unknown show nothing */}
+      {effectiveStatus === "verified" || effectiveStatus === "failed" ? (
+        <div className="flex justify-end">
+          <VerificationBadge status={effectiveStatus} scope={verificationScope} printMode={printMode} />
         </div>
-        <VerificationBadge status={effectiveStatus} scope={verificationScope} />
-      </div>
+      ) : null}
 
       {/* Quick-scan strategy header (3e) — restrained on mobile to avoid dominating viewport */}
       {strategyName && (
-        <div className="rounded-lg bg-primary/5 border border-primary/20 px-3 sm:px-4 py-2.5 sm:py-3 max-w-full min-w-0">
-          <p className="text-sm sm:text-base font-bold text-primary leading-snug break-words max-w-full">
+        <div
+          className={cn("rounded-lg border px-3 sm:px-4 py-2.5 sm:py-3 max-w-full min-w-0", !printMode && "bg-primary/5 border-primary/20")}
+          style={printMode ? { backgroundColor: "#eff6ff", borderColor: "#bfdbfe" } : undefined}
+        >
+          <p
+            className={cn("text-sm sm:text-base font-bold leading-snug break-words max-w-full", !printMode && "text-primary")}
+            style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined}
+          >
             {strategyName}
           </p>
         </div>
       )}
 
-      {/* Rationale (3a) — the recommendation text */}
-      {remainingText && (
-        <div>
-          <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider mb-1.5">
-            Rationale
-          </p>
-          <p className="text-sm text-foreground leading-relaxed">
-            {remainingText}
-          </p>
-        </div>
-      )}
+      {/* Rationale (3a) — the recommendation text; parse legacy "Split: {...}" as badges */}
+      {remainingText && (() => {
+        const splitBadges = parseSplitRecommendation(remainingText, playerLabels, printMode);
+        if (splitBadges) {
+          return (
+            <div>
+              <p className={cn("text-xs font-medium uppercase tracking-wider mb-1.5", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
+                Rationale
+              </p>
+              {splitBadges}
+            </div>
+          );
+        }
+        return (
+          <div>
+            <p className={cn("text-xs font-medium uppercase tracking-wider mb-1.5", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
+              Rationale
+            </p>
+            <p className={cn("text-sm leading-relaxed", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
+              {remainingText}
+            </p>
+          </div>
+        );
+      })()}
 
-      {/* Equilibrium as inline context (3b) */}
-      {equilibrium && (
+      {/* Equilibrium as inline context (3b); hide when only payoffs (bargaining) so Expected outcome carries the split */}
+      {equilibrium && (equilibrium.strategies && Object.keys(equilibrium.strategies).length > 0) && (
         <div>
-          <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider mb-1.5">
+          <p className={cn("text-xs font-medium uppercase tracking-wider mb-1.5", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
             Equilibrium
           </p>
-          <EquilibriumRow eq={equilibrium} playerLabels={playerLabels} />
+          <EquilibriumRow eq={equilibrium} playerLabels={playerLabels} printMode={printMode} />
         </div>
       )}
 
       {/* Expected outcome with player payoff badges (3c) */}
       <div>
-        <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider mb-1.5">
+        <p className={cn("text-xs font-medium uppercase tracking-wider mb-1.5", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
           Expected outcome
         </p>
-        {formatExpectedOutcome(outcome, playerLabels)}
+        {formatExpectedOutcome(outcome, playerLabels, equilibrium, printMode)}
       </div>
 
       {/* Risk note (3a — "when this breaks down") */}
       {riskNote && riskNote.length > 10 && (
-        <div className="rounded-md bg-amber-500/5 border border-amber-500/15 px-3 py-2.5">
-          <p className="text-xs font-medium text-amber-400 uppercase tracking-wider mb-1">
+        <div
+          className={cn("rounded-md border px-3 py-2.5", !printMode && "bg-amber-500/5 border-amber-500/15")}
+          style={printMode ? { backgroundColor: "#fef3c7", borderColor: PRINT_COLORS.accent.warning } : undefined}
+        >
+          <p className={cn("text-xs font-medium uppercase tracking-wider mb-1", !printMode && "text-amber-400")} style={printMode ? { color: PRINT_COLORS.accent.warning } : undefined}>
             Risk consideration
           </p>
-          <p className="text-xs text-foreground-muted leading-relaxed">
+          <p className={cn("text-xs leading-relaxed", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
             {riskNote}
           </p>
         </div>
@@ -376,20 +480,21 @@ export function RecommendationCard({
         <Tooltip>
           <TooltipTrigger asChild>
             <div className="pt-1 max-w-full cursor-help">
-              <div className="flex justify-between items-center text-foreground-muted mb-2">
+              <div className={cn("flex justify-between items-center mb-2", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className={cn("text-sm font-medium shrink-0", bandCfg.color)}>
+                  <span className={cn("text-sm font-medium shrink-0", !printMode && bandCfg.color)} style={printMode ? { color: BAND_BAR_COLORS_PRINT[band] } : undefined}>
                     {bandCfg.label}
                   </span>
-                  <Info className="h-3.5 w-3.5 text-foreground-muted/60 shrink-0" aria-hidden />
+                  <Info className={cn("h-3.5 w-3.5 shrink-0", !printMode && "text-foreground-muted/60")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined} aria-hidden />
                 </div>
               </div>
-              <div className="h-1.5 w-full max-w-full sm:max-w-[280px] rounded-full bg-background-elevated overflow-hidden">
+              <div className={cn("h-1.5 w-full max-w-full sm:max-w-[280px] rounded-full overflow-hidden", !printMode && "bg-background-elevated")} style={printMode ? { backgroundColor: "#e5e7eb" } : undefined}>
                 <motion.div
                   initial={{ width: 0 }}
                   animate={{ width: `${confidencePct}%` }}
                   transition={{ duration: 0.8, ease: "easeOut", delay: 0.4 }}
-                  className={cn("h-full rounded-full", bandCfg.barColor)}
+                  className={cn("h-full rounded-full", !printMode && bandCfg.barColor)}
+                  style={printMode ? { backgroundColor: BAND_BAR_COLORS_PRINT[band] } : undefined}
                 />
               </div>
             </div>
@@ -403,7 +508,7 @@ export function RecommendationCard({
       </TooltipProvider>
 
       {/* See in chart link */}
-      {showVizLink && (
+      {showVizLink && !printMode && (
         <div className="pt-2 border-t border-zinc-800/30">
           <Button
             variant="ghost"
@@ -413,7 +518,6 @@ export function RecommendationCard({
               const vizSection = document.getElementById("section-visualizations");
               if (vizSection) {
                 vizSection.scrollIntoView({ behavior: "smooth", block: "start" });
-                // Add a brief highlight effect
                 vizSection.classList.add("ring-2", "ring-primary/50", "ring-offset-2", "ring-offset-background");
                 setTimeout(() => {
                   vizSection.classList.remove("ring-2", "ring-primary/50", "ring-offset-2", "ring-offset-background");
@@ -426,7 +530,26 @@ export function RecommendationCard({
           </Button>
         </div>
       )}
-    </GlassCard>
+    </>
+  );
+
+  return (
+    <div
+      onMouseEnter={() => onEquilibriumHover?.(equilibrium ?? null)}
+      onMouseLeave={() => onEquilibriumHover?.(null)}
+    >
+      {printMode ? (
+        <div
+          className={cn("rounded-xl border p-6 space-y-5", className)}
+          style={{ backgroundColor: "#f9fafb", borderColor: PRINT_COLORS.border }}
+        >
+          {cardContent}
+        </div>
+      ) : (
+        <GlassCard className={cn("p-6 space-y-5", className)}>
+          {cardContent}
+        </GlassCard>
+      )}
     </div>
   );
 }
