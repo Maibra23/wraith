@@ -49,3 +49,8 @@ export function formatDisplayNumber(value: number): string {
 export function formatDisplayPercent(value: number): string {
   return (value * 100).toFixed(1) + "%";
 }
+
+/** Value already in 0–100 range (e.g. from backend); returns e.g. "40.7%". */
+export function formatDisplayPercentFrom100(value: number): string {
+  return Number(value).toFixed(1) + "%";
+}

@@ -5,6 +5,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { normalizeDisplayText } from "@/lib/normalize-display-text";
+import { PRINT_COLORS } from "@/lib/export/print-styles";
 import {
   Tooltip,
   TooltipContent,
@@ -56,19 +57,22 @@ const GLOSSARY_PATTERN = new RegExp(
 /*  Lightweight markdown renderer                                      */
 /* ------------------------------------------------------------------ */
 
-function renderMarkdown(text: string | null | undefined): React.ReactNode {
+function renderMarkdown(text: string | null | undefined, printMode?: boolean): React.ReactNode {
   const s = text == null ? "" : String(text);
   if (!s.trim()) return null;
   const lines = s.split("\n");
   const out: React.ReactNode[] = [];
   let key = 0;
+  const mutedStyle = printMode ? { color: PRINT_COLORS.text.muted } : undefined;
+  const primaryStyle = printMode ? { color: PRINT_COLORS.text.primary } : undefined;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (line.startsWith("### ")) {
       out.push(
         <h4
           key={key++}
-          className="text-xs font-semibold text-foreground-muted mt-3 mb-1 uppercase tracking-wider"
+          className={cn("text-xs font-semibold mt-3 mb-1 uppercase tracking-wider", !printMode && "text-foreground-muted")}
+          style={mutedStyle}
         >
           {line.slice(4)}
         </h4>
@@ -76,14 +80,14 @@ function renderMarkdown(text: string | null | undefined): React.ReactNode {
     } else if (line.startsWith("- ") || line.startsWith("* ")) {
       const bulletContent = line.startsWith("- ") ? line.slice(2) : line.slice(2);
       out.push(
-        <li key={key++} className="text-sm text-foreground-muted leading-relaxed ml-4 list-disc">
-          {renderInline(bulletContent)}
+        <li key={key++} className={cn("text-sm leading-relaxed ml-4 list-disc", !printMode && "text-foreground-muted")} style={mutedStyle}>
+          {renderInline(bulletContent, printMode)}
         </li>
       );
     } else if (line.trim()) {
       out.push(
-        <p key={key++} className="text-sm text-foreground-muted leading-relaxed mb-2 last:mb-0">
-          {renderInline(line)}
+        <p key={key++} className={cn("text-sm leading-relaxed mb-2 last:mb-0", !printMode && "text-foreground-muted")} style={mutedStyle}>
+          {renderInline(line, printMode)}
         </p>
       );
     } else {
@@ -97,7 +101,7 @@ function renderMarkdown(text: string | null | undefined): React.ReactNode {
 const annotatedTermsRef = { current: new Set<string>() };
 
 /** Render a single text segment, annotating glossary terms with tooltips */
-function renderWithGlossary(text: string, baseKey: number): React.ReactNode {
+function renderWithGlossary(text: string, baseKey: number, printMode?: boolean): React.ReactNode {
   const parts = text.split(GLOSSARY_PATTERN);
   if (parts.length <= 1) return text;
 
@@ -110,7 +114,7 @@ function renderWithGlossary(text: string, baseKey: number): React.ReactNode {
         <TooltipProvider key={`${baseKey}-gl-${idx}`}>
           <Tooltip>
             <TooltipTrigger asChild>
-              <span className="underline decoration-dotted decoration-primary/40 underline-offset-2 cursor-help text-foreground">
+              <span className={cn("underline decoration-dotted underline-offset-2 cursor-help", !printMode && "decoration-primary/40 text-foreground")} style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined}>
                 {part}
               </span>
             </TooltipTrigger>
@@ -126,15 +130,15 @@ function renderWithGlossary(text: string, baseKey: number): React.ReactNode {
 }
 
 /** Render inline bold markers and glossary terms */
-function renderInline(text: string): React.ReactNode {
+function renderInline(text: string, printMode?: boolean): React.ReactNode {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((p, j) =>
     p.startsWith("**") && p.endsWith("**") ? (
-      <strong key={j} className="font-medium text-foreground">
-        {renderWithGlossary(p.slice(2, -2), j * 1000)}
+      <strong key={j} className={cn("font-medium", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
+        {renderWithGlossary(p.slice(2, -2), j * 1000, printMode)}
       </strong>
     ) : (
-      <React.Fragment key={j}>{renderWithGlossary(p, j * 1000)}</React.Fragment>
+      <React.Fragment key={j}>{renderWithGlossary(p, j * 1000, printMode)}</React.Fragment>
     )
   );
 }
@@ -164,15 +168,26 @@ interface SectionProps {
   content: string | undefined;
   open: boolean;
   onToggle: () => void;
+  printMode?: boolean;
 }
 
 const EMPTY_PLACEHOLDER = "This section has no content for this analysis.";
 
-function Section({ config, content, open, onToggle }: SectionProps) {
+const SECTION_ICON_STYLES_PRINT: Record<string, { bg: string; color: string }> = {
+  summary: { bg: "#dbeafe", color: "#2563eb" },
+  action: { bg: "#d1fae5", color: "#059669" },
+  opponent_perspective: { bg: "#fef3c7", color: "#d97706" },
+  outcome: { bg: "#ede9fe", color: "#7c3aed" },
+  insights: { bg: "#cffafe", color: "#0891b2" },
+  caveats: { bg: "#ffe4e6", color: "#e11d48" },
+};
+
+function Section({ config, content, open, onToggle, printMode }: SectionProps) {
   const [copied, setCopied] = React.useState(false);
   const Icon = config.icon;
   const hasContent = (content ?? "").trim().length > 0;
   const displayContent = hasContent ? normalizeDisplayText(content) : EMPTY_PLACEHOLDER;
+  const iconStyle = printMode ? SECTION_ICON_STYLES_PRINT[config.key] : undefined;
 
   const handleCopy = async () => {
     if (!hasContent) return;
@@ -182,7 +197,7 @@ function Section({ config, content, open, onToggle }: SectionProps) {
   };
 
   return (
-    <div className="border-b border-zinc-800/50 last:border-0">
+    <div className={cn("border-b last:border-0", !printMode && "border-zinc-800/50")} style={printMode ? { borderColor: PRINT_COLORS.border } : undefined}>
       <div className="flex w-full items-center justify-between gap-2 py-3">
         <button
           type="button"
@@ -192,18 +207,18 @@ function Section({ config, content, open, onToggle }: SectionProps) {
           aria-controls={`section-content-${config.key}`}
         >
           {open ? (
-            <ChevronDown className="h-4 w-4 shrink-0 text-foreground-muted" />
+            <ChevronDown className={cn("h-4 w-4 shrink-0", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined} />
           ) : (
-            <ChevronRight className="h-4 w-4 shrink-0 text-foreground-muted" />
+            <ChevronRight className={cn("h-4 w-4 shrink-0", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined} />
           )}
-          <span className={cn("inline-flex items-center justify-center w-6 h-6 rounded-md shrink-0", config.accentColor)}>
+          <span className={cn("inline-flex items-center justify-center w-6 h-6 rounded-md shrink-0", !printMode && config.accentColor)} style={iconStyle}>
             <Icon className="h-3.5 w-3.5" />
           </span>
-          <span className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">
+          <span className={cn("text-sm font-medium", !printMode && "text-foreground group-hover:text-primary transition-colors")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
             {config.title}
           </span>
         </button>
-        {hasContent && (
+        {hasContent && !printMode && (
           <Button
             variant="ghost"
             size="icon"
@@ -224,9 +239,10 @@ function Section({ config, content, open, onToggle }: SectionProps) {
       {open && (
         <div
           id={`section-content-${config.key}`}
-          className={cn("pb-4 pl-[3.25rem] pr-10", !hasContent && "text-foreground-muted italic text-sm")}
+          className={cn("pb-4 pl-[3.25rem] pr-10", !hasContent && "italic text-sm", !printMode && !hasContent && "text-foreground-muted")}
+          style={printMode && !hasContent ? { color: PRINT_COLORS.text.muted } : undefined}
         >
-          {renderMarkdown(displayContent)}
+          {renderMarkdown(displayContent, printMode)}
         </div>
       )}
     </div>
@@ -248,6 +264,8 @@ export interface ExplanationPanelProps {
   className?: string;
   /** When true, all sections start expanded (e.g. for export preview). */
   defaultAllExpanded?: boolean;
+  /** When true, use print-optimized (white background) styling. */
+  printMode?: boolean;
 }
 
 export function ExplanationPanel({
@@ -260,6 +278,7 @@ export function ExplanationPanel({
   assumptions = [],
   className,
   defaultAllExpanded = false,
+  printMode = false,
 }: ExplanationPanelProps) {
   // Reset glossary term tracking on each render so first occurrence resets
   annotatedTermsRef.current = new Set<string>();
@@ -300,44 +319,47 @@ export function ExplanationPanel({
     content: (sectionData[config.key] ?? "").trim() || undefined,
   }));
 
-  return (
-    <GlassCard className={cn("p-6", className)} aria-labelledby="section-explanation" enableHover={false}>
+  const content = (
+    <>
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-base font-semibold text-foreground">
+        <h3 className={cn("text-base font-semibold", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
           Details
         </h3>
-        <Button
-          variant="ghost"
-          size="sm"
-          onClick={allOpen ? handleCollapseAll : handleExpandAll}
-          className="h-7 text-xs"
-        >
-          {allOpen ? (
-            <>
-              <ChevronsUp className="h-3 w-3 mr-1" />
-              Collapse all
-            </>
-          ) : (
-            <>
-              <ChevronsDown className="h-3 w-3 mr-1" />
-              Expand all
-            </>
-          )}
-        </Button>
+        {!printMode && (
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={allOpen ? handleCollapseAll : handleExpandAll}
+            className="h-7 text-xs"
+          >
+            {allOpen ? (
+              <>
+                <ChevronsUp className="h-3 w-3 mr-1" />
+                Collapse all
+              </>
+            ) : (
+              <>
+                <ChevronsDown className="h-3 w-3 mr-1" />
+                Expand all
+              </>
+            )}
+          </Button>
+        )}
       </div>
       <div className="space-y-0">
-        {sectionsToShow.map(({ config, content }) => (
+        {sectionsToShow.map(({ config, content: sectionContent }) => (
           <Section
             key={config.key}
             config={config}
-            content={content}
+            content={sectionContent}
             open={openSections[config.key] ?? false}
             onToggle={() => handleToggle(config.key)}
+            printMode={printMode}
           />
         ))}
 
         {safeAssumptions.length > 0 && (
-          <div className="border-b border-zinc-800/50 last:border-0">
+          <div className={cn("border-b last:border-0", !printMode && "border-zinc-800/50")} style={printMode ? { borderColor: PRINT_COLORS.border } : undefined}>
             <button
               type="button"
               onClick={() => setOpenAssumptions((o) => !o)}
@@ -345,17 +367,17 @@ export function ExplanationPanel({
               aria-expanded={openAssumptions}
             >
               {openAssumptions ? (
-                <ChevronDown className="h-4 w-4 shrink-0 text-foreground-muted" />
+                <ChevronDown className={cn("h-4 w-4 shrink-0", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined} />
               ) : (
-                <ChevronRight className="h-4 w-4 shrink-0 text-foreground-muted" />
+                <ChevronRight className={cn("h-4 w-4 shrink-0", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined} />
               )}
-              <span className="inline-flex items-center justify-center w-6 h-6 rounded-md shrink-0 bg-zinc-500/10 text-zinc-400">
+              <span className={cn("inline-flex items-center justify-center w-6 h-6 rounded-md shrink-0", !printMode && "bg-zinc-500/10 text-zinc-400")} style={printMode ? { backgroundColor: "#e5e7eb", color: PRINT_COLORS.text.muted } : undefined}>
                 <ListChecks className="h-3.5 w-3.5" />
               </span>
-              <span className="text-sm font-medium text-foreground group-hover:text-primary transition-colors">
+              <span className={cn("text-sm font-medium", !printMode && "text-foreground group-hover:text-primary transition-colors")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
                 Assumptions
               </span>
-              <span className="text-xs text-foreground-muted">
+              <span className={cn("text-xs", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
                 ({safeAssumptions.length})
               </span>
             </button>
@@ -364,9 +386,10 @@ export function ExplanationPanel({
                 {safeAssumptions.map((a, i) => (
                   <li
                     key={i}
-                    className="text-sm text-foreground-muted leading-relaxed flex items-start gap-2 min-w-0 break-words"
+                    className={cn("text-sm leading-relaxed flex items-start gap-2 min-w-0 break-words", !printMode && "text-foreground-muted")}
+                    style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}
                   >
-                    <span className="shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full bg-foreground-muted/40" />
+                    <span className={cn("shrink-0 mt-1.5 w-1.5 h-1.5 rounded-full", !printMode && "bg-foreground-muted/40")} style={printMode ? { backgroundColor: PRINT_COLORS.text.muted } : undefined} />
                     <span className="min-w-0 break-words">{normalizeDisplayText(a)}</span>
                   </li>
                 ))}
@@ -375,6 +398,24 @@ export function ExplanationPanel({
           </div>
         )}
       </div>
+    </>
+  );
+
+  if (printMode) {
+    return (
+      <div
+        className={cn("rounded-xl border p-6", className)}
+        style={{ backgroundColor: "#f9fafb", borderColor: PRINT_COLORS.border }}
+        aria-labelledby="section-explanation"
+      >
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <GlassCard className={cn("p-6", className)} aria-labelledby="section-explanation" enableHover={false}>
+      {content}
     </GlassCard>
   );
 }

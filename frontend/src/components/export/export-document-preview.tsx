@@ -78,6 +78,7 @@ export const ExportDocumentPreview = React.forwardRef<
             gameType={data.classification.primary_classification}
             confidence={data.classification.confidence}
             description={data.classification.reasoning}
+            printMode={printMode}
           />
         </ExportSection>
       )}
@@ -94,13 +95,17 @@ export const ExportDocumentPreview = React.forwardRef<
             className="pointer-events-none"
             showVizLink={false}
             playerLabels={playerLabels}
+            printMode={printMode}
           />
         </ExportSection>
       )}
 
       {sections.visualizations && vizList.length > 0 && (
         <ExportSection title="Visualizations" printMode={printMode}>
-          <div className="space-y-6">
+          <div
+            className="space-y-6"
+            style={printMode ? { backgroundColor: PRINT_COLORS.background, borderColor: PRINT_COLORS.border } : undefined}
+          >
             {vizList.map((viz, i) => (
               <div
                 key={i}
@@ -109,7 +114,7 @@ export const ExportDocumentPreview = React.forwardRef<
                 data-export-viz
                 data-viz-type={viz.type}
               >
-                {renderVisualization(viz, data.solution.equilibrium)}
+                {renderVisualization(viz, data.solution.equilibrium, undefined, printMode)}
               </div>
             ))}
           </div>
@@ -127,6 +132,7 @@ export const ExportDocumentPreview = React.forwardRef<
             caveats={data.explanation.caveats}
             assumptions={data.explanation.assumptions}
             defaultAllExpanded
+            printMode={printMode}
           />
         </ExportSection>
       )}

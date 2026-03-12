@@ -2,10 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from typing import Union
 
 from .hf_serverless_provider import HFServerlessProvider
+
+# Lock so only one request does invalidate+retry on 401 at a time
+_hf_invalidate_lock = asyncio.Lock()
 
 
 def _use_hf() -> bool:
@@ -44,6 +48,16 @@ def get_llm_provider():
             ) from e
         _local_provider = LocalLLMProvider()
     return _local_provider
+
+
+async def invalidate_hf_provider() -> None:
+    """Clear the HF provider singleton so the next get_llm_provider() re-reads env (e.g. after 401)."""
+    global _hf_provider
+    async with _hf_invalidate_lock:
+        if _hf_provider is not None and hasattr(_hf_provider, "_client") and _hf_provider._client is not None:
+            await _hf_provider._client.aclose()
+            _hf_provider._client = None
+        _hf_provider = None
 
 
 async def get_initialized_provider():

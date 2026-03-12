@@ -9,28 +9,32 @@ interface StickyNavProps {
   classification?: ClassificationResult;
   confidence?: number;
   onSectionClick?: (sectionId: number) => void;
+  /** When false, What-if section is hidden and nav item is omitted */
+  showWhatIf?: boolean;
 }
 
-const SECTIONS = [
+const ALL_SECTIONS = [
   { id: 1, label: "Recommendation" },
   { id: 2, label: "Visualizations" },
   { id: 3, label: "Explanation" },
-  { id: 4, label: "What-if" },
+  { id: 4, label: "Adjust assumptions" },
 ];
 
-export function StickyNav({ classification, confidence, onSectionClick }: StickyNavProps) {
+export function StickyNav({ classification, confidence, onSectionClick, showWhatIf = true }: StickyNavProps) {
+  const sections = React.useMemo(
+    () => (showWhatIf ? ALL_SECTIONS : ALL_SECTIONS.filter((s) => s.id !== 4)),
+    [showWhatIf]
+  );
   const [activeSection, setActiveSection] = React.useState(1);
   const { scrollY } = useScroll();
-  // Only show nav when user has scrolled (navigating); hide at top of page
   const headerOpacity = useTransform(scrollY, [0, 80], [0, 1]);
   const headerY = useTransform(scrollY, [0, 80], [-12, 0]);
   const [navVisible, setNavVisible] = React.useState(false);
   useMotionValueEvent(scrollY, "change", (v) => setNavVisible(v > 60));
 
-  // Intersection observer to track active section
   React.useEffect(() => {
     const observers: IntersectionObserver[] = [];
-    const sectionElements = SECTIONS.map((s) =>
+    const sectionElements = sections.map((s) =>
       document.getElementById(`section-${s.id}`)
     ).filter(Boolean);
 
@@ -58,7 +62,7 @@ export function StickyNav({ classification, confidence, onSectionClick }: Sticky
     return () => {
       observers.forEach((obs) => obs.disconnect());
     };
-  }, []);
+  }, [sections]);
 
   const handleSectionClick = (id: number) => {
     const element = document.getElementById(`section-${id}`);
@@ -75,7 +79,7 @@ export function StickyNav({ classification, confidence, onSectionClick }: Sticky
     >
       <div className={cn("bg-background/95 backdrop-blur-xl border-b border-zinc-800/50 shadow-lg", navVisible ? "pointer-events-auto" : "pointer-events-none")}>
         <div className="max-w-4xl mx-auto px-2 sm:px-4 py-2 sm:py-3 flex items-center justify-center gap-1 sm:gap-4 overflow-x-auto">
-          {SECTIONS.map((section) => (
+          {sections.map((section) => (
             <button
               key={section.id}
               type="button"
