@@ -17,14 +17,10 @@ export function QuickExamples({ onSelect, className }: QuickExamplesProps) {
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    // Deferred to avoid hydration mismatch (shuffle produces random output)
+    setShuffled(getShuffledExamples(QUICK_CHIP_COUNT)); // eslint-disable-line react-hooks/set-state-in-effect
     setMounted(true);
   }, []);
-
-  useEffect(() => {
-    if (mounted) {
-      setShuffled(getShuffledExamples(QUICK_CHIP_COUNT));
-    }
-  }, [mounted]);
 
   if (!mounted || shuffled.length === 0) {
     return (

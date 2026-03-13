@@ -245,7 +245,7 @@ export default function InputPage() {
                       onClick={() => setBeginnerMode(false)}
                       className="text-sm text-foreground-muted hover:text-primary transition-colors"
                     >
-                      I'm comfortable with game theory — hide guidance
+                      I&apos;m comfortable with game theory — hide guidance
                     </button>
                   )}
                 </div>

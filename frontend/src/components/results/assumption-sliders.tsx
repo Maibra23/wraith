@@ -291,6 +291,7 @@ export function AssumptionSliders({
     setLocalValues(
       Object.fromEntries(entries.map(([k, v]) => [k, v.current]))
     );
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- paramSnapshot serialises entries; using entries directly would over-trigger
   }, [paramSnapshot]);
 
   const handleSliderChange = (key: string, value: number[]) => {

@@ -487,7 +487,9 @@ export function VisualizationTabs({
   const totalCount = visualizations.length;
 
   const onCountChangeRef = React.useRef(onCountChange);
-  onCountChangeRef.current = onCountChange;
+  React.useEffect(() => {
+    onCountChangeRef.current = onCountChange;
+  }, [onCountChange]);
   React.useEffect(() => {
     onCountChangeRef.current?.(visibleCount, totalCount);
   }, [visibleCount, totalCount]);
