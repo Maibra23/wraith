@@ -53,7 +53,7 @@ describe('RecommendationCard', () => {
     expect(screen.getByText('Verified')).toBeInTheDocument()
   })
 
-  it('renders Failed badge when verification failed', () => {
+  it('renders Review needed badge when verification failed', () => {
     render(
       <RecommendationCard
         {...defaultProps}
@@ -61,10 +61,10 @@ describe('RecommendationCard', () => {
         verificationStatus="failed"
       />
     )
-    expect(screen.getByText('Failed')).toBeInTheDocument()
+    expect(screen.getByText('Review needed')).toBeInTheDocument()
   })
 
-  it('renders Not verified badge when skipped', () => {
+  it('renders no verification badge when skipped', () => {
     render(
       <RecommendationCard
         {...defaultProps}
@@ -72,7 +72,8 @@ describe('RecommendationCard', () => {
         verificationStatus="skipped"
       />
     )
-    expect(screen.getByText('Not verified')).toBeInTheDocument()
+    expect(screen.queryByText('Verified')).not.toBeInTheDocument()
+    expect(screen.queryByText('Review needed')).not.toBeInTheDocument()
   })
 
   it('extracts strategy name from recommendation', () => {
