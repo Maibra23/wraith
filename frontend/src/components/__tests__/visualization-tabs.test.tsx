@@ -185,7 +185,7 @@ describe('normaliseViz utility', () => {
       ]
 
       const equilibrium = {
-        equilibrium_type: 'pure_nash' as const,
+        type: 'pure_nash',
         strategies: { player_1: 'A', player_2: 'B' },
         payoffs: { player_1: 10, player_2: 20 },
       }
@@ -207,7 +207,7 @@ describe('normaliseViz utility', () => {
       ]
 
       const equilibrium = {
-        equilibrium_type: 'pure_nash' as const,
+        type: 'pure_nash',
         strategies: { player_1: 'A', player_2: 'B' },
         payoffs: { player_1: 10, player_2: 20 },
       }
