@@ -11,7 +11,7 @@ const customJestConfig = {
     '^@/(.*)$': '<rootDir>/src/$1',
   },
   testMatch: ['**/__tests__/**/*.[jt]s?(x)', '**/?(*.)+(spec|test).[jt]s?(x)'],
-  // Exclude .next build folder to avoid haste module naming collision
+  testPathIgnorePatterns: ['<rootDir>/e2e/'],
   modulePathIgnorePatterns: ['<rootDir>/.next/'],
 }
 
