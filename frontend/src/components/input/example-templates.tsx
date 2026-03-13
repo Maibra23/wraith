@@ -58,14 +58,10 @@ export function ExampleTemplates({ onSelect, className }: ExampleTemplatesProps)
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
+    // Deferred to avoid hydration mismatch (shuffle produces random output)
+    setCards(getShuffledExampleCards(CARD_COUNT)); // eslint-disable-line react-hooks/set-state-in-effect
     setMounted(true);
   }, []);
-
-  useEffect(() => {
-    if (mounted) {
-      setCards(getShuffledExampleCards(CARD_COUNT));
-    }
-  }, [mounted]);
 
   if (!mounted || cards.length === 0) {
     return (

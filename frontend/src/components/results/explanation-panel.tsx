@@ -57,14 +57,13 @@ const GLOSSARY_PATTERN = new RegExp(
 /*  Lightweight markdown renderer                                      */
 /* ------------------------------------------------------------------ */
 
-function renderMarkdown(text: string | null | undefined, printMode?: boolean): React.ReactNode {
+function renderMarkdown(text: string | null | undefined, printMode?: boolean, seen?: Set<string>): React.ReactNode {
   const s = text == null ? "" : String(text);
   if (!s.trim()) return null;
   const lines = s.split("\n");
   const out: React.ReactNode[] = [];
   let key = 0;
   const mutedStyle = printMode ? { color: PRINT_COLORS.text.muted } : undefined;
-  const primaryStyle = printMode ? { color: PRINT_COLORS.text.primary } : undefined;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (line.startsWith("### ")) {
@@ -81,13 +80,13 @@ function renderMarkdown(text: string | null | undefined, printMode?: boolean): R
       const bulletContent = line.startsWith("- ") ? line.slice(2) : line.slice(2);
       out.push(
         <li key={key++} className={cn("text-sm leading-relaxed ml-4 list-disc", !printMode && "text-foreground-muted")} style={mutedStyle}>
-          {renderInline(bulletContent, printMode)}
+          {renderInline(bulletContent, printMode, seen)}
         </li>
       );
     } else if (line.trim()) {
       out.push(
         <p key={key++} className={cn("text-sm leading-relaxed mb-2 last:mb-0", !printMode && "text-foreground-muted")} style={mutedStyle}>
-          {renderInline(line, printMode)}
+          {renderInline(line, printMode, seen)}
         </p>
       );
     } else {
@@ -97,19 +96,15 @@ function renderMarkdown(text: string | null | undefined, printMode?: boolean): R
   return <>{out}</>;
 }
 
-/** Track which terms have already been annotated to only annotate first occurrence */
-const annotatedTermsRef = { current: new Set<string>() };
-
-/** Render a single text segment, annotating glossary terms with tooltips */
-function renderWithGlossary(text: string, baseKey: number, printMode?: boolean): React.ReactNode {
+function renderWithGlossary(text: string, baseKey: number, printMode?: boolean, seen?: Set<string>): React.ReactNode {
   const parts = text.split(GLOSSARY_PATTERN);
   if (parts.length <= 1) return text;
 
   return parts.map((part, idx) => {
     const lowerPart = part.toLowerCase();
     const matchedKey = Object.keys(GLOSSARY).find(k => k.toLowerCase() === lowerPart);
-    if (matchedKey && !annotatedTermsRef.current.has(matchedKey.toLowerCase())) {
-      annotatedTermsRef.current.add(matchedKey.toLowerCase());
+    if (matchedKey && seen && !seen.has(matchedKey.toLowerCase())) {
+      seen.add(matchedKey.toLowerCase());
       return (
         <TooltipProvider key={`${baseKey}-gl-${idx}`}>
           <Tooltip>
@@ -129,16 +124,15 @@ function renderWithGlossary(text: string, baseKey: number, printMode?: boolean):
   });
 }
 
-/** Render inline bold markers and glossary terms */
-function renderInline(text: string, printMode?: boolean): React.ReactNode {
+function renderInline(text: string, printMode?: boolean, seen?: Set<string>): React.ReactNode {
   const parts = text.split(/(\*\*[^*]+\*\*)/g);
   return parts.map((p, j) =>
     p.startsWith("**") && p.endsWith("**") ? (
       <strong key={j} className={cn("font-medium", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
-        {renderWithGlossary(p.slice(2, -2), j * 1000, printMode)}
+        {renderWithGlossary(p.slice(2, -2), j * 1000, printMode, seen)}
       </strong>
     ) : (
-      <React.Fragment key={j}>{renderWithGlossary(p, j * 1000, printMode)}</React.Fragment>
+      <React.Fragment key={j}>{renderWithGlossary(p, j * 1000, printMode, seen)}</React.Fragment>
     )
   );
 }
@@ -169,6 +163,7 @@ interface SectionProps {
   open: boolean;
   onToggle: () => void;
   printMode?: boolean;
+  glossarySeen?: Set<string>;
 }
 
 const EMPTY_PLACEHOLDER = "This section has no content for this analysis.";
@@ -182,7 +177,7 @@ const SECTION_ICON_STYLES_PRINT: Record<string, { bg: string; color: string }> =
   caveats: { bg: "#ffe4e6", color: "#e11d48" },
 };
 
-function Section({ config, content, open, onToggle, printMode }: SectionProps) {
+function Section({ config, content, open, onToggle, printMode, glossarySeen }: SectionProps) {
   const [copied, setCopied] = React.useState(false);
   const Icon = config.icon;
   const hasContent = (content ?? "").trim().length > 0;
@@ -242,7 +237,7 @@ function Section({ config, content, open, onToggle, printMode }: SectionProps) {
           className={cn("pb-4 pl-[3.25rem] pr-10", !hasContent && "italic text-sm", !printMode && !hasContent && "text-foreground-muted")}
           style={printMode && !hasContent ? { color: PRINT_COLORS.text.muted } : undefined}
         >
-          {renderMarkdown(displayContent, printMode)}
+          {renderMarkdown(displayContent, printMode, glossarySeen)}
         </div>
       )}
     </div>
@@ -280,8 +275,7 @@ export function ExplanationPanel({
   defaultAllExpanded = false,
   printMode = false,
 }: ExplanationPanelProps) {
-  // Reset glossary term tracking on each render so first occurrence resets
-  annotatedTermsRef.current = new Set<string>();
+  const glossarySeen = new Set<string>();
 
   const sectionData: Record<string, string> = {
     summary: summary ?? "",
@@ -355,6 +349,7 @@ export function ExplanationPanel({
             open={openSections[config.key] ?? false}
             onToggle={() => handleToggle(config.key)}
             printMode={printMode}
+            glossarySeen={glossarySeen}
           />
         ))}
 

@@ -211,7 +211,7 @@ export function GuidedWizard({ open, onOpenChange, onComplete }: GuidedWizardPro
                   <div className="space-y-4">
                     <div>
                       <label className="text-xs text-foreground-muted mb-2 block">
-                        {state.player1Name || "Player 1"}'s options
+                        {state.player1Name || "Player 1"}&apos;s options
                       </label>
                       <div className="flex gap-2">
                         <Input
@@ -236,7 +236,7 @@ export function GuidedWizard({ open, onOpenChange, onComplete }: GuidedWizardPro
                     </div>
                     <div>
                       <label className="text-xs text-foreground-muted mb-2 block">
-                        {state.player2Name || "Player 2"}'s options
+                        {state.player2Name || "Player 2"}&apos;s options
                       </label>
                       <div className="flex gap-2">
                         <Input
