@@ -80,7 +80,9 @@ jobs:
         run: npm run type-check || npx tsc --noEmit
 
       - name: Lint
-        run: npm run lint
+        run: npx eslint . --max-warnings 0
+        env:
+          ESLINT_USE_FLAT_CONFIG: "true"
 
       - name: Run unit tests
         run: npm test -- --coverage --passWithNoTests
@@ -183,8 +185,8 @@ jobs:
           severity: 'CRITICAL,HIGH'
 
       - name: Upload Trivy scan results
-        uses: github/codeql-action/upload-sarif@v3
-        if: always()
+        uses: github/codeql-action/upload-sarif@v4
+        if: success()
         with:
           sarif_file: 'trivy-results.sarif'
 
