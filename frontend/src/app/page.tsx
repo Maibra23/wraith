@@ -83,7 +83,23 @@ export default function InputPage() {
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
-  const [beginnerMode, setBeginnerMode] = useState(false);
+  const [beginnerMode, setBeginnerMode] = useState(() => {
+    if (typeof window === "undefined") return false;
+    try {
+      return localStorage.getItem("wraith:beginnerMode") === "true";
+    } catch {
+      return false;
+    }
+  });
+
+  const setBeginnerModePersisted = (value: boolean) => {
+    setBeginnerMode(value);
+    try {
+      localStorage.setItem("wraith:beginnerMode", value ? "true" : "false");
+    } catch {
+      // ignore
+    }
+  };
 
   const runAnalysis = async () => {
     const trimmed = scenario.trim();
@@ -122,8 +138,7 @@ export default function InputPage() {
     const allPassed = validation.playersDetected && validation.actionsDetected &&
                       validation.payoffsDetected && validation.timingDetected;
 
-    if (allPassed || trimmed.length >= 300) {
-      // Good scenario or long enough - proceed directly
+    if (allPassed) {
       runAnalysis();
     } else {
       // Show validation dialog
@@ -151,7 +166,13 @@ export default function InputPage() {
       <main className="pt-8 sm:pt-12">
         <Container className="py-8 sm:py-12 max-w-4xl mx-auto">
           {isLoading && analyzeStartTime ? (
-            <AnalysisProgress startTime={analyzeStartTime} />
+            <AnalysisProgress
+              startTime={analyzeStartTime}
+              onCancel={() => {
+                setIsLoading(false);
+                setAnalyzeStartTime(null);
+              }}
+            />
           ) : (
             <motion.div
               initial={false}
@@ -234,7 +255,7 @@ export default function InputPage() {
                   {!beginnerMode ? (
                     <button
                       type="button"
-                      onClick={() => setBeginnerMode(true)}
+                      onClick={() => setBeginnerModePersisted(true)}
                       className="text-sm text-foreground-muted hover:text-primary transition-colors"
                     >
                       New to game theory? Let us guide you →
@@ -242,7 +263,7 @@ export default function InputPage() {
                   ) : (
                     <button
                       type="button"
-                      onClick={() => setBeginnerMode(false)}
+                      onClick={() => setBeginnerModePersisted(false)}
                       className="text-sm text-foreground-muted hover:text-primary transition-colors"
                     >
                       I&apos;m comfortable with game theory — hide guidance

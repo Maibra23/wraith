@@ -33,6 +33,7 @@ import {
   getCachedAnalysis,
   cacheAnalysis,
   invalidateCache,
+  ApiError,
 } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 import type { AnalysisResult, EquilibriumResult } from "@/types/analysis";
@@ -191,7 +192,11 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
       cacheAnalysis(json);
       setData(json);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong");
+      if (e instanceof ApiError && e.status === 404) {
+        setError("This analysis has expired. Please run a new analysis.");
+      } else {
+        setError(e instanceof Error ? e.message : "Something went wrong");
+      }
     } finally {
       setLoading(false);
     }
@@ -278,12 +283,26 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
   }
 
   if (error) {
+    const isExpired = error === "This analysis has expired. Please run a new analysis.";
     return (
       <div className="min-h-screen bg-background">
         <main className="pt-12">
           <Container className="py-12 max-w-md mx-auto text-center space-y-4">
             <p className="text-foreground-muted">{error}</p>
-            <Button onClick={fetchAnalysis}>Retry</Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              {isExpired ? (
+                <Button asChild>
+                  <Link href="/">Start New Analysis</Link>
+                </Button>
+              ) : (
+                <Button onClick={fetchAnalysis}>Retry</Button>
+              )}
+              {!isExpired && (
+                <Button variant="outline" asChild>
+                  <Link href="/">Back to Home</Link>
+                </Button>
+              )}
+            </div>
           </Container>
         </main>
       </div>

@@ -11,6 +11,7 @@ from dotenv import load_dotenv
 # Load .env from project root (parent of backend/)
 load_dotenv(Path(__file__).resolve().parents[3] / ".env")
 
+import asyncio
 import os
 import time
 from contextlib import asynccontextmanager
@@ -74,10 +75,33 @@ async def lifespan(app: FastAPI):
     else:
         logger.warning("LLM failed to initialize - degraded mode")
     app.state.start_time = time.time()
-    yield
-    logger.info("Shutting down...")
-    await provider.close()
+
+    # Periodic session cleanup every 5 minutes
     session_store = get_session_store()
+    cleanup_interval_seconds = 60 * 5
+    shutdown = asyncio.Event()
+
+    async def cleanup_loop() -> None:
+        while not shutdown.is_set():
+            try:
+                await asyncio.wait_for(shutdown.wait(), timeout=cleanup_interval_seconds)
+            except asyncio.TimeoutError:
+                deleted = session_store.cleanup_expired()
+                if deleted:
+                    logger.info("Periodic cleanup: removed %d expired sessions", deleted)
+
+    cleanup_task = asyncio.create_task(cleanup_loop())
+
+    yield
+
+    logger.info("Shutting down...")
+    shutdown.set()
+    cleanup_task.cancel()
+    try:
+        await cleanup_task
+    except asyncio.CancelledError:
+        pass
+    await provider.close()
     deleted_count = session_store.cleanup_expired()
     logger.info(f"Removed {deleted_count} expired sessions")
     logger.info("Shutdown complete")

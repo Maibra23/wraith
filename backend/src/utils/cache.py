@@ -2,6 +2,7 @@
 Simple in-memory cache with TTL for analysis and LLM responses.
 """
 
+import threading
 from dataclasses import dataclass
 from time import time
 from typing import Any, Optional
@@ -26,24 +27,28 @@ class SimpleCache:
 
     def __init__(self) -> None:
         self._store: dict[str, CacheEntry] = {}
+        self._lock = threading.Lock()
 
     def get(self, key: str) -> Optional[Any]:
         """Return value if key exists and not expired, else None."""
-        entry = self._store.get(key)
-        if entry is None:
-            return None
-        if time() >= entry.expires_at:
-            del self._store[key]
-            return None
-        return entry.value
+        with self._lock:
+            entry = self._store.get(key)
+            if entry is None:
+                return None
+            if time() >= entry.expires_at:
+                del self._store[key]
+                return None
+            return entry.value
 
     def set(self, key: str, value: Any, ttl: int) -> None:
         """Store value with TTL in seconds."""
-        self._store[key] = CacheEntry(value=value, expires_at=time() + ttl)
+        with self._lock:
+            self._store[key] = CacheEntry(value=value, expires_at=time() + ttl)
 
     def delete(self, key: str) -> None:
         """Remove key if present."""
-        self._store.pop(key, None)
+        with self._lock:
+            self._store.pop(key, None)
 
 
 # Module-level singleton for analysis/response caching

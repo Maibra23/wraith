@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { cn } from "@/lib/utils";
 import {
   FileSearch,
@@ -12,8 +12,11 @@ import {
 } from "lucide-react";
 import { WraithLogo } from "@/components/input/hero-section";
 
+const CANCEL_SHOW_AFTER_MS = 120_000; // 2 minutes
+
 interface AnalysisProgressProps {
   startTime: number;
+  onCancel?: () => void;
 }
 
 const PIPELINE_STAGES = [
@@ -61,8 +64,10 @@ function getActiveStageIndex(elapsedSeconds: number): number {
   return 0;
 }
 
-export function AnalysisProgress({ startTime }: AnalysisProgressProps) {
+export function AnalysisProgress({ startTime, onCancel }: AnalysisProgressProps) {
   const [elapsed, setElapsed] = useState(0);
+  const [showCancel, setShowCancel] = useState(false);
+  const reducedMotion = useReducedMotion();
 
   useEffect(() => {
     const interval = setInterval(() => {
@@ -70,6 +75,11 @@ export function AnalysisProgress({ startTime }: AnalysisProgressProps) {
     }, 500);
     return () => clearInterval(interval);
   }, [startTime]);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setShowCancel(true), CANCEL_SHOW_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, []);
 
   const activeIndex = getActiveStageIndex(elapsed);
 
@@ -79,9 +89,13 @@ export function AnalysisProgress({ startTime }: AnalysisProgressProps) {
       animate={{ opacity: 1, y: 0 }}
       className="flex flex-col items-center py-16 space-y-10"
     >
-      {/* Pulsing logo */}
+      {/* Pulsing logo - no pulse when reduced motion preferred */}
       <motion.div
-        animate={{ scale: [1, 1.08, 1], opacity: [0.7, 1, 0.7] }}
+        animate={
+          reducedMotion
+            ? { scale: 1, opacity: 1 }
+            : { scale: [1, 1.08, 1], opacity: [0.7, 1, 0.7] }
+        }
         transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
         className="relative"
       >
@@ -130,12 +144,16 @@ export function AnalysisProgress({ startTime }: AnalysisProgressProps) {
                 )}
               >
                 {isActive ? (
-                  <motion.div
-                    animate={{ rotate: [0, 360] }}
-                    transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
-                  >
+                  reducedMotion ? (
                     <Icon className="w-4 h-4" />
-                  </motion.div>
+                  ) : (
+                    <motion.div
+                      animate={{ rotate: [0, 360] }}
+                      transition={{ duration: 2, repeat: Infinity, ease: "linear" }}
+                    >
+                      <Icon className="w-4 h-4" />
+                    </motion.div>
+                  )
                 ) : (
                   <Icon className="w-4 h-4" />
                 )}
@@ -179,6 +197,16 @@ export function AnalysisProgress({ startTime }: AnalysisProgressProps) {
           );
         })}
       </div>
+
+      {showCancel && onCancel && (
+        <button
+          type="button"
+          onClick={onCancel}
+          className="text-sm text-muted-foreground hover:text-foreground transition-colors underline"
+        >
+          Taking too long? Cancel and try again
+        </button>
+      )}
     </motion.div>
   );
 }

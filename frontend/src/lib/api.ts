@@ -5,7 +5,8 @@ export class ApiError extends Error {
   constructor(
     public status: number,
     message: string,
-    public retryable: boolean = false
+    public retryable: boolean = false,
+    public code?: string
   ) {
     super(message);
     this.name = "ApiError";
@@ -26,15 +27,21 @@ const TIMEOUTS = {
   refine: 600_000,   // 600s — re-solves + re-explains via LLM
 } as const;
 
-async function parseErrorResponse(res: Response): Promise<string> {
+async function parseErrorResponse(res: Response): Promise<{ message: string; code?: string }> {
   try {
     const body = await res.json();
-    if (body?.error?.message) return body.error.message;
-    if (body?.detail) return typeof body.detail === "string" ? body.detail : JSON.stringify(body.detail);
+    const message =
+      body?.error?.message ??
+      (typeof body?.detail === "string" ? body.detail : body?.detail ? JSON.stringify(body.detail) : null);
+    const code = body?.error?.code;
+    return {
+      message: message ?? ((DEFAULT_MESSAGES[res.status] ?? res.statusText) || "Request failed."),
+      code,
+    };
   } catch {
     // ignore
   }
-  return (DEFAULT_MESSAGES[res.status] ?? res.statusText) || "Request failed.";
+  return { message: (DEFAULT_MESSAGES[res.status] ?? res.statusText) || "Request failed." };
 }
 
 function isRetryable(status: number): boolean {
@@ -79,8 +86,8 @@ async function fetchWithRetry(
 
 async function handleResponse<T>(res: Response, parse: (res: Response) => Promise<T>): Promise<T> {
   if (res.ok) return parse(res);
-  const message = await parseErrorResponse(res);
-  throw new ApiError(res.status, message, isRetryable(res.status));
+  const { message, code } = await parseErrorResponse(res);
+  throw new ApiError(res.status, message, isRetryable(res.status), code);
 }
 
 export async function analyzeScenario(scenario: string): Promise<AnalysisResult> {
@@ -106,10 +113,30 @@ export async function analyzeScenario(scenario: string): Promise<AnalysisResult>
 // ---------------------------------------------------------------------------
 
 const CACHE_PREFIX = "wraith:analysis:";
+const CACHE_MAX_ENTRIES = 10;
+
+function cleanupOldCaches(keepKey: string): void {
+  try {
+    const keys: string[] = [];
+    for (let i = 0; i < sessionStorage.length; i++) {
+      const k = sessionStorage.key(i);
+      if (k?.startsWith(CACHE_PREFIX)) keys.push(k);
+    }
+    if (keys.length >= CACHE_MAX_ENTRIES) {
+      const other = keys.filter((k) => k !== keepKey);
+      const toRemove = other.slice(0, other.length - (CACHE_MAX_ENTRIES - 1));
+      toRemove.forEach((k) => sessionStorage.removeItem(k));
+    }
+  } catch {
+    // non-critical
+  }
+}
 
 export function cacheAnalysis(data: AnalysisResult): void {
   try {
-    sessionStorage.setItem(CACHE_PREFIX + data.analysis_id, JSON.stringify(data));
+    const key = CACHE_PREFIX + data.analysis_id;
+    cleanupOldCaches(key);
+    sessionStorage.setItem(key, JSON.stringify(data));
   } catch {
     // storage full or unavailable — non-critical
   }
