@@ -42,7 +42,7 @@ export function InlineExportMenu({ sessionId, data }: InlineExportMenuProps) {
         <div className="absolute right-0 top-full mt-2 w-56 rounded-xl bg-zinc-900 border border-zinc-800/60 shadow-2xl z-50 py-1">
           <button
             className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-zinc-800/60 transition-colors"
-            onClick={() => { window.location.href = `/export/${sessionId}`; setOpen(false); }}
+            onClick={() => { window.open(`/export/${sessionId}`, "_blank"); setOpen(false); }}
           >
             <FileDown className="h-4 w-4 text-foreground-muted" />
             Download PDF

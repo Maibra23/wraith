@@ -3,14 +3,19 @@ API routes for direct LLM chat (e.g. E2E diagnostic audits).
 """
 
 import json
+import os
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
+from backend.src.api.middleware import limiter
 from backend.src.llm import get_initialized_provider
 
 router = APIRouter(prefix="/llm", tags=["LLM"])
+
+ENV = os.getenv("ENV", "development")
+DEBUG_MODE = os.getenv("DEBUG_MODE", "0").lower() in ("1", "true", "yes")
 
 
 class ChatMessage(BaseModel):
@@ -29,19 +34,30 @@ class LlmChatRequest(BaseModel):
 
 
 @router.post("/chat")
-async def llm_chat(request: LlmChatRequest) -> Dict[str, Any]:
+@limiter.limit("5/minute")
+async def llm_chat(
+    request: Request,
+    response: Response,
+    llm_request: LlmChatRequest,
+) -> Dict[str, Any]:
     """
     Single completion using the local LLM.
     Used by E2E diagnostic harness for audit prompts.
     Returns { "content": "<string>" } for compatibility with OpenAI-style clients.
+    Disabled in production unless DEBUG_MODE is set.
     """
+    if ENV == "production" and not DEBUG_MODE:
+        raise HTTPException(
+            status_code=403,
+            detail="Endpoint disabled in production.",
+        )
     provider = await get_initialized_provider()
     if not provider.is_loaded:
         raise HTTPException(status_code=503, detail="LLM not loaded")
 
     system_prompt: Optional[str] = None
     parts: List[str] = []
-    for msg in request.messages:
+    for msg in llm_request.messages:
         if msg.role == "system":
             system_prompt = msg.content
         else:
@@ -51,8 +67,8 @@ async def llm_chat(request: LlmChatRequest) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail="No user or assistant content in messages")
 
     want_json = (
-        request.response_format is not None
-        and getattr(request.response_format, "type", "") == "json_object"
+        llm_request.response_format is not None
+        and getattr(llm_request.response_format, "type", "") == "json_object"
     )
     if want_json:
         prompt = (
@@ -64,7 +80,7 @@ async def llm_chat(request: LlmChatRequest) -> Dict[str, Any]:
         result = await provider.complete(
             prompt=prompt,
             system_prompt=system_prompt,
-            temperature=request.temperature or 0.1,
+            temperature=llm_request.temperature or 0.1,
             max_tokens=4096,
         )
     except RuntimeError as e:

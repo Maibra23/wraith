@@ -2,10 +2,14 @@
 API routes for game theory analysis.
 """
 
+import asyncio
 import re
+import uuid
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, Request, Response
+ANALYZE_TIMEOUT_SECONDS = 300
+
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
 from backend.src.api.dependencies import get_analyzer, get_provider, get_session_store
@@ -27,6 +31,7 @@ from backend.src.models.responses import (
 )
 from backend.src.api.visualization_builder import build_visualizations, build_visualizations_async
 from backend.src.llm.payoff_extractor import LLMPayoffExtractor
+from backend.src.utils.sanitize import validate_scenario_safety
 
 router = APIRouter(prefix="/analyze", tags=["Analysis"])
 
@@ -339,7 +344,23 @@ async def analyze_scenario(
     provider: Any = Depends(get_provider),
 ) -> JSONResponse:
     """Analyze a game theory scenario."""
-    analysis_result = await analyzer.analyze(analyze_request.scenario)
+    scenario = analyze_request.scenario or ""
+    is_safe, safety_warnings = validate_scenario_safety(scenario)
+    if not is_safe:
+        raise HTTPException(
+            status_code=400,
+            detail="Your scenario contains patterns we can't process. Please rephrase and try again.",
+        )
+    try:
+        analysis_result = await asyncio.wait_for(
+            analyzer.analyze(scenario),
+            timeout=ANALYZE_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail="Analysis took too long. Try a shorter scenario or try again later.",
+        )
     session_store.save(analysis_result)
     formatted = await _format_response(analysis_result, provider)
     return JSONResponse(content=formatted.model_dump(mode="json"))
@@ -347,6 +368,17 @@ async def analyze_scenario(
 
 def _cache_key(session_id: str) -> str:
     return f"analysis:{session_id}"
+
+
+def _validate_session_id(session_id: str) -> None:
+    """Raise 400 if session_id is not a valid UUID."""
+    try:
+        uuid.UUID(session_id)
+    except (ValueError, TypeError):
+        raise HTTPException(
+            status_code=400,
+            detail="Invalid session ID format.",
+        )
 
 
 @router.get(
@@ -367,6 +399,7 @@ async def get_analysis(
     Returns 404 if session not found or expired.
     Responses are cached for 1 hour; cache is invalidated on refine.
     """
+    _validate_session_id(session_id)
     cached = cache.get(_cache_key(session_id))
     if cached is not None:
         return JSONResponse(content=cached)
@@ -400,11 +433,21 @@ async def refine_analysis(
     Re-runs the analysis from the solving step with new parameters.
     Invalidates cached GET response for this session.
     """
+    _validate_session_id(session_id)
     previous_result = session_store.get(session_id)
     if not previous_result:
         raise SessionNotFoundError("Session not found")
 
-    refined_result = await analyzer.refine(session_id, refine_request.param_adjustments)
+    try:
+        refined_result = await asyncio.wait_for(
+            analyzer.refine(session_id, refine_request.param_adjustments),
+            timeout=ANALYZE_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError:
+        raise HTTPException(
+            status_code=504,
+            detail="Re-analysis took too long. Please try again later.",
+        )
     session_store.save(refined_result)
     cache.delete(_cache_key(session_id))
     formatted = await _format_response(refined_result, provider)

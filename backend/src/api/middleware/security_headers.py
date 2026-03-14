@@ -1,9 +1,13 @@
 """Security headers middleware for FastAPI."""
 
+import os
 from typing import Callable
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
+
+ENV = os.getenv("ENV", "development")
+IS_PRODUCTION = ENV == "production"
 
 
 class SecurityHeadersMiddleware(BaseHTTPMiddleware):
@@ -24,24 +28,38 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response = await call_next(request)
 
         # Content Security Policy - restrict resource loading
-        # Adjust this based on your frontend needs
-        response.headers["Content-Security-Policy"] = (
-            "default-src 'self'; "
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
-            "style-src 'self' 'unsafe-inline'; "
-            "img-src 'self' data: https:; "
-            "font-src 'self' data:; "
-            "connect-src 'self' http://localhost:* https://api.huggingface.co; "
-            "frame-ancestors 'none'; "
-            "base-uri 'self'; "
-            "form-action 'self'"
-        )
+        # Stricter in production (no unsafe-inline/unsafe-eval); dev allows docs/redoc
+        if IS_PRODUCTION:
+            csp = (
+                "default-src 'self'; "
+                "script-src 'self'; "
+                "style-src 'self'; "
+                "img-src 'self' data: https:; "
+                "font-src 'self' data:; "
+                "connect-src 'self' https://api.huggingface.co; "
+                "frame-ancestors 'none'; "
+                "base-uri 'self'; "
+                "form-action 'self'"
+            )
+        else:
+            csp = (
+                "default-src 'self'; "
+                "script-src 'self' 'unsafe-inline' 'unsafe-eval'; "
+                "style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: https:; "
+                "font-src 'self' data:; "
+                "connect-src 'self' http://localhost:* https://api.huggingface.co; "
+                "frame-ancestors 'none'; "
+                "base-uri 'self'; "
+                "form-action 'self'"
+            )
+        response.headers["Content-Security-Policy"] = csp
 
-        # Strict-Transport-Security - force HTTPS (only enable in production with HTTPS)
-        # Commented out for development, uncomment for production
-        # response.headers["Strict-Transport-Security"] = (
-        #     "max-age=31536000; includeSubDomains; preload"
-        # )
+        # Strict-Transport-Security - force HTTPS in production
+        if IS_PRODUCTION:
+            response.headers["Strict-Transport-Security"] = (
+                "max-age=31536000; includeSubDomains; preload"
+            )
 
         # X-Frame-Options - prevent clickjacking
         response.headers["X-Frame-Options"] = "DENY"

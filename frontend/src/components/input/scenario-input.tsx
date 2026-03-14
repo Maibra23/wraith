@@ -152,8 +152,8 @@ export function ScenarioInput({
   const feedback = getValidationFeedback(value);
   const elements = detectElements(value);
   const elementCount = [elements.playersDetected, elements.actionsDetected, elements.payoffsDetected, elements.timingDetected].filter(Boolean).length;
-  // Show green parameter badges for all users once they have typed a bit (so filling players/actions/payoffs/timing turns green)
-  const showComplexityMeterUI = value.trim().length >= 30;
+  // Show complexity meter from first character for early guidance
+  const showComplexityMeterUI = showComplexityMeterProp && value.trim().length >= 1;
 
   return (
     <div className={cn("space-y-2", className)}>
