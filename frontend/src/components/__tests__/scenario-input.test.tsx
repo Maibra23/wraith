@@ -47,9 +47,9 @@ describe('ScenarioInput', () => {
     expect(screen.getByText(/more characters to analyze/i)).toBeInTheDocument()
   })
 
-  it('shows complexity meter badges when input is >= 30 chars', () => {
+  it('shows complexity meter badges when showComplexityMeter is true', () => {
     const longInput = 'Alice and Bob must decide whether to cooperate or compete.'
-    render(<ScenarioInput {...defaultProps} value={longInput} />)
+    render(<ScenarioInput {...defaultProps} value={longInput} showComplexityMeter={true} />)
 
     expect(screen.getByText(/Players/)).toBeInTheDocument()
     expect(screen.getByText(/Actions/)).toBeInTheDocument()
@@ -59,7 +59,7 @@ describe('ScenarioInput', () => {
 
   it('detects players correctly in complexity meter', () => {
     const inputWithPlayers = 'Alice and Bob must decide whether to cooperate.'
-    render(<ScenarioInput {...defaultProps} value={inputWithPlayers} />)
+    render(<ScenarioInput {...defaultProps} value={inputWithPlayers} showComplexityMeter={true} />)
 
     // The Players badge should show a checkmark
     const playersBadge = screen.getByText(/Players/)
