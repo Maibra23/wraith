@@ -3,8 +3,12 @@ Centralized error handling with consistent response format and request ID.
 """
 from __future__ import annotations
 
+import os
 import uuid
 from typing import Any, Dict
+
+ENV = os.getenv("ENV", "development")
+IS_PRODUCTION = ENV == "production"
 
 from fastapi import HTTPException, Request, Response
 from fastapi.exceptions import RequestValidationError
@@ -94,13 +98,16 @@ async def rate_limit_handler(request: Request, exc: RateLimitExceeded) -> Respon
 
 
 async def llm_error_handler(request: Request, exc: LLMError) -> Response:
-    """LLM/API unavailable -> 503."""
+    """LLM/API unavailable -> 503. In production, do not leak internal error details."""
+    details: Dict[str, Any] = {}
+    if not IS_PRODUCTION:
+        details["detail"] = str(exc)
     return error_response(
         request,
         status_code=503,
         code="llm_unavailable",
         message="AI service unavailable.",
-        details={"detail": str(exc)},
+        details=details,
     )
 
 

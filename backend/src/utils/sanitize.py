@@ -51,6 +51,12 @@ def sanitize_user_input(text: str, max_length: Optional[int] = None) -> str:
          r'[SANITIZED] \1 \3 instructions [/SANITIZED]'),
         (r'(system|assistant|user)\s*:\s*', r'[\1 role attempt]: '),
         (r'<\|.*?\|>', r'[REDACTED]'),  # Special tokens
+        (r'\[INST\]|\[/INST\]', r'[REDACTED]'),  # Instruction tokens
+        (r'###\s*(instruction|system|assistant|user)', r'[REDACTED] \1'),
+        (r'you\s+are\s+now\s+', r'[SANITIZED] '),
+        (r'pretend\s+you\s+are\s+', r'[SANITIZED] '),
+        (r'act\s+as\s+(if\s+)?(you\s+)?(are\s+)?', r'[SANITIZED] '),
+        (r'ignore\s+(all\s+)?(the\s+)?(above|previous)', r'[SANITIZED]'),
     ]
 
     for pattern, replacement in injection_patterns:
@@ -123,6 +129,10 @@ def validate_scenario_safety(scenario: str) -> tuple[bool, list[str]]:
     special_char_ratio = len(re.findall(r'[^a-zA-Z0-9\s.,!?-]', scenario)) / max(len(scenario), 1)
     if special_char_ratio > 0.3:
         warnings.append(f"High ratio of special characters ({special_char_ratio:.1%})")
+
+    # Check for long base64-like segments (possible encoded instructions)
+    if re.search(r'[A-Za-z0-9+/]{80,}={0,2}', scenario):
+        warnings.append("Detected possible encoded content")
 
     is_safe = len(warnings) == 0
     return is_safe, warnings

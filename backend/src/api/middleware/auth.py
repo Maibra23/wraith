@@ -1,5 +1,6 @@
 """API authentication middleware using API keys."""
 
+import hmac
 import os
 from typing import Optional
 
@@ -61,6 +62,11 @@ def get_valid_api_keys() -> set[str]:
 VALID_API_KEYS = get_valid_api_keys()
 
 
+def _constant_time_api_key_valid(provided: str) -> bool:
+    """Compare provided key against valid keys in constant time to prevent timing attacks."""
+    return any(hmac.compare_digest(provided, k) for k in VALID_API_KEYS)
+
+
 async def verify_api_key(api_key: Optional[str] = Security(api_key_header)) -> str:
     """
     Dependency to verify API key from X-API-Key header.
@@ -93,8 +99,8 @@ async def verify_api_key(api_key: Optional[str] = Security(api_key_header)) -> s
             headers={"WWW-Authenticate": "ApiKey"},
         )
 
-    # Verify API key
-    if api_key not in VALID_API_KEYS:
+    # Verify API key (constant-time comparison to prevent timing attacks)
+    if not _constant_time_api_key_valid(api_key):
         security_logger.warning(f"Authentication failed: Invalid API key attempted (key: {api_key[:8]}...)")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -142,8 +148,8 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
                 headers={"WWW-Authenticate": "ApiKey"},
             )
 
-        # Verify API key
-        if api_key not in VALID_API_KEYS:
+        # Verify API key (constant-time comparison to prevent timing attacks)
+        if not _constant_time_api_key_valid(api_key):
             client_host = request.client.host if request.client else "unknown"
             security_logger.warning(
                 f"Blocked request with invalid API key to {request.url.path} "

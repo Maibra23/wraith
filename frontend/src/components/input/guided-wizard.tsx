@@ -128,10 +128,20 @@ export function GuidedWizard({ open, onOpenChange, onComplete }: GuidedWizardPro
 
   if (!open) return null;
 
+  const minNameLength = 2;
+  const minActionLength = 2;
   const canProceed = () => {
     switch (step) {
-      case 0: return state.player1Name.trim() || state.player2Name.trim();
-      case 1: return state.player1Actions.some(Boolean) || state.player2Actions.some(Boolean);
+      case 0:
+        return (
+          state.player1Name.trim().length >= minNameLength ||
+          state.player2Name.trim().length >= minNameLength
+        );
+      case 1:
+        return (
+          state.player1Actions.some((a) => a.trim().length >= minActionLength) &&
+          state.player2Actions.some((a) => a.trim().length >= minActionLength)
+        );
       case 2: return true; // Timing always valid
       case 3: return true; // Payoffs optional
       case 4: return true; // Review
