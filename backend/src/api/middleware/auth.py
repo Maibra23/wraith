@@ -39,22 +39,20 @@ def get_valid_api_keys() -> set[str]:
         Set of valid API keys
 
     Environment:
-        API_KEYS: Comma-separated list of valid API keys
-        Example: "key1,key2,key3"
+        API_KEYS: Comma-separated list of valid API keys (e.g. "key1,key2,key3")
+        API_KEY:  Single key (used if API_KEYS is not set)
     """
-    api_keys_env = os.getenv("API_KEYS", "")
-
-    if not api_keys_env:
-        logger.warning("No API_KEYS configured - authentication is disabled!")
-        return set()
-
-    keys = {key.strip() for key in api_keys_env.split(",") if key.strip()}
-
-    if keys:
-        logger.info(f"Loaded {len(keys)} API keys from environment")
+    api_keys_env = os.getenv("API_KEYS", "").strip()
+    if api_keys_env:
+        keys = {key.strip() for key in api_keys_env.split(",") if key.strip()}
     else:
-        logger.warning("API_KEYS environment variable is empty")
+        single = os.getenv("API_KEY", "").strip()
+        keys = {single} if single else set()
 
+    if not keys:
+        logger.warning("No API_KEYS or API_KEY configured - authentication is disabled!")
+        return set()
+    logger.info(f"Loaded {len(keys)} API key(s) from environment")
     return keys
 
 
@@ -112,11 +110,41 @@ async def verify_api_key(api_key: Optional[str] = Security(api_key_header)) -> s
     return api_key
 
 
+def get_allowed_origins() -> set[str]:
+    """Get allowed CORS origins from environment."""
+    origins_env = os.getenv("ALLOWED_ORIGINS", "").strip()
+    if origins_env:
+        return {o.strip().rstrip("/") for o in origins_env.split(",") if o.strip()}
+    return set()
+
+
+# Load allowed origins at module import
+ALLOWED_ORIGINS = get_allowed_origins()
+
+
+def _is_trusted_origin(request: Request) -> bool:
+    """Check if request comes from a trusted origin (frontend)."""
+    origin = request.headers.get("origin", "").rstrip("/")
+    referer = request.headers.get("referer", "")
+
+    # Check Origin header first
+    if origin and origin in ALLOWED_ORIGINS:
+        return True
+
+    # Check Referer header as fallback
+    for allowed in ALLOWED_ORIGINS:
+        if referer.startswith(allowed):
+            return True
+
+    return False
+
+
 class APIKeyAuthMiddleware(BaseHTTPMiddleware):
     """
     Middleware to enforce API key authentication on all non-public endpoints.
 
     Public endpoints (/, /health, /docs, etc.) are accessible without authentication.
+    Requests from trusted origins (ALLOWED_ORIGINS) are allowed without API key.
     All other endpoints require a valid X-API-Key header.
     """
 
@@ -131,6 +159,11 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
         # If no API keys configured, allow (development mode)
         if not VALID_API_KEYS:
             logger.debug(f"No API keys configured - allowing access to {request.url.path}")
+            return await call_next(request)
+
+        # Allow requests from trusted origins (frontend) without API key
+        if _is_trusted_origin(request):
+            logger.debug(f"Trusted origin request to {request.url.path}")
             return await call_next(request)
 
         # Check for API key in header
