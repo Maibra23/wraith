@@ -3,7 +3,7 @@
 # =============================================================================
 # HYBRID MODE: Backend runs natively on host (GPU access), infrastructure in Docker
 #
-# Dockerized: nginx, frontend, Redis, Prometheus, Grafana, Loki, Promtail
+# Dockerized: nginx, frontend, Redis
 # Native:     Backend (FastAPI + llama-cpp-python with GPU)
 #
 # Why Hybrid?
@@ -18,14 +18,9 @@
 networks:
   wraith-network:
     driver: bridge
-  monitoring:
-    driver: bridge
 
 volumes:
   redis-data:
-  prometheus-data:
-  grafana-data:
-  loki-data:
   nginx-certs:
 
 services:
@@ -118,107 +113,3 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
-
-  # ===========================================================================
-  # Prometheus - Metrics collection
-  # ===========================================================================
-  prometheus:
-    image: prom/prometheus:v2.47.0
-    container_name: wraith-prometheus
-    command:
-      - '--config.file=/etc/prometheus/prometheus.yml'
-      - '--storage.tsdb.path=/prometheus'
-      - '--storage.tsdb.retention.time=15d'
-      - '--web.enable-lifecycle'
-    volumes:
-      - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - ./infrastructure/prometheus/alerts:/etc/prometheus/alerts:ro
-      - prometheus-data:/prometheus
-    expose:
-      - "9090"
-    networks:
-      - wraith-network
-      - monitoring
-    restart: unless-stopped
-
-  # ===========================================================================
-  # Grafana - Dashboards and visualization
-  # ===========================================================================
-  grafana:
-    image: grafana/grafana:10.1.0
-    container_name: wraith-grafana
-    environment:
-      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin}
-      - GF_USERS_ALLOW_SIGN_UP=false
-      - GF_SERVER_ROOT_URL=${GRAFANA_ROOT_URL:-http://localhost:3001}
-    volumes:
-      - grafana-data:/var/lib/grafana
-      - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./infrastructure/grafana/dashboards:/var/lib/grafana/dashboards:ro
-    expose:
-      - "3000"
-    ports:
-      - "3001:3000"
-    networks:
-      - wraith-network
-      - monitoring
-    restart: unless-stopped
-    depends_on:
-      - prometheus
-      - loki
-
-  # ===========================================================================
-  # Loki - Log aggregation
-  # ===========================================================================
-  loki:
-    image: grafana/loki:2.9.0
-    container_name: wraith-loki
-    command: -config.file=/etc/loki/loki-config.yml
-    volumes:
-      - ./infrastructure/loki/loki-config.yml:/etc/loki/loki-config.yml:ro
-      - loki-data:/loki
-    expose:
-      - "3100"
-    networks:
-      - wraith-network
-      - monitoring
-    restart: unless-stopped
-
-  # ===========================================================================
-  # Promtail - Log shipping to Loki
-  # ===========================================================================
-  promtail:
-    image: grafana/promtail:2.9.0
-    container_name: wraith-promtail
-    command: -config.file=/etc/promtail/promtail-config.yml
-    volumes:
-      - ./infrastructure/promtail/promtail-config.yml:/etc/promtail/promtail-config.yml:ro
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - /var/lib/docker/containers:/var/lib/docker/containers:ro
-    networks:
-      - wraith-network
-      - monitoring
-    restart: unless-stopped
-    depends_on:
-      - loki
-
-  # ===========================================================================
-  # Node Exporter - Host metrics for Prometheus
-  # ===========================================================================
-  node-exporter:
-    image: prom/node-exporter:v1.6.1
-    container_name: wraith-node-exporter
-    command:
-      - '--path.procfs=/host/proc'
-      - '--path.sysfs=/host/sys'
-      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
-    volumes:
-      - /proc:/host/proc:ro
-      - /sys:/host/sys:ro
-      - /:/rootfs:ro
-    expose:
-      - "9100"
-    networks:
-      - monitoring
-    restart: unless-stopped
