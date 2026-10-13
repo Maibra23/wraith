@@ -22,8 +22,8 @@
 | Variable | Purpose | Effect |
 |----------|---------|--------|
 | **HF_TOKEN** | Your HuggingFace API token | Required when using HuggingFace as the LLM backend. Used for auth. |
-| **HF_MODEL_ID** | Primary HuggingFace model id with provider (e.g. `Qwen/Qwen3-14B:nscale`) | Overrides local model when the app is configured to use HuggingFace. |
-| **HF_MODEL_FALLBACKS** | Comma-separated list of fallback model ids with provider (e.g. `Qwen/Qwen3-32B:ovhcloud`) | Used when the primary HF model is unavailable. |
+| **HF_MODEL_ID** | Primary HuggingFace model id with provider (e.g. `Qwen/Qwen3-14B:deepinfra`) | Overrides local model when the app is configured to use HuggingFace. |
+| **HF_MODEL_FALLBACKS** | Comma-separated list of fallback model ids with provider (e.g. `Qwen/Qwen3-32B:deepinfra`) | Used when the primary HF model is unavailable. |
 
 ---
 
@@ -104,7 +104,7 @@ For HuggingFace later:
 
 ```powershell
 $env:HF_TOKEN = "your_token_here"
-$env:HF_MODEL_ID = "Qwen/Qwen3-14B:nscale"
+$env:HF_MODEL_ID = "Qwen/Qwen3-14B:deepinfra"
 ```
 
 ---

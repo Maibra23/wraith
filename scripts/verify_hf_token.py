@@ -111,7 +111,7 @@ def main():
 
     print(f"  Token length: {len(token)} chars (starts with {token[:6]}...)")
 
-    model = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-14B:nscale").strip()
+    model = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-14B:deepinfra").strip()
     suffix = os.getenv("HF_MODEL_SUFFIX", "").strip()
     if suffix and ":" not in model and not model.endswith(suffix):
         model = model + suffix
@@ -162,7 +162,7 @@ def main():
     if ok1 or ok2:
         print("  Result: Token works with inference API (same format as Wraith backend).")
         return 0
-    print("  Result: FAIL - Both methods failed. Check token and model (e.g. Qwen/Qwen3-14B:nscale).")
+    print("  Result: FAIL - Both methods failed. Check token and model (e.g. Qwen/Qwen3-14B:deepinfra).")
     return 1
 
 

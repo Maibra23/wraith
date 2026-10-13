@@ -39,9 +39,9 @@ class ModelConfig:
     max_output_tokens: int = 4096
 
 
-# Fallback chain: Qwen3-14B primary (Nscale), Qwen3-32B first fallback (OVHcloud)
+# Fallback chain: Qwen3-14B primary (DeepInfra), Qwen3-32B fallback (DeepInfra), Qwen3-235B (Scaleway)
 MODEL_REGISTRY: List[ModelConfig] = [
-    # PRIMARY: Qwen 3 14B - Main model (use HF_MODEL_ID=Qwen/Qwen3-14B:nscale for Nscale)
+    # PRIMARY: Qwen 3 14B - Main model (served via DeepInfra: HF_MODEL_ID=Qwen/Qwen3-14B:deepinfra)
     ModelConfig(
         model_id="Qwen/Qwen3-14B",
         tier=ModelTier.PRIMARY,
@@ -49,7 +49,7 @@ MODEL_REGISTRY: List[ModelConfig] = [
         avg_latency_ms=1200,
         max_output_tokens=4096,
     ),
-    # FALLBACK 1: Qwen 3 32B - Fallback (use HF_MODEL_FALLBACKS=Qwen/Qwen3-32B:ovhcloud for OVHcloud)
+    # FALLBACK 1: Qwen 3 32B - Fallback (served via DeepInfra; Scaleway 235B as provider-diverse last resort)
     ModelConfig(
         model_id="Qwen/Qwen3-32B",
         tier=ModelTier.FALLBACK,

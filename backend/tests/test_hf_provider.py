@@ -117,3 +117,31 @@ def test_hf_provider_initialize():
         assert ok_empty is False
 
     _run(_test())
+
+
+def test_complete_json_surfaces_provider_http_errors():
+    """HTTP failures (e.g. dead provider) must not be masked as invalid JSON."""
+    import httpx
+
+    async def _test():
+        config = HFConfig(
+            token="hf_ok",
+            token_fallback="",
+            model_id="Qwen/Qwen3-14B:deepinfra",
+            fallback_ids=[],
+            model_suffix="",
+            base_url="https://router.huggingface.co",
+            timeout_seconds=30.0,
+            max_retries=2,
+        )
+        provider = HFServerlessProvider(config=config)
+        request = httpx.Request("POST", "https://router.huggingface.co/v1/chat/completions")
+        error = httpx.HTTPStatusError(
+            "410 Gone", request=request, response=httpx.Response(410, request=request)
+        )
+        with patch.object(provider, "_request", AsyncMock(side_effect=error)) as mock_request:
+            with pytest.raises(RuntimeError, match="LLM provider unavailable"):
+                await provider.complete_json(prompt="x", schema={"type": "object"})
+        assert mock_request.call_count == 1
+
+    _run(_test())

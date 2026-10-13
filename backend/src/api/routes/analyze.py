@@ -62,6 +62,10 @@ _USER_FRIENDLY_ERRORS = {
         "The AI model took too long to respond. "
         "Please try again in a moment. On slower hardware, try a shorter scenario or set WRAITH_INFERENCE_TIMEOUT (default 300s)."
     ),
+    "LLM provider unavailable": (
+        "The AI service is temporarily unavailable. "
+        "Please try again in a few minutes."
+    ),
     "LLM returned invalid": (
         "The AI model returned an unexpected response. "
         "Please try again — results may vary between attempts."

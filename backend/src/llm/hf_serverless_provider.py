@@ -315,6 +315,11 @@ class HFServerlessProvider(LLMBase):
             except json.JSONDecodeError as e:
                 logger.warning("JSON attempt %d/%d failed: %s", attempt + 1, max_retries + 1, e)
                 continue
+            except httpx.HTTPError as e:
+                # _request already walked the whole model chain; re-prompting won't help,
+                # and masking this as a JSON error hides provider outages.
+                logger.error("HF provider request failed: %s", e)
+                raise RuntimeError(f"LLM provider unavailable: {e}") from e
             except Exception as e:
                 logger.error("JSON attempt %d error: %s", attempt + 1, e)
                 continue

@@ -37,7 +37,7 @@ def main():
         print("FAIL: Set HF_TOKEN in .env")
         return 1
 
-    model = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-14B:nscale").strip()
+    model = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-14B:deepinfra").strip()
     suffix = os.getenv("HF_MODEL_SUFFIX", "").strip()
     if suffix and ":" not in model and not model.endswith(suffix):
         model = model + suffix

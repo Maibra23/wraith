@@ -29,8 +29,8 @@ class HFConfig:
             or os.getenv("hf_token_fallback")
             or ""
         ).strip()
-        model_id = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-14B:nscale").strip()
-        fallbacks_str = os.getenv("HF_MODEL_FALLBACKS", "Qwen/Qwen3-32B:ovhcloud").strip()
+        model_id = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-14B:deepinfra").strip()
+        fallbacks_str = os.getenv("HF_MODEL_FALLBACKS", "Qwen/Qwen3-32B:deepinfra,Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway").strip()
         fallback_ids = [f.strip() for f in fallbacks_str.split(",") if f.strip()]
         suffix = os.getenv("HF_MODEL_SUFFIX", "").strip()
         base_url = os.getenv("HF_BASE_URL", "https://router.huggingface.co").rstrip("/")

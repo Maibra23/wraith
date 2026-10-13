@@ -6,7 +6,7 @@ The repo was originally set up on Windows. On a MacBook we assume **HuggingFace 
 
 Your MacBook does not need (and we do not use) any local LLM:
 
-- All inference goes to HuggingFace (Nscale/OVHcloud) via `HF_TOKEN` and `HF_MODEL_ID` / `HF_MODEL_FALLBACKS`.
+- All inference goes to HuggingFace (DeepInfra/Scaleway) via `HF_TOKEN` and `HF_MODEL_ID` / `HF_MODEL_FALLBACKS`.
 - No `WRAITH_MODEL_DIR`, no GGUF files, and no llama-cpp on the machine.
 - `scripts/start-backend.sh` and `make backend-run` / `make backend-run-prod` on Mac never touch or validate a model directory; they just load .env and start the API.
 

@@ -24,6 +24,7 @@ MANIFEST
 
 # Virtual environments
 .env
+api_keys_generated.txt
 .venv
 env/
 venv/
