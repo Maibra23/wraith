@@ -39,19 +39,20 @@ class ModelConfig:
     max_output_tokens: int = 4096
 
 
-# Fallback chain: Qwen3-14B primary (DeepInfra), Qwen3-32B fallback (DeepInfra), Qwen3-235B (Scaleway)
+# Fallback chain (one provider each, so a single provider outage can't take down the chain):
+# Qwen3-235B-Instruct-2507 (Scaleway) -> Qwen3-Next-80B-Instruct (DeepInfra) -> Llama 3.3 70B (Together)
 MODEL_REGISTRY: List[ModelConfig] = [
-    # PRIMARY: Qwen 3 14B - Main model (served via DeepInfra: HF_MODEL_ID=Qwen/Qwen3-14B:deepinfra)
+    # PRIMARY: Qwen 3 235B Instruct 2507 - non-thinking, fastest in benchmarks (HF_MODEL_ID=...:scaleway)
     ModelConfig(
-        model_id="Qwen/Qwen3-14B",
+        model_id="Qwen/Qwen3-235B-A22B-Instruct-2507",
         tier=ModelTier.PRIMARY,
         context_length=32768,
         avg_latency_ms=1200,
         max_output_tokens=4096,
     ),
-    # FALLBACK 1: Qwen 3 32B - Fallback (served via DeepInfra; Scaleway 235B as provider-diverse last resort)
+    # FALLBACK 1: Qwen 3 Next 80B Instruct (served via DeepInfra)
     ModelConfig(
-        model_id="Qwen/Qwen3-32B",
+        model_id="Qwen/Qwen3-Next-80B-A3B-Instruct",
         tier=ModelTier.FALLBACK,
         context_length=32768,
         avg_latency_ms=2000,

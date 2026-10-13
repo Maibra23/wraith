@@ -189,7 +189,7 @@ class HFServerlessProvider(LLMBase):
                 if isinstance(e, httpx.HTTPStatusError) and e.response.status_code == 401:
                     break
                 logger.warning(
-                    "HF model %s failed: %s; trying next in chain",
+                    "HF model %s failed: %r; trying next in chain",
                     self._active_model_name,
                     e,
                 )

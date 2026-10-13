@@ -111,3 +111,6 @@ mcp-servers/
 # Local editor artifacts
 .cursor/plans/
 .cursor/README-MCP.md
+
+# Personal editor hooks (local tooling)
+.cursor/hooks.json

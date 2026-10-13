@@ -317,7 +317,7 @@ See docs/SUPABASE_ANALYTICS.md for more queries and maintenance procedures.
 
 ### 7.4 HuggingFace (LLM)
 
-- **Model:** Primary Qwen/Qwen3-14B:deepinfra; fallbacks Qwen/Qwen3-32B:deepinfra, Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway (see backend/fly.toml and .env.example).
+- **Model:** Primary Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway; fallbacks Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra, meta-llama/Llama-3.3-70B-Instruct:together (see backend/fly.toml and .env.example).
 - **Cost:** Pay-per-use; on the order of ~$0.0006 per LLM call. Multiple calls per analysis (parse, disambiguate, explain, etc.); example: ~6 calls per analysis, 3000 analyses/month ≈ $10.80/month (docs/DEPLOYMENT_GUIDE_OPTION_C.md).
 
 ### 7.5 End-to-End Summary
