@@ -140,8 +140,9 @@ class Analyzer:
                     top_n=3,
                 )
                 candidates = [(r.game_type, r.confidence) for r in alternatives]
-                if not candidates:
-                    candidates = [(cr.game_type, cr.confidence)]
+                # Keyword-only alternatives can omit the rule-based pick; always offer it
+                if all(gt != cr.game_type for gt, _ in candidates):
+                    candidates.insert(0, (cr.game_type, cr.confidence))
                 disamb_start = time.perf_counter()
                 game_type, confidence, reasoning = await self.llm.disambiguate_classification(
                     context, candidates

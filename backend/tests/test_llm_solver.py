@@ -181,6 +181,8 @@ class TestLLMSolver:
         assert GameType.COST_SHARING_GAME in SUPPORTED_TYPES
         assert GameType.VOTING_GAME in SUPPORTED_TYPES
         assert GameType.FIRST_PRICE_AUCTION in SUPPORTED_TYPES
+        assert GameType.VOLUNTEER_DILEMMA in SUPPORTED_TYPES
+        assert GameType.TRAGEDY_OF_COMMONS in SUPPORTED_TYPES
         assert GameType.PRISONERS_DILEMMA not in SUPPORTED_TYPES
 
     @pytest.mark.asyncio
@@ -242,6 +244,35 @@ class TestLLMSolver:
         assert result.success is True
         assert result.equilibrium is not None
         assert result.equilibrium.payoffs["player_1"] == 40
+
+    @pytest.mark.parametrize("game_type", [
+        GameType.PUBLIC_GOODS,
+        GameType.TRAGEDY_OF_COMMONS,
+        GameType.VOLUNTEER_DILEMMA,
+        GameType.MINORITY_GAME,
+    ])
+    @pytest.mark.asyncio
+    async def test_solve_multiplayer_social_dilemmas(self, game_type):
+        """3+ player social dilemmas must solve for Nash equilibrium (not Shapley, not crash)."""
+        mock_provider = AsyncMock()
+        mock_provider.complete_json.return_value = {
+            "strategies": {"player_1": "Volunteer", "player_2": "Wait", "player_3": "Wait"},
+            "payoffs": {"player_1": 40, "player_2": 60, "player_3": 60},
+            "equilibrium_type": "nash_equilibrium",
+            "is_pure_strategy": True,
+            "reasoning": "One volunteer suffices; nobody gains by deviating",
+        }
+        solver = LLMSolver(mock_provider)
+        ctx = _make_context(
+            players=[Player(id=f"player_{i}", label=f"P{i}") for i in (1, 2, 3)],
+            actions={f"player_{i}": ["Volunteer", "Wait"] for i in (1, 2, 3)},
+        )
+        result = await solver.solve(ctx, game_type)
+        assert result.success is True
+        assert result.equilibrium.equilibrium_type == "nash_equilibrium"
+        assert result.equilibrium.strategies["player_1"] == "Volunteer"
+        prompt = mock_provider.complete_json.call_args.kwargs["prompt"]
+        assert "Nash equilibrium" in prompt and "Shapley" not in prompt
 
     @pytest.mark.asyncio
     async def test_solve_auction(self):

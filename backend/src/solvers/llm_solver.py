@@ -43,7 +43,15 @@ _COOPERATIVE_TYPES: Set[GameType] = {
     GameType.COALITION_GAME,
     GameType.COST_SHARING_GAME,
     GameType.VOTING_GAME,
+}
+
+# N-player simultaneous social dilemmas: non-cooperative, solved for Nash equilibrium
+# (the matrix solver only handles 2 players, so 3+ player versions land here)
+_MULTIPLAYER_TYPES: Set[GameType] = {
     GameType.PUBLIC_GOODS,
+    GameType.TRAGEDY_OF_COMMONS,
+    GameType.VOLUNTEER_DILEMMA,
+    GameType.MINORITY_GAME,
 }
 
 _AUCTION_TYPES: Set[GameType] = {
@@ -54,7 +62,7 @@ _AUCTION_TYPES: Set[GameType] = {
 }
 
 SUPPORTED_TYPES: Set[GameType] = (
-    _BARGAINING_TYPES | _SEQUENTIAL_TYPES | _COOPERATIVE_TYPES | _AUCTION_TYPES
+    _BARGAINING_TYPES | _SEQUENTIAL_TYPES | _COOPERATIVE_TYPES | _MULTIPLAYER_TYPES | _AUCTION_TYPES
 )
 
 _BARGAINING_SCHEMA: Dict[str, Any] = {
@@ -227,6 +235,34 @@ Return JSON with:
 - reasoning: brief explanation"""
 
 
+def _build_multiplayer_prompt(context: GameContext, game_type: GameType) -> str:
+    ctx_text = _format_context(context)
+    player_ids = [p.id for p in context.players]
+    return f"""You are a game theory expert. Solve this {game_type.value} (N-player simultaneous, non-cooperative game).
+
+{ctx_text}
+
+Players: {json.dumps(player_ids)}
+
+INSTRUCTIONS:
+1. Each player picks an action at the same time; payoffs usually depend on own action and
+   how many others contribute/volunteer/use the resource.
+2. Find a pure-strategy Nash equilibrium: a profile where no single player can gain by
+   unilaterally switching. Check both contributors (would they gain by skipping?) and
+   non-contributors (would they gain by joining?).
+3. If several equilibria exist, report the payoff-dominant one and mention the others.
+4. For volunteer_dilemma: in pure equilibria exactly one player volunteers; mention the
+   symmetric mixed equilibrium if relevant.
+5. Contrast the equilibrium with the socially optimal outcome (free-riding vs. efficiency).
+
+Return JSON with:
+- strategies: map of player_id to chosen action (e.g. {{"player_1": "Contribute", "player_2": "Skip"}})
+- payoffs: map of player_id to numeric equilibrium payoff
+- equilibrium_type: "nash_equilibrium"
+- is_pure_strategy: true if pure, false if mixed
+- reasoning: brief explanation including why no player wants to deviate"""
+
+
 def _build_auction_prompt(context: GameContext, game_type: GameType) -> str:
     ctx_text = _format_context(context)
     n = len(context.players)
@@ -274,6 +310,8 @@ class LLMSolver:
                 return await self._solve_sequential(context, game_type, t0)
             elif game_type in _COOPERATIVE_TYPES:
                 return await self._solve_cooperative(context, game_type, t0)
+            elif game_type in _MULTIPLAYER_TYPES:
+                return await self._solve_multiplayer(context, game_type, t0)
             elif game_type in _AUCTION_TYPES:
                 return await self._solve_auction(context, game_type, t0)
             else:
@@ -365,6 +403,46 @@ class LLMSolver:
             success=True,
             equilibrium=equilibrium,
             solver_name="LLM Solver (Sequential)",
+            computation_time_ms=elapsed,
+            warnings=warnings,
+        )
+
+    async def _solve_multiplayer(
+        self, context: GameContext, game_type: GameType, t0: float
+    ) -> SolverResult:
+        prompt = _build_multiplayer_prompt(context, game_type)
+        raw = await self._provider.complete_json(
+            prompt=prompt,
+            schema=_EQUILIBRIUM_SCHEMA,
+            system_prompt="You are a game theory solver. Return only valid JSON.",
+            temperature=0.2,
+        )
+        strategies = raw.get("strategies", {})
+        payoffs = {k: float(v) for k, v in raw.get("payoffs", {}).items()}
+        if not strategies:
+            return SolverResult(
+                success=False,
+                solver_name="LLM Solver (N-player)",
+                error_message="LLM produced no equilibrium strategies.",
+                computation_time_ms=(time.perf_counter() - t0) * 1000,
+            )
+
+        equilibrium = EquilibriumResult(
+            equilibrium_type=raw.get("equilibrium_type", "nash_equilibrium"),
+            strategies=strategies,
+            payoffs=payoffs,
+            is_pure_strategy=raw.get("is_pure_strategy", True),
+            is_pareto_optimal=None,
+            stability_explanation=raw.get("reasoning", "Nash equilibrium computed via LLM."),
+        )
+        elapsed = (time.perf_counter() - t0) * 1000
+        reasoning = raw.get("reasoning", "")
+        warnings = [f"LLM solver used: {reasoning}"] if reasoning else ["LLM solver used"]
+        logger.info("[LLM_SOLVE] multiplayer completed in %.1fms", elapsed)
+        return SolverResult(
+            success=True,
+            equilibrium=equilibrium,
+            solver_name="LLM Solver (N-player)",
             computation_time_ms=elapsed,
             warnings=warnings,
         )

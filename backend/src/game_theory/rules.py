@@ -512,6 +512,117 @@ def rule_ultimatum_pattern(context: dict) -> Optional[Tuple[GameType, float, str
     return None
 
 
+def _extract_2x2_matrices(context: dict) -> Optional[Tuple[List[List[float]], List[List[float]]]]:
+    """
+    Build complete 2x2 payoff matrices (u1, u2) from action-profile outcomes like "Help, Skip".
+
+    Returns None unless both players have exactly 2 actions and all 8 cells are filled.
+    u1[i][j] / u2[i][j] = payoffs when player 1 plays action i and player 2 plays action j.
+    """
+    from backend.src.solvers.payoff_matrix import PayoffMatrix  # lazy: solvers import game_theory
+
+    players = context.get("players") or []
+    actions = context.get("actions") or {}
+    if len(players) != 2:
+        return None
+    pids = [p.get("id") if isinstance(p, dict) else getattr(p, "id", None) for p in players]
+    a0, a1 = actions.get(pids[0]) or [], actions.get(pids[1]) or []
+    if len(a0) != 2 or len(a1) != 2:
+        return None
+
+    cells: List[List[List[Optional[float]]]] = [[[None, None], [None, None]] for _ in range(2)]
+    for pf in context.get("payoffs") or []:
+        player = pf.get("player") if isinstance(pf, dict) else getattr(pf, "player", None)
+        outcome = pf.get("outcome") if isinstance(pf, dict) else getattr(pf, "outcome", "")
+        value = pf.get("value") if isinstance(pf, dict) else getattr(pf, "value", None)
+        if player not in pids or not isinstance(value, (int, float)):
+            continue
+        idx = PayoffMatrix._outcome_to_indices(outcome or "", a0, a1, 2, 2)
+        if idx is None:
+            continue
+        cells[pids.index(player)][idx[0]][idx[1]] = float(value)
+
+    if any(v is None for m in cells for row in m for v in row):
+        return None
+    return cells[0], cells[1]
+
+
+def _classify_2x2_matrix(u1: List[List[float]], u2: List[List[float]]) -> Optional[str]:
+    """
+    Classify a complete 2x2 game by its ordinal payoff structure.
+
+    Symmetric games are labelled via T/R/P/S, where "cooperate" is the action whose
+    mutual outcome pays more (R) and "defect" the other (P):
+      PD T>R>P>S, Chicken T>R & S>P, Stag Hunt R>T>=P>S, Coordination R>P>T,
+      Harmony R>=T & S>=P (cooperating is dominant).
+    Asymmetric games: zero-sum without pure equilibrium -> matching pennies;
+    two pure equilibria -> battle of the sexes (players disagree) or coordination.
+
+    Returns "pd", "chicken", "stag_hunt", "coordination", "harmony",
+    "battle_of_sexes", "matching_pennies", or None.
+    """
+    symmetric = all(u1[i][j] == u2[j][i] for i in range(2) for j in range(2))
+    if symmetric:
+        if u1[0][0] == u1[1][1]:
+            return None
+        c = 0 if u1[0][0] > u1[1][1] else 1
+        d = 1 - c
+        R, P, T, S = u1[c][c], u1[d][d], u1[d][c], u1[c][d]
+        if T > R and P > S:
+            return "pd"
+        if T > R and S > P:
+            return "chicken"
+        if R > T and P > S:
+            return "stag_hunt" if T >= P else "coordination"
+        if R >= T and S >= P and (R > T or S > P):
+            return "harmony"
+        return None
+
+    pure_ne = [
+        (i, j) for i in range(2) for j in range(2)
+        if u1[i][j] >= u1[1 - i][j] and u2[i][j] >= u2[i][1 - j]
+    ]
+    sums = {u1[i][j] + u2[i][j] for i in range(2) for j in range(2)}
+    if len(sums) == 1 and not pure_ne:
+        return "matching_pennies"
+    if len(pure_ne) == 2:
+        (i1, j1), (i2, j2) = pure_ne
+        p1_prefers_first = u1[i1][j1] > u1[i2][j2]
+        p2_prefers_first = u2[i1][j1] > u2[i2][j2]
+        if p1_prefers_first != p2_prefers_first and u1[i1][j1] != u1[i2][j2] and u2[i1][j1] != u2[i2][j2]:
+            return "battle_of_sexes"
+        return "coordination"
+    return None
+
+
+_MATRIX_KIND_TO_TYPE = {
+    "pd": (GameType.PRISONERS_DILEMMA, 0.92, "T > R > P > S: defecting dominates, mutual defection is the equilibrium"),
+    "chicken": (GameType.CHICKEN, 0.90, "T > R and S > P: mutual aggression is the worst outcome"),
+    "stag_hunt": (GameType.STAG_HUNT, 0.90, "R > T >= P > S: mutual cooperation is best but risky"),
+    "coordination": (GameType.COORDINATION, 0.85, "Two pure equilibria that both players rank the same way"),
+    "harmony": (GameType.HARMONY, 0.90, "Cooperating is dominant and mutual cooperation is best (no dilemma)"),
+    "battle_of_sexes": (GameType.BATTLE_OF_SEXES, 0.88, "Two pure equilibria with conflicting preferences"),
+    "matching_pennies": (GameType.MATCHING_PENNIES, 0.88, "Zero-sum with no pure equilibrium"),
+}
+
+
+def rule_2x2_payoff_matrix(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: Simultaneous 2-player, 2-action game with a complete payoff matrix ->
+    classify by ordinal payoff structure (independent of scenario wording).
+    """
+    if not check_is_simultaneous(context) or not check_is_two_player(context):
+        return None
+    matrices = _extract_2x2_matrices(context)
+    if matrices is None:
+        return None
+    kind = _classify_2x2_matrix(*matrices)
+    if kind is None:
+        return None
+    game_type, confidence, reason = _MATRIX_KIND_TO_TYPE[kind]
+    return (game_type, confidence, f"Payoff matrix structure: {reason}")
+
+
 def _analyze_payoff_structure(context: dict) -> Optional[str]:
     """
     Analyze payoff structure to distinguish between 2x2 game types.
@@ -527,6 +638,13 @@ def _analyze_payoff_structure(context: dict) -> Optional[str]:
     payoffs = context.get("payoffs", [])
     if not payoffs or len(payoffs) < 4:
         return None
+
+    # Exact matrix from action-profile outcomes ("Help, Skip") beats phrase heuristics
+    matrices = _extract_2x2_matrices(context)
+    if matrices is not None:
+        kind = _classify_2x2_matrix(*matrices)
+        if kind in ("pd", "stag_hunt", "chicken", "harmony"):
+            return kind
 
     # Try to extract payoff values by outcome pattern
     # Look for cooperation/defection language in outcomes
@@ -1060,6 +1178,23 @@ def rule_public_goods_pattern(context: dict) -> Optional[Tuple[GameType, float, 
         if not explicit:
             return None
 
+    # Fair-division / coalition questions (cost sharing, Shapley) belong to the coalition rule
+    coalition_indicators = [
+        "split the cost", "split the $", "divide the", "fair division", "fairly split",
+        "fairly divide", "shapley", "coalition", "alliance", "any two of them", "any pair",
+        "smaller group", "smaller partnership", "family plan",
+    ]
+    if any(ind in scenario for ind in coalition_indicators):
+        return None
+
+    # Volunteer's dilemma: one contributor suffices, everyone hopes someone else does it
+    if "volunteer" in scenario or "step up" in scenario or "bystander" in scenario:
+        return (
+            GameType.VOLUNTEER_DILEMMA,
+            0.85,
+            "Volunteer's dilemma pattern detected"
+        )
+
     # Tragedy of commons
     commons_keywords = {"commons", "shared resource", "overuse", "deplete", "fishing", "grazing"}
     if any(kw in scenario for kw in commons_keywords):
@@ -1068,25 +1203,20 @@ def rule_public_goods_pattern(context: dict) -> Optional[Tuple[GameType, float, 
             0.85,
             "Tragedy of the commons pattern detected"
         )
-    
-    # Public goods
-    public_keywords = {"contribute", "public", "shared pool", "free ride", "collective"}
-    matched = extract_keywords_from_scenario(scenario).intersection(public_keywords)
+
+    # Public goods: players privately decide whether to fund something everyone shares
+    public_keywords = [
+        "contribute", "contribution", "public good", "shared pool", "free ride", "free-ride",
+        "collective", "chip in", "fund", "maintenance", "bill", "pay",
+    ]
+    matched = [kw for kw in public_keywords if kw in scenario]
     if len(matched) >= 2:
         return (
             GameType.PUBLIC_GOODS,
-            0.80,
-            f"Public goods pattern with: {list(matched)}"
+            0.85 if len(matched) >= 3 else 0.80,
+            f"Public goods pattern with: {matched[:4]}"
         )
-    
-    # Volunteer's dilemma
-    if "volunteer" in scenario or "step up" in scenario or "bystander" in scenario:
-        return (
-            GameType.VOLUNTEER_DILEMMA,
-            0.80,
-            "Volunteer's dilemma pattern detected"
-        )
-    
+
     return None
 
 
@@ -1134,7 +1264,22 @@ def rule_sequential_leader_follower(context: dict) -> Optional[Tuple[GameType, f
             0.75,
             f"Trust game pattern with: {list(matched)}"
         )
-    
+
+    # Generic leader-follower game: one player moves, the other observes and responds.
+    # Solved by backward induction on the (leader action, follower action) payoff tree.
+    if check_has_binary_actions(context) and len(context.get("payoffs") or []) >= 4:
+        import re
+        observe_patterns = [
+            r"decides? first", r"moves? first", r"goes first", r"\bthen\b",
+            r"\bsees?\b", r"\bobserves?\b", r"after (seeing|observing|learning)",
+        ]
+        observed = [p for p in observe_patterns if re.search(p, scenario)]
+        return (
+            GameType.STACKELBERG,
+            0.85 if len(observed) >= 2 else 0.75,
+            "Leader-follower game: the second mover observes the first move (backward induction)"
+        )
+
     return None
 
 
@@ -1387,7 +1532,7 @@ def rule_repeated_game_from_scenario(context: dict) -> Optional[Tuple[GameType, 
     repeated_indicators = [
         r"indefinitely",
         r"repeated(ly)?",
-        r"every (day|week|month|year|weekend|round)",
+        r"every (single )?(day|week|month|year|weekend|round|quarter|season)",
         r"long[- ]term",
         r"ongoing relationship",
         r"future (interaction|round|game)",
@@ -1447,9 +1592,13 @@ def rule_repeated_game_from_scenario(context: dict) -> Optional[Tuple[GameType, 
 
     # Check for PD-like structure in repeated context
     pd_indicators = ["cooperate", "defect", "betray", "trust", "cheat", "confess",
-                     "silent", "free-ride", "free ride", "flake", "show up"]
+                     "silent", "free-ride", "free ride", "flake", "show up",
+                     "undercut", "price high", "price low", "high price", "low price", "bail"]
     if any(kw in scenario for kw in pd_indicators):
         confidence = 0.80 if len(matched_indicators) >= 2 else 0.70
+        if check_is_repeated(context):
+            # Parser independently extracted repeated timing - corroborating signal
+            confidence += 0.08
         return (
             GameType.REPEATED_PRISONERS_DILEMMA,
             confidence,
@@ -1517,6 +1666,10 @@ def rule_signaling_from_scenario(context: dict) -> Optional[Tuple[GameType, floa
         r"(message|recommendation|advice).*(believe|ignore|trust)",
         r"interests (align|conflict|diverge)",
         r"babbling",
+        r"no cost to (say|send|talk|claim)",
+        r"costs? nothing to (say|send|claim)",
+        r"privately knows?",
+        r"tell(s|ing)? the truth",
     ]
 
     cheap_talk_matches = [p for p in cheap_talk_patterns if re.search(p, scenario)]
@@ -1891,6 +2044,17 @@ class GameClassifier:
             game_types={
                 GameType.STACKELBERG, GameType.ENTRY_DETERRENCE,
                 GameType.TRUST_GAME
+            }
+        ),
+        # Complete 2x2 payoff matrix: classify by ordinal structure, not wording
+        ClassificationRule(
+            name="2x2_payoff_matrix",
+            priority=68,
+            check_fn=rule_2x2_payoff_matrix,
+            game_types={
+                GameType.PRISONERS_DILEMMA, GameType.CHICKEN, GameType.STAG_HUNT,
+                GameType.COORDINATION, GameType.HARMONY, GameType.BATTLE_OF_SEXES,
+                GameType.MATCHING_PENNIES,
             }
         ),
         # NEW: Chicken detection from payoff structure and text

@@ -358,7 +358,10 @@ class HybridSolverFactory:
                 errors.append(f"Missing payoffs for: {missing}")
 
             # Check no negative payoffs (for most games)
-            if game_type.value not in ["entry_deterrence", "trust_game"]:
+            if game_type.value not in [
+                "entry_deterrence", "trust_game",
+                "public_goods", "tragedy_of_commons", "volunteer_dilemma", "minority_game",
+            ]:
                 negative = [p for p, v in payoffs.items() if v < 0]
                 if negative:
                     errors.append(f"Negative payoffs for: {negative}")
