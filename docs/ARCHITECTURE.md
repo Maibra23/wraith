@@ -130,7 +130,7 @@ flowchart TD
   - Auction games → Bar + Simplex
   - Cooperative games → Shapley + Bar
 - **Fallback**: Always returns at least one visualization; defaults to bar chart if no specific handler.
-- **Documentation**: See `docs/VISUALIZATION_COVERAGE.md` for complete analysis.
+- **Documentation**: `backend/src/api/visualization_builder.py`; `backend/tests/unit/test_visualizations.py` pins what each game family shows.
 
 ## Data flow
 
@@ -155,4 +155,4 @@ flowchart TD
 - **Health** – `/health` is cheap (no LLM); `/health/llm` checks local LLM availability for operational visibility.
 - **Local LLM** – No external API calls; all inference runs locally via llama-cpp-python. Benefits: privacy (no data leaves server), cost (no API fees), control (custom models).
 - **Visualization completeness** – All 35 supported game types have tailored visualizations. System guarantees at least one meaningful visualization per analysis.
-- **Documentation** – Core docs: `docs/QUICKSTART.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/END_TO_END_USER_JOURNEYS.md`. Operational: `docs/VISUALIZATION_COVERAGE.md`, `docs/LOCAL_LLM_ISSUES_AND_FIXES.md`. Security: `docs/SECURITY.md`.
+- **Documentation** – Core docs: `docs/QUICKSTART.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/END_TO_END_USER_JOURNEYS.md`. Operational: `docs/LOCAL_LLM_ISSUES_AND_FIXES.md`. Security: `docs/SECURITY.md`.

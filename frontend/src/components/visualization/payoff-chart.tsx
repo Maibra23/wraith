@@ -9,6 +9,7 @@ import {
   Tooltip,
   ResponsiveContainer,
   Legend,
+  ReferenceLine,
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
@@ -81,10 +82,14 @@ export function PayoffChart({
             tick={{ fill: tickFill, fontSize: 12 }}
             stroke={axisStroke}
           />
+          {/* Always include 0: otherwise a bar of -50 is drawn as a stub hanging from -48 */}
           <YAxis
             tick={{ fill: tickFill, fontSize: 12 }}
             stroke={axisStroke}
+            domain={[(min: number) => Math.min(0, min), (max: number) => Math.max(0, max)]}
+            tickFormatter={(v: number) => formatDisplayNumber(v)}
           />
+          <ReferenceLine y={0} stroke={axisStroke} />
           <Tooltip
             contentStyle={{
               backgroundColor: tooltipBg,

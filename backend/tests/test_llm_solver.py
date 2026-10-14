@@ -274,6 +274,43 @@ class TestLLMSolver:
         prompt = mock_provider.complete_json.call_args.kwargs["prompt"]
         assert "Nash equilibrium" in prompt and "Shapley" not in prompt
 
+    @pytest.mark.parametrize("game_type", [
+        GameType.CHEAP_TALK,
+        GameType.JOB_MARKET_SIGNALING,
+        GameType.BEER_QUICHE,
+    ])
+    @pytest.mark.asyncio
+    async def test_solve_signaling_games(self, game_type):
+        """Signaling parses without type payoffs are refused deterministically; the LLM must take them."""
+        mock_provider = AsyncMock()
+        mock_provider.complete_json.return_value = {
+            "strategies": {"player_1": "Signal truthfully", "player_2": "Follow the message"},
+            "payoffs": {"player_1": 10, "player_2": 10},
+            "equilibrium_type": "perfect_bayesian",
+            "is_pure_strategy": True,
+            "reasoning": "Aligned interests make the message credible (separating)",
+        }
+        result = await LLMSolver(mock_provider).solve(_make_context(timing="sequential"), game_type)
+        assert result.success is True
+        assert result.solver_name == "LLM Solver (Signaling)"
+        assert result.equilibrium.equilibrium_type == "perfect_bayesian"
+        prompt = mock_provider.complete_json.call_args.kwargs["prompt"]
+        assert "perfect Bayesian" in prompt
+
+    def test_every_refusable_type_has_llm_fallback(self):
+        """A type the deterministic solvers can refuse must be one the LLM solver accepts (else HTTP 500)."""
+        from backend.src.solvers.factory import SolverFactory
+
+        refusable = {
+            t for solver in SolverFactory()._solvers for t in solver.supported_game_types
+        } - {
+            # Matrix games always solve: textbook payoffs when missing, mixed equilibria otherwise
+            GameType.PRISONERS_DILEMMA, GameType.COORDINATION, GameType.BATTLE_OF_SEXES,
+            GameType.CHICKEN, GameType.STAG_HUNT, GameType.MATCHING_PENNIES,
+            GameType.DEADLOCK, GameType.HARMONY,
+        }
+        assert refusable <= SUPPORTED_TYPES, refusable - SUPPORTED_TYPES
+
     @pytest.mark.asyncio
     async def test_solve_auction(self):
         mock_provider = AsyncMock()

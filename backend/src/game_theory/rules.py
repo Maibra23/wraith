@@ -439,7 +439,7 @@ def rule_bargaining_with_batna(context: dict) -> Optional[Tuple[GameType, float,
     """
     if not check_is_two_player(context):
         return None
-    if not check_has_outside_options(context):
+    if not check_has_outside_options(context) and not context.get("price_negotiation"):
         return None
 
     scenario = context.get("raw_scenario", "").lower()
@@ -447,6 +447,10 @@ def rule_bargaining_with_batna(context: dict) -> Optional[Tuple[GameType, float,
 
     bargaining_keywords = {"negotiate", "bargain", "split", "offer", "deal", "salary", "batna"}
     matched = keywords.intersection(bargaining_keywords)
+    # The parser fills outside_options for many non-bargaining games (auctions, entry,
+    # 2x2 dilemmas), so an outside option alone is not evidence of a negotiation.
+    if not matched and not re.search(r"\b(negotiat\w*|bargain\w*|haggl\w*|counter-?offer)", scenario):
+        return None
 
     # Check for sequential/alternating offers indicators
     sequential_indicators = [
@@ -457,23 +461,20 @@ def rule_bargaining_with_batna(context: dict) -> Optional[Tuple[GameType, float,
     is_sequential = check_is_sequential(context)
     seq_keyword_match = any(ind in scenario for ind in sequential_indicators)
 
-    if len(matched) >= 2 or check_has_outside_options(context):
-        # Distinguish between Nash bargaining and alternating offers
-        if is_sequential and seq_keyword_match:
-            return (
-                GameType.ALTERNATING_OFFERS,
-                0.85,
-                f"Sequential bargaining with BATNA and counter-offers. Matched: {list(matched)}"
-            )
-
-        # Default to Nash bargaining for simultaneous or single-shot
+    # Distinguish between Nash bargaining and alternating offers
+    if is_sequential and seq_keyword_match:
         return (
-            GameType.NASH_BARGAINING,
+            GameType.ALTERNATING_OFFERS,
             0.85,
-            f"Two-player negotiation with outside options. Matched: {list(matched)}"
+            f"Sequential bargaining with BATNA and counter-offers. Matched: {list(matched)}"
         )
 
-    return None
+    # Default to Nash bargaining for simultaneous or single-shot
+    return (
+        GameType.NASH_BARGAINING,
+        0.85,
+        f"Two-player negotiation with outside options. Matched: {list(matched)}"
+    )
 
 
 def rule_ultimatum_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]:
@@ -564,6 +565,13 @@ def _classify_2x2_matrix(u1: List[List[float]], u2: List[List[float]]) -> Option
     symmetric = all(u1[i][j] == u2[j][i] for i in range(2) for j in range(2))
     if symmetric:
         if u1[0][0] == u1[1][1]:
+            # Equal payoff on both matches: pure coordination when mismatching is worse for
+            # both; anti-coordination (two asymmetric equilibria, like Chicken) when better
+            on, off = u1[0][0], (u1[0][1], u1[1][0])
+            if all(x < on for x in off):
+                return "coordination"
+            if all(x > on for x in off):
+                return "chicken"
             return None
         c = 0 if u1[0][0] > u1[1][1] else 1
         d = 1 - c
@@ -606,12 +614,48 @@ _MATRIX_KIND_TO_TYPE = {
 }
 
 
+_REPETITION_PATTERNS = [
+    r"indefinitely",
+    r"repeated(ly)?",
+    r"every (single )?(day|week|month|year|weekend|round|quarter|season)",
+    r"long[- ]term",
+    r"ongoing relationship",
+    r"future (interaction|round|game)",
+    r"over (time|years|months)",
+    r"again and again",
+    r"multiple rounds",
+    r"for the foreseeable future",
+    r"will continue",
+    r"continuing",
+    r"iterated",
+    r"series of",
+    r"(daily|weekly|monthly|yearly)",
+]
+
+
+def _repetition_signals(scenario: str) -> List[str]:
+    """Textual signals that the same stage game is played repeatedly."""
+    return [p for p in _REPETITION_PATTERNS if re.search(p, scenario)]
+
+
+def _matrix_kind(context: dict) -> Optional[str]:
+    """Ordinal kind of a complete 2x2 payoff matrix, or None if there is no complete matrix."""
+    matrices = _extract_2x2_matrices(context)
+    return _classify_2x2_matrix(*matrices) if matrices is not None else None
+
+
 def rule_2x2_payoff_matrix(context: dict) -> Optional[Tuple[GameType, float, str]]:
     """
-    Rule: Simultaneous 2-player, 2-action game with a complete payoff matrix ->
-    classify by ordinal payoff structure (independent of scenario wording).
+    Rule: 2-player, 2-action game with a complete payoff matrix -> classify by ordinal
+    payoff structure (independent of scenario wording).
+
+    Runs before the text rules: a fully specified matrix is stronger evidence than keywords
+    such as "partnership" or an outside option the parser filled in. A repeated Prisoner's
+    Dilemma is left to the repeated-game rules, which pick the strategy variant.
     """
-    if not check_is_simultaneous(context) or not check_is_two_player(context):
+    if not check_is_two_player(context):
+        return None
+    if not (check_is_simultaneous(context) or check_is_repeated(context)):
         return None
     matrices = _extract_2x2_matrices(context)
     if matrices is None:
@@ -619,7 +663,14 @@ def rule_2x2_payoff_matrix(context: dict) -> Optional[Tuple[GameType, float, str
     kind = _classify_2x2_matrix(*matrices)
     if kind is None:
         return None
+    repeated = check_is_repeated(context) or bool(
+        _repetition_signals(context.get("raw_scenario", "").lower())
+    )
+    if kind == "pd" and repeated:
+        return None
     game_type, confidence, reason = _MATRIX_KIND_TO_TYPE[kind]
+    if repeated:
+        reason += " (played repeatedly; analyzed through its stage game)"
     return (game_type, confidence, f"Payoff matrix structure: {reason}")
 
 
@@ -893,9 +944,11 @@ def rule_repeated_game_pattern(context: dict) -> Optional[Tuple[GameType, float,
     """
     if not check_is_repeated(context):
         return None
-    
+    if _matrix_kind(context) not in (None, "pd"):
+        return None
+
     scenario = context.get("raw_scenario", "").lower()
-    
+
     # Check for specific repeated game strategies
     if "grim" in scenario or "trigger" in scenario or "punish forever" in scenario:
         return (
@@ -959,7 +1012,6 @@ def rule_divide_dollar_pattern(context: dict) -> Optional[Tuple[GameType, float,
 
     scenario = context.get("raw_scenario", "").lower()
 
-    import re
 
     # Divide dollar patterns
     divide_patterns = [
@@ -1015,7 +1067,6 @@ def rule_all_pay_from_scenario(context: dict) -> Optional[Tuple[GameType, float,
     """
     scenario = context.get("raw_scenario", "").lower()
 
-    import re
 
     # All-pay patterns (without "auction" keyword)
     all_pay_patterns = [
@@ -1064,7 +1115,8 @@ def rule_auction_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]
     """
     scenario = context.get("raw_scenario", "").lower()
 
-    if "auction" not in scenario and "bid" not in scenario:
+    # Word boundary: "bid" must not match "forbid", "morbid", "bidirectional"
+    if "auction" not in scenario and not re.search(r"\bbid(s|der|ders|ding)?\b", scenario):
         return None
 
     # Auctions are typically simultaneous (sealed-bid); reject if timing is sequential
@@ -1073,7 +1125,7 @@ def rule_auction_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]
         return None
 
     # Check for specific auction types
-    if "second price" in scenario or "vickrey" in scenario:
+    if re.search(r"second[- ]price|vickrey|second[- ]highest (bid|price|offer)|pays? (only )?the second", scenario):
         return (
             GameType.SECOND_PRICE_AUCTION,
             0.90,
@@ -1217,6 +1269,15 @@ def rule_public_goods_pattern(context: dict) -> Optional[Tuple[GameType, float, 
             f"Public goods pattern with: {matched[:4]}"
         )
 
+    # The parser described a symmetric group payoff rule: a group contribution game
+    # even when the wording matched none of the keywords above
+    if len(players) >= 3 and isinstance(context.get("group_payoff_rule"), dict):
+        return (
+            GameType.PUBLIC_GOODS,
+            0.80,
+            "Group game: payoffs depend on own choice and how many others contribute"
+        )
+
     return None
 
 
@@ -1237,15 +1298,37 @@ def rule_sequential_leader_follower(context: dict) -> Optional[Tuple[GameType, f
     
     scenario = context.get("raw_scenario", "").lower()
     
-    # Entry deterrence
-    entry_keywords = {"entry", "entrant", "incumbent", "market", "deter"}
-    if any(kw in scenario for kw in entry_keywords):
+    # Entry deterrence: entry-specific wording only ("market" alone appears in pricing,
+    # salary and Stackelberg scenarios; "entry" alone matches "entry-level")
+    entry_patterns = [
+        r"\bentrants?\b", r"\bincumbents?\b", r"\bdeter", r"\bstay(s|ing)? out\b",
+        r"\benter(s|ing)? (the |a |this |their )?(\w+ )?market", r"\bmarket entry\b",
+    ]
+    if any(re.search(p, scenario) for p in entry_patterns):
         return (
             GameType.ENTRY_DETERRENCE,
             0.85,
             "Entry deterrence pattern detected"
         )
     
+    # Trust game by structure: the second mover's choices are all about returning part of
+    # what was received, or the text pairs giving/investing with a multiplier and a return
+    actions = context.get("actions") or {}
+    players = context.get("players") or []
+    follower_id = (players[1].get("id") if isinstance(players[1], dict) else getattr(players[1], "id", None)) if len(players) > 1 else None
+    follower_actions = [a.lower() for a in actions.get(follower_id, [])]
+    returns_only = len(follower_actions) >= 2 and all(re.search(r"\b(return|give back|repay|keep)", a) for a in follower_actions)
+    trust_text = sum(bool(re.search(p, scenario)) for p in (
+        r"\btrust", r"\binvest\w*", r"\b(sends?|gives?|transfers?)\b", r"\breturn\w*",
+        r"\b(doubl|tripl|quadrupl|multipli)\w*",
+    ))
+    if returns_only or trust_text >= 3:
+        return (
+            GameType.TRUST_GAME,
+            0.85,
+            "Trust game: the first mover entrusts an amount that grows, the second decides how much to return"
+        )
+
     # Stackelberg
     stack_keywords = {"leader", "follower", "first mover", "commit"}
     if any(kw in scenario for kw in stack_keywords):
@@ -1268,7 +1351,6 @@ def rule_sequential_leader_follower(context: dict) -> Optional[Tuple[GameType, f
     # Generic leader-follower game: one player moves, the other observes and responds.
     # Solved by backward induction on the (leader action, follower action) payoff tree.
     if check_has_binary_actions(context) and len(context.get("payoffs") or []) >= 4:
-        import re
         observe_patterns = [
             r"decides? first", r"moves? first", r"goes first", r"\bthen\b",
             r"\bsees?\b", r"\bobserves?\b", r"after (seeing|observing|learning)",
@@ -1528,30 +1610,11 @@ def rule_repeated_game_from_scenario(context: dict) -> Optional[Tuple[GameType, 
     """
     scenario = context.get("raw_scenario", "").lower()
 
-    # Strong repeated game indicators
-    repeated_indicators = [
-        r"indefinitely",
-        r"repeated(ly)?",
-        r"every (single )?(day|week|month|year|weekend|round|quarter|season)",
-        r"long[- ]term",
-        r"ongoing relationship",
-        r"future (interaction|round|game)",
-        r"over (time|years|months)",
-        r"again and again",
-        r"multiple rounds",
-        r"for the foreseeable future",
-        r"will continue",
-        r"continuing",
-        r"iterated",
-        r"series of",
-        r"(daily|weekly|monthly|yearly)",
-    ]
-
-    # Count how many indicators match
-    import re
-    matched_indicators = [ind for ind in repeated_indicators if re.search(ind, scenario)]
-
+    matched_indicators = _repetition_signals(scenario)
     if len(matched_indicators) < 1:
+        return None
+    # A complete stage game that is not a PD is classified by the 2x2 matrix rule
+    if _matrix_kind(context) not in (None, "pd"):
         return None
 
     # Check for specific strategy patterns
@@ -1590,6 +1653,15 @@ def rule_repeated_game_from_scenario(context: dict) -> Optional[Tuple[GameType, 
             f"Grim trigger strategy with repetition signals: {matched_indicators[:2]}"
         )
 
+    # The stage game's payoffs are a Prisoner's Dilemma: decided by structure, whatever the
+    # actions are called ("follow the schedule" / "take extra water")
+    if _matrix_kind(context) == "pd":
+        return (
+            GameType.REPEATED_PRISONERS_DILEMMA,
+            0.9,
+            f"Prisoner's Dilemma payoffs played repeatedly: {matched_indicators[:2]}"
+        )
+
     # Check for PD-like structure in repeated context
     pd_indicators = ["cooperate", "defect", "betray", "trust", "cheat", "confess",
                      "silent", "free-ride", "free ride", "flake", "show up",
@@ -1616,6 +1688,142 @@ def rule_repeated_game_from_scenario(context: dict) -> Optional[Tuple[GameType, 
     return None
 
 
+def _coalition_value_count(context: dict) -> Tuple[int, bool]:
+    """
+    How many distinct groups of players have a listed value (outcomes like "player_1,player_2"
+    or "Ann + Ben"), and whether the whole group is among them.
+    """
+    players = context.get("players") or []
+    names: Dict[str, str] = {}
+    for p in players:
+        pid = p.get("id") if isinstance(p, dict) else getattr(p, "id", None)
+        label = (p.get("label") if isinstance(p, dict) else getattr(p, "label", None)) or ""
+        if pid:
+            names[pid.lower()] = pid
+            if label:
+                names[label.lower()] = pid
+    groups: Set[frozenset] = set()
+    for pf in context.get("payoffs") or []:
+        outcome = (pf.get("outcome") if isinstance(pf, dict) else getattr(pf, "outcome", "")) or ""
+        parts = [s.strip().lower() for s in re.split(r",|\+|&|\band\b", outcome) if s.strip()]
+        ids = [names.get(part) for part in parts]
+        if parts and all(ids):
+            groups.add(frozenset(ids))
+    grand = frozenset(names.values())
+    return len(groups), grand in groups
+
+
+def rule_coalition_structure(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: payoffs are values of groups of players (v(S)), including the whole group ->
+    cooperative game, whatever the wording. Voting when the values are only win/lose (0/1)
+    or the text is about votes; cost sharing when the text is about a shared cost.
+    """
+    players = context.get("players") or []
+    if len(players) < 3:
+        return None
+    count, has_grand = _coalition_value_count(context)
+    if not has_grand or count < len(players) + 1:
+        return None
+    scenario = context.get("raw_scenario", "").lower()
+    values = {
+        float(pf.get("value") if isinstance(pf, dict) else getattr(pf, "value", 0))
+        for pf in context.get("payoffs") or []
+    }
+    if values <= {0.0, 1.0} or re.search(r"\bvot(e|es|ing)\b|\bquota\b|\bmajority\b|\bveto\b", scenario):
+        return (GameType.VOTING_GAME, 0.9, "Values listed for groups of voters: a winning/losing coalition game")
+    if re.search(r"\bcosts?\b|split the (bill|cost)|\bfees?\b|\bshare the (cost|bill|price)", scenario):
+        return (GameType.COST_SHARING_GAME, 0.88, "Values listed for every group, and the question is how to share a cost")
+    return (GameType.COALITION_GAME, 0.9, "Values listed for every group of players (characteristic function)")
+
+
+def _group_rule_kind(context: dict) -> Optional[str]:
+    """
+    Shape of a complete group payoff rule (two actions, payoff by how many OTHERS choose the
+    counted action C): 'volunteer', 'minority', 'dilemma' (free riding dominant but all-C
+    beats all-D), or None.
+    """
+    rule = context.get("group_payoff_rule")
+    players = context.get("players") or []
+    n = len(players)
+    if not isinstance(rule, dict) or n < 3:
+        return None
+    counted = (rule.get("counted_action") or "").strip().lower()
+    entries = rule.get("payoffs") or []
+    acts = {(e.get("action") or "").strip().lower() for e in entries}
+    if counted not in acts or len(acts) != 2:
+        return None
+    other = (acts - {counted}).pop()
+    C, D = {}, {}  # keyed by how many OTHER players choose the counted action
+    for e in entries:
+        chose_counted = (e.get("action") or "").strip().lower() == counted
+        total = int(e.get("total", -1))
+        target = C if chose_counted else D
+        target[total - 1 if chose_counted else total] = float(e.get("value", 0))
+    ks = range(n)
+    if not all(k in C and k in D for k in ks):
+        return None
+    c_flat = max(C.values()) - min(C.values()) < 1e-9
+    d_flat = max(D.values()) - min(D.values()) < 1e-9
+    if c_flat and D[0] < C[0] and all(D[k] > C[k] for k in ks if k >= 1):
+        return "volunteer"
+    if d_flat and C[0] > D[0] and C[n - 1] < D[n - 1]:
+        return "minority"
+    if all(D[k] > C[k] for k in ks) and C[n - 1] > D[0]:
+        return "dilemma"
+    return None
+
+
+def rule_group_payoff_structure(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """Rule: classify a 3+ player group game by the shape of its payoff rule, not its wording."""
+    kind = _group_rule_kind(context)
+    if kind is None:
+        return None
+    if kind == "volunteer":
+        return (GameType.VOLUNTEER_DILEMMA, 0.9, "One person acting is enough and everyone else would rather wait (volunteer's dilemma)")
+    if kind == "minority":
+        return (GameType.MINORITY_GAME, 0.88, "Choosing an option pays only while few others choose it (minority game)")
+    scenario = context.get("raw_scenario", "").lower()
+    if re.search(r"commons|overuse|over-?fish|deplet|graz|pasture|shared resource|\blake\b|\bfish", scenario):
+        return (GameType.TRAGEDY_OF_COMMONS, 0.88, "Each user gains by taking more, but everyone restraining beats everyone overusing")
+    return (GameType.PUBLIC_GOODS, 0.88, "Free riding pays individually, but everyone contributing beats no one contributing")
+
+
+def rule_signaling_structure(context: dict) -> Optional[Tuple[GameType, float, str]]:
+    """
+    Rule: the parse describes sender types (a signaling structure) -> signaling game,
+    sub-typed by the payoffs rather than wording: if the sender's payoff never depends on
+    the message sent, messages are free (cheap talk); otherwise the signal is costly
+    (job-market style when the scenario is about hiring, beer-quiche style otherwise).
+    """
+    sig = context.get("signaling")
+    if not isinstance(sig, dict):
+        return None
+    types = sig.get("types") or []
+    payoffs = sig.get("payoffs") or []
+    if len(types) < 2 or not payoffs:
+        return None
+    by_type_response: Dict[Tuple[str, str], Set[float]] = {}
+    for p in payoffs:
+        by_type_response.setdefault((p.get("type"), p.get("response")), set()).add(
+            round(float(p.get("sender", 0)), 9)
+        )
+    costless = all(len(values) == 1 for values in by_type_response.values())
+    scenario_text = context.get("raw_scenario", "").lower()
+    # Wording that says messages are free wins over a parse that priced in a "lying penalty"
+    says_costless = re.search(
+        r"cheap talk|no cost to (say|send|tell|claim)|costs? (me |them |him |her )?nothing to (say|tell|send|claim)"
+        r"|(telling|saying)( \w+)? costs?( \w+)? nothing|free to (say|tell)|non[- ]?binding",
+        scenario_text,
+    )
+    if costless or says_costless:
+        return (GameType.CHEAP_TALK, 0.9, "Sender has private types and messages cost nothing (sender payoff does not depend on the message)")
+    scenario = context.get("raw_scenario", "").lower()
+    if re.search(r"\b(hir\w*|wages?|salar\w*|employers?|jobs?|candidates?|degrees?|certif\w*|credential\w*|mba)\b", scenario):
+        return (GameType.JOB_MARKET_SIGNALING, 0.9, "Sender has private types and a costly signal in a hiring context")
+    return (GameType.BEER_QUICHE, 0.85, "Sender has private types and the message's cost depends on the type (costly signaling)")
+
+
 def rule_signaling_from_scenario(context: dict) -> Optional[Tuple[GameType, float, str]]:
     """
     Rule: Detect signaling games from scenario text without requiring flags.
@@ -1636,17 +1844,18 @@ def rule_signaling_from_scenario(context: dict) -> Optional[Tuple[GameType, floa
     job_market_patterns = [
         r"signal(s|ing)? (ability|quality|type|skill)",
         r"can'?t (directly )?observe",
-        r"(credential|certification|degree|diploma|mba)",
+        # Word-bounded: "degree" alone also means "to some degree"
+        r"\b(credentials?|certifications?|certified|diplomas?|mba)\b|\b(college|university|master'?s|bachelor'?s) degree",
         r"(employer|firm|company) (can'?t|cannot|doesn'?t) (see|observe|know)",
         r"(costly|expensive) signal",
-        r"screening",
+        r"\bscreening (test|process|device|candidates|applicants)",
         r"high[- ]ability",
         r"low[- ]ability",
         r"separate(s|ing)? (type|worker)",
-        r"pool(s|ing)? (equilibrium)?",
+        # "pool" alone is common in public-goods text ("pool resources")
+        r"\b(pooling|separating) equilibri",
     ]
 
-    import re
     job_matches = [p for p in job_market_patterns if re.search(p, scenario)]
 
     if len(job_matches) >= 2:
@@ -1763,7 +1972,6 @@ def rule_chicken_from_payoff_structure(context: dict) -> Optional[Tuple[GameType
         r"escalat",
     ]
 
-    import re
     text_matches = [p for p in chicken_text_patterns if re.search(p, scenario)]
 
     # Also check scenario for structure: mutual aggressive action is worst
@@ -1846,7 +2054,6 @@ def rule_stackelberg_vs_entry(context: dict) -> Optional[Tuple[GameType, float, 
 
     scenario = context.get("raw_scenario", "").lower()
 
-    import re
 
     # Entry deterrence - focus on entry/stay out decision
     entry_patterns = [
@@ -1966,6 +2173,33 @@ class GameClassifier:
                 GameType.ALL_PAY_AUCTION, GameType.COMMON_VALUE_AUCTION
             }
         ),
+        # Values listed for groups of players: cooperative game, whatever the wording
+        ClassificationRule(
+            name="coalition_structure",
+            priority=87,
+            check_fn=rule_coalition_structure,
+            game_types={GameType.COALITION_GAME, GameType.COST_SHARING_GAME, GameType.VOTING_GAME}
+        ),
+        # Group payoff rule: volunteer / minority / commons / public goods by its shape
+        ClassificationRule(
+            name="group_payoff_structure",
+            priority=76,
+            check_fn=rule_group_payoff_structure,
+            game_types={
+                GameType.VOLUNTEER_DILEMMA, GameType.MINORITY_GAME,
+                GameType.TRAGEDY_OF_COMMONS, GameType.PUBLIC_GOODS,
+            }
+        ),
+        # Parsed sender types: classify by the payoff structure, not wording
+        ClassificationRule(
+            name="signaling_structure",
+            priority=89,
+            check_fn=rule_signaling_structure,
+            game_types={
+                GameType.BEER_QUICHE, GameType.JOB_MARKET_SIGNALING,
+                GameType.CHEAP_TALK
+            }
+        ),
         # NEW: Enhanced signaling detection from scenario text (doesn't require flags)
         ClassificationRule(
             name="signaling_from_scenario",
@@ -2046,10 +2280,11 @@ class GameClassifier:
                 GameType.TRUST_GAME
             }
         ),
-        # Complete 2x2 payoff matrix: classify by ordinal structure, not wording
+        # Complete 2x2 payoff matrix: classify by ordinal structure, not wording.
+        # Above every text rule (only ultimatum, which needs sequential timing, is higher).
         ClassificationRule(
             name="2x2_payoff_matrix",
-            priority=68,
+            priority=96,
             check_fn=rule_2x2_payoff_matrix,
             game_types={
                 GameType.PRISONERS_DILEMMA, GameType.CHICKEN, GameType.STAG_HUNT,

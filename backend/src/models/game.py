@@ -100,6 +100,63 @@ class Payoff(BaseModel):
         return float(v)
 
 
+class CountPayoff(BaseModel):
+    """One entry of a group payoff rule: own action, how many players IN TOTAL chose the counted action, payoff."""
+
+    action: str = Field(..., description="The player's own action")
+    total: int = Field(
+        ..., ge=0,
+        description="How many players in total chose the counted action, including this player if they did",
+    )
+    value: float = Field(..., description="Payoff to this player")
+
+
+class GroupPayoffRule(BaseModel):
+    """
+    Payoffs of a symmetric group game (public goods, volunteer, commons) as a rule:
+    a player's payoff depends only on their own action and how many players in total chose
+    `counted_action` (counted the way scenarios say it: "with three contributors, ...").
+    Complete with 2 x N entries, far shorter than listing every profile.
+    """
+
+    counted_action: str = Field(..., description="The action whose count matters (e.g. 'Contribute')")
+    payoffs: List[CountPayoff] = Field(default_factory=list)
+
+
+class PriceNegotiation(BaseModel):
+    """Price negotiation limits: the most the buyer will pay and the least the seller will take."""
+
+    buyer: str = Field(..., description="Player id of the buyer")
+    seller: str = Field(..., description="Player id of the seller")
+    buyer_max: float = Field(..., description="Highest price the buyer would pay (e.g. their alternative's price)")
+    seller_min: float = Field(..., description="Lowest price the seller would accept (e.g. their cost)")
+
+
+class SignalType(BaseModel):
+    name: str = Field(..., description="Private type of the sender (e.g. 'High ability', 'Good mood')")
+    prior: float = Field(..., ge=0.0, le=1.0, description="Probability of this type")
+
+
+class SignalPayoff(BaseModel):
+    type: str
+    message: str
+    response: str
+    sender: float = Field(..., description="Sender's payoff")
+    receiver: float = Field(..., description="Receiver's payoff")
+
+
+class SignalingStructure(BaseModel):
+    """
+    Signaling game: the sender privately knows their type, sends a message, the receiver
+    sees only the message and responds. Payoffs are listed per (type, message, response).
+    """
+
+    sender: str = Field(..., description="Player id of the sender (informed player)")
+    receiver: str = Field(..., description="Player id of the receiver")
+    types: List[SignalType] = Field(default_factory=list)
+    payoffs: List[SignalPayoff] = Field(default_factory=list)
+
+
 class GameContext(BaseModel):
     """
     Structured game elements extracted from scenario.
@@ -194,6 +251,22 @@ class GameContext(BaseModel):
     coercion_warnings: List[str] = Field(
         default_factory=list,
         description="Warnings about data coercion during parsing (e.g., invalid BATNA values)"
+    )
+    group_payoff_rule: Optional[GroupPayoffRule] = Field(
+        default=None,
+        description="Symmetric group games: payoff by own action and total number of players choosing the counted action"
+    )
+    price_negotiation: Optional[PriceNegotiation] = Field(
+        default=None,
+        description="Price negotiations: buyer's maximum and seller's minimum price"
+    )
+    signaling: Optional[SignalingStructure] = Field(
+        default=None,
+        description="Signaling games: sender types, priors and payoffs per (type, message, response)"
+    )
+    parse_corrections: List[str] = Field(
+        default_factory=list,
+        description="Payoffs corrected by the post-parse check against the scenario text"
     )
 
     @field_validator("outside_options", mode="before")
@@ -327,6 +400,31 @@ class GameContext(BaseModel):
         data['coercion_warnings'] = warnings
         return data
 
+    @model_validator(mode='before')
+    @classmethod
+    def drop_incomplete_structures(cls, data: Any) -> Any:
+        """
+        The optional structures (group payoff rule, price limits, signaling types) are extras
+        on top of the core parse; the LLM sometimes fills them halfway (e.g. a buyer of null).
+        An incomplete one is dropped so it can never make the whole parse fail.
+        """
+        if not isinstance(data, dict):
+            return data
+        for field_name, model in (
+            ("group_payoff_rule", GroupPayoffRule),
+            ("price_negotiation", PriceNegotiation),
+            ("signaling", SignalingStructure),
+        ):
+            value = data.get(field_name)
+            if value is None or isinstance(value, model):
+                continue
+            try:
+                model.model_validate(value)
+            except Exception as e:
+                logger.info("Dropping incomplete %s from parse: %s", field_name, str(e).splitlines()[0])
+                data[field_name] = None
+        return data
+
 
 class GameClassification(BaseModel):
     """
@@ -441,6 +539,18 @@ class EquilibriumResult(BaseModel):
         default=None,
         description="For signaling games: receiver's equilibrium action per observed signal (sender_action -> receiver_action). Used by game tree to highlight contingent strategy."
     )
+    sender_strategy_by_type: Optional[Dict[str, str]] = Field(
+        default=None,
+        description="For signaling games: the message each sender type sends (type -> message)."
+    )
+    beliefs_by_signal: Optional[Dict[str, Dict[str, float]]] = Field(
+        default=None,
+        description="For signaling games: receiver's belief over sender types after each message (message -> type -> probability)."
+    )
+    mixed_strategy: Optional[Dict[str, Dict[str, float]]] = Field(
+        default=None,
+        description="For mixed equilibria: exact probability per action for each player (the strategy strings are rounded for display)."
+    )
 
 
 class BargainingSolution(BaseModel):
@@ -488,6 +598,10 @@ class BargainingSolution(BaseModel):
     deal_reached: bool = Field(
         ...,
         description="Whether a mutually beneficial deal exists"
+    )
+    terms: Optional[str] = Field(
+        default=None,
+        description="Plain-language agreement terms (e.g. the agreement price in a price negotiation)"
     )
     
     @field_validator('bargaining_power')

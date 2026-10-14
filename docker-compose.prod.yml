@@ -12,7 +12,6 @@
 # - GPU inference = 2-5 seconds (production-ready)
 # - Keeping GPU workload native eliminates driver/container conflicts
 #
-# See docs/deployment strategy Docker.md for full analysis
 # =============================================================================
 
 networks:

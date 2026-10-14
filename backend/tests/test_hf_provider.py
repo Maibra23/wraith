@@ -145,3 +145,24 @@ def test_complete_json_surfaces_provider_http_errors():
         assert mock_request.call_count == 1
 
     _run(_test())
+
+
+class TestArithmeticInJson:
+    """The model sometimes writes its working inside JSON values; those must still parse."""
+
+    def test_arithmetic_values_are_evaluated(self):
+        from backend.src.llm.hf_serverless_provider import _extract_json
+
+        raw = '{"payoffs": [{"total": 2, "value": 30000 + 10000 - 5000 * 2}, {"total": 3, "value": (100 - 25) / 3}], "n": -5}'
+        data = _extract_json(raw)
+        assert data["payoffs"][0]["value"] == 30000
+        assert data["payoffs"][1]["value"] == 25
+        assert data["n"] == -5
+
+    def test_strings_and_non_arithmetic_untouched(self):
+        from backend.src.llm.hf_serverless_provider import _extract_json, _safe_arithmetic
+
+        data = _extract_json('{"date": "2026-10-14", "range": "10-20", "value": 7}')
+        assert data == {"date": "2026-10-14", "range": "10-20", "value": 7}
+        assert _safe_arithmetic("__import__('os')") is None
+        assert _safe_arithmetic("2 ** 1000") is None  # only + - * / are allowed

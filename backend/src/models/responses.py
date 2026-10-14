@@ -322,6 +322,14 @@ class Metadata(BaseModel):
         default=False,
         description="True only if verification actually ran (not skipped)"
     )
+    solver_type: str = Field(
+        default="deterministic",
+        description="How the answer was computed: deterministic (exact solver) or llm_fallback (AI estimate)"
+    )
+    solver_note: Optional[str] = Field(
+        default=None,
+        description="Why the exact solver could not answer, when solver_type is llm_fallback"
+    )
 
 
 class PlayerInfo(BaseModel):

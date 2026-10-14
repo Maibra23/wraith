@@ -7,14 +7,14 @@ for subgame perfect equilibrium in sequential games.
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Set, Tuple
 
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext, Payoff
 from backend.src.solvers.base import SolverBase, SolverResult
-from backend.src.solvers.beliefs import compute_bayesian_beliefs
 
 _SIGNALING_TYPES = {
     GameType.BEER_QUICHE,
@@ -159,6 +159,182 @@ def receiver_strategy_by_signal_from_tree(
     return out
 
 
+@dataclass
+class PayoffGrid:
+    """Two-stage game: leader picks a row, follower observes it and picks a column."""
+
+    leader_id: str
+    follower_id: str
+    leader_actions: List[str]
+    follower_actions: List[str]
+    cells: Dict[Tuple[int, int], Dict[str, float]]
+    warnings: List[str] = field(default_factory=list)
+    # Leader moves after which the follower's reply doesn't matter (one described outcome)
+    collapsed: Set[int] = field(default_factory=set)
+
+    def to_tree(self) -> GameTree:
+        def payoff_func(a0: str, a1: str) -> Dict[str, float]:
+            i = self.leader_actions.index(a0)
+            j = self.follower_actions.index(a1)
+            return dict(self.cells[(i, j)])
+
+        return GameTree.from_stackelberg(
+            self.leader_id, self.follower_id,
+            self.leader_actions, self.follower_actions, payoff_func,
+        )
+
+
+def _player_labels(context: GameContext) -> Dict[str, str]:
+    return {p.id: (p.label or p.id) for p in context.players}
+
+
+def _fmt(x: float) -> str:
+    return f"{x:,.0f}" if abs(x - round(x)) < 1e-9 else f"{x:,.2f}"
+
+
+def solve_leader_follower(
+    grid: PayoffGrid, labels: Dict[str, str]
+) -> Tuple[Dict[str, str], Dict[str, float], str, List[str], Dict[str, str]]:
+    """
+    Backward induction on a complete PayoffGrid.
+
+    The follower best-responds to every leader move (ties broken in the leader's favor,
+    the usual Stackelberg convention); the leader then picks the move whose induced
+    outcome pays it most. Returns (strategies, payoffs, explanation, tie_warnings,
+    follower_plan) where follower_plan maps each leader move to the follower's reply.
+    """
+    L, F = grid.leader_id, grid.follower_id
+    n0, n1 = len(grid.leader_actions), len(grid.follower_actions)
+    warnings: List[str] = []
+    plan: Dict[int, int] = {}
+    for i in range(n0):
+        best_f = max(grid.cells[(i, j)][F] for j in range(n1))
+        tied = [j for j in range(n1) if abs(grid.cells[(i, j)][F] - best_f) < 1e-9]
+        plan[i] = max(tied, key=lambda j: grid.cells[(i, j)][L])
+        if len({grid.cells[(i, j)][L] for j in tied}) > 1:
+            warnings.append(
+                f"{labels.get(F, F)} is indifferent after '{grid.leader_actions[i]}'; "
+                f"assumed they pick the reply better for {labels.get(L, L)}."
+            )
+    values = [grid.cells[(i, plan[i])][L] for i in range(n0)]
+    best_l = max(values)
+    tied_rows = [i for i in range(n0) if abs(values[i] - best_l) < 1e-9]
+    i_star = tied_rows[0]
+    if len(tied_rows) > 1:
+        warnings.append(
+            f"{labels.get(L, L)} is indifferent between "
+            + ", ".join(f"'{grid.leader_actions[i]}'" for i in tied_rows)
+            + "; the first is reported."
+        )
+    j_star = plan[i_star]
+    strategies = {L: grid.leader_actions[i_star], F: grid.follower_actions[j_star]}
+    payoffs = dict(grid.cells[(i_star, j_star)])
+
+    replies = "; ".join(
+        f"after '{grid.leader_actions[i]}' -> '{grid.follower_actions[plan[i]]}'"
+        for i in range(n0)
+    )
+    induced = ", ".join(
+        f"'{grid.leader_actions[i]}' gives {_fmt(values[i])}" for i in range(n0)
+    )
+    explanation = (
+        f"Subgame perfect equilibrium via backward induction. "
+        f"{labels.get(F, F)}'s best reply to each move: {replies}. "
+        f"Anticipating these replies, {labels.get(L, L)}'s options pay: {induced}; "
+        f"so {labels.get(L, L)} plays '{grid.leader_actions[i_star]}'."
+    )
+    follower_plan = {
+        grid.leader_actions[i]: grid.follower_actions[plan[i]] for i in range(n0)
+    }
+    return strategies, payoffs, explanation, warnings, follower_plan
+
+
+_MULTIPLIER_WORDS = {"doubled": 2.0, "tripled": 3.0, "quadrupled": 4.0, "quintupled": 5.0}
+_FRACTION_WORDS = [
+    (r"\b(nothing|none|zero|keep(s)? (it )?all|keep everything)\b", 0.0),
+    (r"\btwo[- ]thirds\b", 2 / 3),
+    (r"\b(a |one[- ])?third\b", 1 / 3),
+    (r"\b(a |one[- ])?quarter\b", 0.25),
+    (r"\bhalf\b", 0.5),
+    (r"\b(all|everything|entire|full)\b", 1.0),
+]
+
+
+def _money(text: str) -> Optional[float]:
+    m = re.search(r"\$?\s*(\d[\d,]*(?:\.\d+)?)", text)
+    return float(m.group(1).replace(",", "")) if m else None
+
+
+def _trust_game_grid(
+    context: GameContext, p0_id: str, p1_id: str, actions0: List[str], actions1: List[str]
+) -> Optional[PayoffGrid]:
+    """
+    Build trust-game payoffs from the scenario's rules when the parser gave none:
+    the investor keeps E - x and the trustee receives m * x, then returns part of it.
+    Needs the endowment E, the multiplier m, an amount in every send action and a
+    share (or amount) in every return action; otherwise returns None.
+    """
+    text = (context.raw_scenario or "").lower()
+    endow_m = re.search(
+        r"(?:starts? (?:out )?with|has|is given|gets|endowment of|receives)\s+\$\s*(\d[\d,]*(?:\.\d+)?)", text
+    )
+    if not endow_m:
+        return None
+    endowment = float(endow_m.group(1).replace(",", ""))
+    mult = next((v for w, v in _MULTIPLIER_WORDS.items() if w in text), None)
+    if mult is None:
+        mm = re.search(r"(?:multiplied by|times)\s+(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*x\b", text)
+        if not mm:
+            return None
+        mult = float(mm.group(1) or mm.group(2))
+
+    sends: List[float] = []
+    for a in actions0:
+        al = a.lower()
+        amount = _money(al)
+        if amount is None:
+            if re.search(r"\b(nothing|none|zero)\b", al):
+                amount = 0.0
+            elif re.search(r"\b(all|everything|entire)\b", al):
+                amount = endowment
+            elif "half" in al:
+                amount = endowment / 2
+            else:
+                return None
+        if amount > endowment + 1e-9:
+            return None
+        sends.append(amount)
+
+    returns: List[Tuple[str, float]] = []  # ("share", fraction) or ("amount", dollars)
+    for a in actions1:
+        al = a.lower()
+        pct = re.search(r"(\d+(?:\.\d+)?)\s*%", al)
+        if pct:
+            returns.append(("share", float(pct.group(1)) / 100))
+            continue
+        frac = next((v for p, v in _FRACTION_WORDS if re.search(p, al)), None)
+        if frac is not None:
+            returns.append(("share", frac))
+            continue
+        amount = _money(al)
+        if amount is None:
+            return None
+        returns.append(("amount", amount))
+
+    cells: Dict[Tuple[int, int], Dict[str, float]] = {}
+    for i, x in enumerate(sends):
+        received = mult * x
+        for j, (kind, v) in enumerate(returns):
+            back = received * v if kind == "share" else min(v, received)
+            cells[(i, j)] = {p0_id: endowment - x + back, p1_id: received - back}
+    grid = PayoffGrid(p0_id, p1_id, actions0, actions1, cells)
+    grid.warnings.append(
+        f"Payoffs built from the scenario's rules: endowment {_fmt(endowment)}, "
+        f"amount sent is multiplied by {_fmt(mult)}."
+    )
+    return grid
+
+
 class ExtensiveFormSolver(SolverBase):
     """
     Solver for sequential games using backward induction (subgame perfect equilibrium).
@@ -216,18 +392,35 @@ class ExtensiveFormSolver(SolverBase):
                 solver_name=self.name,
                 error_message="Context is not sequential or game type not supported.",
             )
+        warnings: List[str] = []
+        stability = "Subgame perfect equilibrium via backward induction."
+        follower_plan: Optional[Dict[str, str]] = None
         tree: Optional[GameTree] = None
         if game_type == GameType.ULTIMATUM_GAME:
             tree = self._build_ultimatum_tree(context)
+            if tree is None:
+                return SolverResult(
+                    success=False,
+                    solver_name=self.name,
+                    error_message="Could not build game tree from context.",
+                )
+            strategies, payoffs = backward_induction(tree)
         else:
-            tree = self._build_tree_from_context(context)
-        if tree is None:
-            return SolverResult(
-                success=False,
-                solver_name=self.name,
-                error_message="Could not build game tree from context.",
+            try:
+                grid = self._build_payoff_grid(context, game_type)
+            except ValueError as e:
+                return SolverResult(
+                    success=False,
+                    solver_name=self.name,
+                    computation_time_ms=(time.perf_counter() - t0) * 1000.0,
+                    error_message=str(e),
+                )
+            warnings.extend(grid.warnings)
+            strategies, payoffs, stability, tie_warnings, follower_plan = solve_leader_follower(
+                grid, _player_labels(context)
             )
-        strategies, payoffs = backward_induction(tree)
+            warnings.extend(tie_warnings)
+            tree = grid.to_tree()
         if not strategies:
             return SolverResult(
                 success=False,
@@ -235,19 +428,12 @@ class ExtensiveFormSolver(SolverBase):
                 computation_time_ms=(time.perf_counter() - t0) * 1000.0,
                 error_message="Backward induction produced no strategies.",
             )
-        edge_beliefs: Optional[Dict[str, float]] = None
+        # No sender types in this model, so there are no beliefs to report (the PBE solver
+        # in signaling.py handles games whose parse describes types)
         receiver_strategy_by_signal: Optional[Dict[str, str]] = None
         if game_type in _SIGNALING_TYPES and context.players:
-            p1_id = context.players[0].id
             p2_id = context.players[1].id
-            p1_actions = context.actions.get(p1_id, [])
-            eq_sender_action = strategies.get(p1_id)
-            if p1_actions and eq_sender_action is not None:
-                edge_beliefs = compute_bayesian_beliefs(
-                    actions=p1_actions,
-                    eq_action=eq_sender_action,
-                )
-            receiver_strategy_by_signal = receiver_strategy_by_signal_from_tree(
+            receiver_strategy_by_signal = follower_plan or receiver_strategy_by_signal_from_tree(
                 tree, p2_id
             )
         equilibrium = EquilibriumResult(
@@ -256,8 +442,7 @@ class ExtensiveFormSolver(SolverBase):
             payoffs=payoffs,
             is_pure_strategy=True,
             is_pareto_optimal=None,
-            stability_explanation="Subgame perfect equilibrium via backward induction.",
-            edge_beliefs=edge_beliefs,
+            stability_explanation=stability,
             receiver_strategy_by_signal=receiver_strategy_by_signal,
         )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
@@ -266,6 +451,7 @@ class ExtensiveFormSolver(SolverBase):
             equilibrium=equilibrium,
             solver_name=self.name,
             computation_time_ms=elapsed_ms,
+            warnings=warnings,
         )
 
     def _build_ultimatum_tree(self, context: GameContext) -> Optional[GameTree]:
@@ -307,51 +493,75 @@ class ExtensiveFormSolver(SolverBase):
                         seen1.add(parts[1])
         return order0, order1
 
-    def _build_tree_from_context(self, context: GameContext) -> Optional[GameTree]:
+    def _build_payoff_grid(self, context: GameContext, game_type: GameType) -> "PayoffGrid":
         """
-        Build a 2-player sequential tree from context: first player moves first,
-        second moves second. Uses PayoffMatrix._outcome_to_indices for robust
-        outcome parsing. Infers actions from payoffs when context.actions is empty.
+        Build the (leader action, follower action) payoff grid: the first player moves
+        first, the second observes and responds. Uses PayoffMatrix._outcome_to_indices
+        for outcome parsing and infers actions from payoffs when context.actions is empty.
+
+        Never invents payoffs. Raises ValueError (so the hybrid factory falls back) when
+        a leader move has no described consequence, or when a signaling game is missing
+        message/response pairs. The one gap that is filled: a leader move with a single
+        described outcome (e.g. "Stay out") means the follower's reply there does not
+        change payoffs, so that outcome applies to every reply.
         """
         from backend.src.solvers.payoff_matrix import PayoffMatrix
 
         players = context.players
-        if len(players) < 2:
-            return None
         p0_id = players[0].id
         p1_id = players[1].id
         actions0 = list(context.actions.get(p0_id, []))
         actions1 = list(context.actions.get(p1_id, []))
         if not actions0 or not actions1:
             inferred0, inferred1 = self._infer_actions_from_payoffs(context, p0_id, p1_id)
-            if inferred0 and inferred1:
-                actions0, actions1 = inferred0, inferred1
-            else:
-                return None
+            if not (inferred0 and inferred1):
+                raise ValueError("Could not determine both players' moves for the game tree.")
+            actions0, actions1 = inferred0, inferred1
         n0, n1 = len(actions0), len(actions1)
-        # Build payoff matrix from context.payoffs using robust parsing
-        payoff_map: Dict[Tuple[int, int], Dict[str, float]] = {}
+
+        partial: Dict[Tuple[int, int], Dict[str, float]] = {}
         for pay in context.payoffs:
-            result = PayoffMatrix._outcome_to_indices(
-                pay.outcome, actions0, actions1, n0, n1
+            if pay.player not in (p0_id, p1_id):
+                continue
+            idx = PayoffMatrix._outcome_to_indices(pay.outcome, actions0, actions1, n0, n1)
+            if idx is not None:
+                partial.setdefault(idx, {})[pay.player] = float(pay.value)
+        cells = {k: v for k, v in partial.items() if p0_id in v and p1_id in v}
+
+        grid = PayoffGrid(p0_id, p1_id, actions0, actions1, cells)
+        if len(cells) == n0 * n1:
+            return grid
+        if game_type == GameType.TRUST_GAME:
+            trust = _trust_game_grid(context, p0_id, p1_id, actions0, actions1)
+            if trust is not None:
+                return trust
+        if not cells:
+            raise ValueError(
+                "No payoffs could be matched to the players' moves, so the game tree "
+                "cannot be solved deterministically."
             )
-            if result is not None:
-                i, j = result
-                if (i, j) not in payoff_map:
-                    payoff_map[(i, j)] = {p0_id: 0.0, p1_id: 0.0}
-                payoff_map[(i, j)][pay.player] = pay.value
-        # Fill missing cells with zeros
-        for i in range(n0):
+        if game_type in _SIGNALING_TYPES:
+            raise ValueError(
+                f"Signaling analysis needs payoffs for every message/response pair; "
+                f"only {len(cells)} of {n0 * n1} were described."
+            )
+        for i, a0 in enumerate(actions0):
+            known = [j for j in range(n1) if (i, j) in cells]
+            if len(known) == n1:
+                continue
+            if not known:
+                raise ValueError(f"No payoffs were described for what happens after '{a0}'.")
+            if len(known) > 1:
+                raise ValueError(
+                    f"Payoffs after '{a0}' are only described for some responses "
+                    f"({len(known)} of {n1})."
+                )
+            only = cells[(i, known[0])]
             for j in range(n1):
-                if (i, j) not in payoff_map:
-                    payoff_map[(i, j)] = {p0_id: 0.0, p1_id: 0.0}
-        def payoff_func(a0: str, a1: str) -> Dict[str, float]:
-            try:
-                i = actions0.index(a0)
-                j = actions1.index(a1)
-            except ValueError:
-                return {p0_id: 0.0, p1_id: 0.0}
-            return payoff_map.get((i, j), {p0_id: 0.0, p1_id: 0.0})
-        return GameTree.from_stackelberg(
-            p0_id, p1_id, actions0, actions1, payoff_func
-        )
+                cells.setdefault((i, j), dict(only))
+            grid.collapsed.add(i)
+            grid.warnings.append(
+                f"Only one outcome was described after '{a0}'; assumed the second "
+                f"mover's response there does not change the payoffs."
+            )
+        return grid

@@ -29,6 +29,8 @@ interface ShapleyPlayer {
 interface ShapleyBreakdownProps {
   players: ShapleyPlayer[];
   grandCoalitionValue: number;
+  /** What the total is: "Total cost", "Total value of the full group", "Total voting power" */
+  totalLabel?: string;
   className?: string;
   printMode?: boolean;
 }
@@ -36,6 +38,7 @@ interface ShapleyBreakdownProps {
 export function ShapleyBreakdown({
   players,
   grandCoalitionValue,
+  totalLabel = "Total value of the full group",
   className,
   printMode = false,
 }: ShapleyBreakdownProps) {
@@ -45,7 +48,8 @@ export function ShapleyBreakdown({
 
   const shapleySum = players.reduce((sum, p) => sum + p.value, 0);
   const sumDifference = Math.abs(shapleySum - grandCoalitionValue);
-  const tolerance = Math.max(0.01, grandCoalitionValue * 0.001);
+  // Relative tolerance: displayed values are rounded, so tiny gaps are rounding, not errors
+  const tolerance = Math.max(0.01, Math.abs(grandCoalitionValue) * 0.005);
   const hasSumMismatch = grandCoalitionValue > 0 && sumDifference > tolerance;
 
   const gridStroke = printMode ? PRINT_COLORS.border : "#27272a";
@@ -99,7 +103,7 @@ export function ShapleyBreakdown({
     <Wrapper className={cn("p-4 space-y-4", className)} style={wrapperStyle}>
       <div className="flex items-center justify-between px-2">
         <span className={cn("text-xs font-medium uppercase tracking-wider", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
-          Grand Coalition Value
+          {totalLabel}
         </span>
         <span className={cn("text-lg font-semibold", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
           {formatDisplayNumber(grandCoalitionValue)}

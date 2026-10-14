@@ -119,9 +119,12 @@ class ZeroSumSolver(SolverBase):
         return SolutionConcept.MINIMAX
 
     def _is_zero_sum(self, matrix: PayoffMatrix, tol: float = 1e-9) -> bool:
-        """Check if payoffs sum to zero for every cell."""
+        """
+        Check if payoffs sum to the same constant in every cell (constant-sum games are
+        strategically identical to zero-sum ones: player 2 gets that constant minus player 1).
+        """
         total = matrix.payoffs[0] + matrix.payoffs[1]
-        return np.all(np.abs(total) <= tol)
+        return bool(np.all(np.abs(total - total.flat[0]) <= tol))
 
     def _build_matrix(self, context: GameContext, game_type: GameType) -> Optional[PayoffMatrix]:
         """Try from_game_context, fall back to canonical payoffs."""
@@ -154,11 +157,15 @@ class ZeroSumSolver(SolverBase):
                 error_message="Could not build payoff matrix from scenario.",
             )
         if not self._is_zero_sum(matrix):
-            return SolverResult(
-                success=False,
-                solver_name=self.name,
-                error_message="Game is not zero-sum (payoffs do not sum to zero).",
-            )
+            # Labelled zero-sum from the wording, but the payoffs say otherwise: solve the
+            # general game rather than fail (no LLM fallback exists for matrix games)
+            from backend.src.solvers.matrix import MatrixGameSolver
+
+            result = MatrixGameSolver().solve(context, game_type)
+            result.warnings = list(result.warnings) + [
+                "The payoffs are not zero-sum, so the general Nash equilibrium was computed."
+            ]
+            return result
         p1_payoffs = matrix.payoffs[0]
         pid0, pid1 = matrix.player_ids[0], matrix.player_ids[1]
         equilibria: List[EquilibriumResult] = []
@@ -195,7 +202,8 @@ class ZeroSumSolver(SolverBase):
                     pid0: f"mix({', '.join(f'{x:.2f}' for x in p1_strat)})",
                     pid1: f"mix({', '.join(f'{x:.2f}' for x in p2_strat)})",
                 }
-                payoffs = {pid0: v, pid1: -v}
+                constant = float((matrix.payoffs[0] + matrix.payoffs[1]).flat[0])
+                payoffs = {pid0: v, pid1: constant - v}
                 eq = EquilibriumResult(
                     equilibrium_type="minimax",
                     strategies=strategies,
@@ -203,6 +211,10 @@ class ZeroSumSolver(SolverBase):
                     is_pure_strategy=False,
                     is_pareto_optimal=True,
                     stability_explanation="Mixed strategy minimax equilibrium (LP).",
+                    mixed_strategy={
+                        pid0: dict(zip(matrix.action_names[pid0], p1_strat)),
+                        pid1: dict(zip(matrix.action_names[pid1], p2_strat)),
+                    },
                 )
                 equilibria.append(eq)
 

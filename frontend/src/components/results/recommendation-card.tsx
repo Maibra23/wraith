@@ -10,7 +10,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { CheckCircle2, AlertTriangle, Info, ChartBar } from "lucide-react";
+import { CheckCircle2, AlertTriangle, Info, ChartBar, Sparkles } from "lucide-react";
 import type { EquilibriumResult, VerificationStatus } from "@/types/analysis";
 import { formatDisplayNumber } from "@/lib/format-display-number";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,10 @@ interface RecommendationCardProps {
   isVerified: boolean;
   verificationStatus?: VerificationStatus;
   verificationScope?: string;
+  /** "llm_fallback" when the AI estimated the answer instead of an exact solver */
+  solverType?: string;
+  /** Why the exact solver could not answer */
+  solverNote?: string | null;
   equilibrium?: EquilibriumResult | null;
   /** Optional caveats from explanation to show risk context */
   caveats?: string;
@@ -340,6 +344,27 @@ function VerificationBadge({ status, scope, printMode }: { status?: Verification
   return null;
 }
 
+/** Shown instead of the verification badge when the AI, not an exact solver, produced the answer. */
+function AiEstimateBadge({ note, printMode }: { note?: string | null; printMode?: boolean }) {
+  return (
+    <motion.span
+      initial={{ opacity: 0, scale: 0.95 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.3, delay: 0.2 }}
+      className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium", !printMode && "border-sky-500/50 bg-sky-500/10 text-sky-300")}
+      style={printMode ? { borderColor: "#0284c7", backgroundColor: "#e0f2fe", color: "#0369a1" } : undefined}
+      title={
+        "Estimated by the AI, not computed by an exact solver, so it has not been checked mathematically." +
+        (note ? ` Reason: ${note}` : "")
+      }
+      data-testid="ai-estimate-badge"
+    >
+      <Sparkles className="h-3.5 w-3.5" />
+      AI estimate, not verified
+    </motion.span>
+  );
+}
+
 /* ------------------------------------------------------------------ */
 /*  Extract first sentence as the quick-scan strategy name             */
 /* ------------------------------------------------------------------ */
@@ -370,6 +395,8 @@ export function RecommendationCard({
   isVerified,
   verificationStatus,
   verificationScope,
+  solverType,
+  solverNote,
   equilibrium,
   caveats,
   className,
@@ -395,8 +422,12 @@ export function RecommendationCard({
 
   const cardContent = (
     <>
-      {/* Trust indicator top-right only when verified or failed; skipped/unknown show nothing */}
-      {effectiveStatus === "verified" || effectiveStatus === "failed" ? (
+      {/* Trust indicator top-right: AI estimates are always labelled; otherwise only verified or failed */}
+      {solverType === "llm_fallback" ? (
+        <div className="flex justify-end">
+          <AiEstimateBadge note={solverNote} printMode={printMode} />
+        </div>
+      ) : effectiveStatus === "verified" || effectiveStatus === "failed" ? (
         <div className="flex justify-end">
           <VerificationBadge status={effectiveStatus} scope={verificationScope} printMode={printMode} />
         </div>

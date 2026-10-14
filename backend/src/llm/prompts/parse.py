@@ -71,6 +71,8 @@ IMPORTANT CONSTRAINTS:
      * No mention of outside option -> assume BATNA = 0
    - Always populate outside_options for bargaining/negotiation scenarios.
    - For auctions: each bidder's private valuation goes in outside_options.
+   - PRICE negotiations (buying, selling, quotes, contracts): ALSO fill price_negotiation with the buyer's
+     maximum and the seller's minimum price, so both limits are in the same units (prices).
 
 7. MOVE ORDER DETECTION (CRITICAL for sequential games):
    - Identify who moves first (leader) vs who responds (follower).
@@ -118,6 +120,13 @@ Extract into JSON with these fields:
    - Example (3 players): "Join coalition, Stay independent, Join coalition"
    - Do NOT use descriptions like "both cooperate" or "mutual defection" — use action names directly
    - Do NOT include player labels in the outcome — only action names
+   - Give EVERY player's payoff for each outcome you list. If a player gets nothing in that outcome
+     (e.g. a firm that stays out of a market), use 0 rather than leaving them out.
+   - Sequential games where the first mover can end the game (e.g. "Stay out", "Don't invest"): list
+     that outcome once for each of the second mover's actions, with the same payoffs, so every
+     combination of actions has a payoff.
+   - For VOTING games: list every group of players as a coalition identifier with value 1 if that group
+     has enough votes to win on its own and 0 if it does not (e.g. 50%+30% passes a majority vote -> 1).
    - For COALITION / COST-SHARING / VOTING games: include payoffs where outcome is the COALITION IDENTIFIER and value is the coalition value v(S). Use player IDs or labels: e.g. "player_1", "player_2", "player_1,player_2" for v({{1}}), v({{2}}), v({{1,2}}). Example: {{"player": "player_1", "outcome": "player_1,player_2", "value": 100, "unit": "USD"}} for the full coalition value. This allows Shapley value and power index calculations.
    Leave as empty array [] if no payoffs are explicitly stated.
 
@@ -138,6 +147,35 @@ Extract into JSON with these fields:
 10. confidence: Your confidence in this extraction (0.0 to 1.0)
 
 11. ambiguities: Array of unclear elements that may affect analysis
+
+12. group_payoff_rule: ONLY for games with 3 or more players who all choose between the same two actions
+    (public goods, volunteering, shared resources). A player's payoff then depends only on their own
+    action and HOW MANY PLAYERS IN TOTAL choose the counted action ("total" includes the player
+    themselves when they chose it). List every case: the counted action with total = 1 ... N, and the
+    other action with total = 0 ... N-1 (N = number of players).
+    {{"counted_action": "Contribute", "payoffs": [{{"action": "Contribute", "total": 3, "value": 100}}, {{"action": "Skip", "total": 3, "value": 200}}, ...]}}
+    Example: with 4 farmers, "with three contributors yields are $200" and contributing costs $100 gives
+    Contribute total 3 = 200 - 100 = 100 and Skip total 3 = 200 (the skipper is not one of the three,
+    pays nothing and still gets the yield). Work out every value from the scenario's rules this way.
+    Set to null for other games.
+
+13. price_negotiation: ONLY for buying/selling or price negotiations where the scenario gives price limits.
+    {{"buyer": "player_1", "seller": "player_2", "buyer_max": 108000, "seller_min": 95000}}
+    buyer_max = the most the buyer would pay (their budget, or the price of their alternative);
+    seller_min = the least the seller would accept (their cost, or their other offer). Set to null otherwise.
+
+14. signaling: ONLY when one player privately knows something about themselves (their type: ability,
+    quality, mood, strength) that the other cannot see, and sends a message or signal before the other responds.
+    {{"sender": "player_1", "receiver": "player_2",
+      "types": [{{"name": "High ability", "prior": 0.5}}, {{"name": "Low ability", "prior": 0.5}}],
+      "payoffs": [{{"type": "High ability", "message": "Get MBA", "response": "Offer high wage", "sender": 70, "receiver": 20}}, ...]}}
+    List EVERY combination of type x message x response (all of them, not only the expected ones).
+    In CHEAP TALK (messages cost nothing), the sender's payoff depends only on their type and the
+    receiver's response, never on which message was sent; do not add a penalty for lying.
+    Messages are the sender's actions and responses the receiver's actions from field 3. If the prior is
+    not stated, split it equally. If payoffs are only described in words, use the 0-10 scale. Set to null otherwise.
+
+Every "value" must be a plain number you have already worked out (write 20000, never 30000 - 10000).
 
 Respond with valid JSON only. No markdown code blocks. No explanation."""
 
@@ -250,12 +288,13 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
                     "player_3": ["Join full coalition", "Form partial coalition", "Stay independent"],
                 },
                 "payoffs": [
-                    {"player": "player_1", "outcome": "Stay independent, Stay independent, Stay independent", "value": 100000, "unit": "USD"},
-                    {"player": "player_2", "outcome": "Stay independent, Stay independent, Stay independent", "value": 80000, "unit": "USD"},
-                    {"player": "player_3", "outcome": "Stay independent, Stay independent, Stay independent", "value": 60000, "unit": "USD"},
-                    {"player": "player_1", "outcome": "Join full coalition, Join full coalition, Join full coalition", "value": 160000, "unit": "USD"},
-                    {"player": "player_2", "outcome": "Join full coalition, Join full coalition, Join full coalition", "value": 130000, "unit": "USD"},
-                    {"player": "player_3", "outcome": "Join full coalition, Join full coalition, Join full coalition", "value": 110000, "unit": "USD"},
+                    {"player": "player_1", "outcome": "player_1", "value": 100000, "unit": "USD"},
+                    {"player": "player_2", "outcome": "player_2", "value": 80000, "unit": "USD"},
+                    {"player": "player_3", "outcome": "player_3", "value": 60000, "unit": "USD"},
+                    {"player": "player_1", "outcome": "player_1,player_2", "value": 250000, "unit": "USD"},
+                    {"player": "player_1", "outcome": "player_1,player_3", "value": 200000, "unit": "USD"},
+                    {"player": "player_2", "outcome": "player_2,player_3", "value": 180000, "unit": "USD"},
+                    {"player": "player_1", "outcome": "player_1,player_2,player_3", "value": 400000, "unit": "USD"},
                 ],
                 "timing": "simultaneous",
                 "information": "complete",
@@ -266,11 +305,11 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
                 "ambiguities": [],
             },
         },
-        # Example 5: Signaling game (job market signaling)
+        # Example 5: Signaling game (job market signaling): every type x message x response listed
         {
-            "scenario": "A job candidate is deciding whether to get an MBA. High-ability candidates find it easier (cost: $50k) than low-ability candidates (cost: $100k). Employers can't directly observe ability but can see if the candidate has an MBA. The MBA doesn't add skills but may signal ability.",
+            "scenario": "Half of the candidates are high-ability (worth $120k a year to an employer) and half are low-ability (worth $60k). An MBA costs a high-ability candidate $30k and a low-ability one $70k, and adds no skills. Employers can't observe ability, only whether the candidate has an MBA, and offer either a high wage ($100k) or a low wage ($60k). A high-ability hire on the low wage soon quits, so the employer gains nothing from them.",
             "output": {
-                "raw_scenario": "A job candidate is deciding whether to get an MBA. High-ability candidates find it easier (cost: $50k) than low-ability candidates (cost: $100k). Employers can't directly observe ability but can see if the candidate has an MBA. The MBA doesn't add skills but may signal ability.",
+                "raw_scenario": "Half of the candidates are high-ability (worth $120k a year to an employer) and half are low-ability (worth $60k). An MBA costs a high-ability candidate $30k and a low-ability one $70k, and adds no skills. Employers can't observe ability, only whether the candidate has an MBA, and offer either a high wage ($100k) or a low wage ($60k). A high-ability hire on the low wage soon quits, so the employer gains nothing from them.",
                 "players": [
                     {"id": "player_1", "label": "Job Candidate", "role": "Worker deciding on education signal"},
                     {"id": "player_2", "label": "Employer", "role": "Firm that cannot observe ability directly"},
@@ -279,19 +318,89 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
                     "player_1": ["Get MBA", "No MBA"],
                     "player_2": ["Offer high wage", "Offer low wage"],
                 },
-                "payoffs": [
-                    {"player": "player_1", "outcome": "Get MBA, Offer high wage", "value": 8, "unit": "net benefit"},
-                    {"player": "player_2", "outcome": "Get MBA, Offer high wage", "value": 7, "unit": "profit"},
-                    {"player": "player_1", "outcome": "No MBA, Offer low wage", "value": 5, "unit": "net benefit"},
-                    {"player": "player_2", "outcome": "No MBA, Offer low wage", "value": 6, "unit": "profit"},
-                ],
+                "payoffs": [],
                 "timing": "sequential",
                 "information": "asymmetric",
                 "outside_options": None,
                 "power_dynamics": "Employer has information disadvantage about worker ability",
                 "constraints": ["MBA cost differs by ability type"],
                 "confidence": 0.90,
-                "ambiguities": ["Exact wage levels not specified", "Candidate's true type unknown"],
+                "ambiguities": [],
+                "signaling": {
+                    "sender": "player_1",
+                    "receiver": "player_2",
+                    "types": [{"name": "High ability", "prior": 0.5}, {"name": "Low ability", "prior": 0.5}],
+                    "payoffs": [
+                        {"type": "High ability", "message": "Get MBA", "response": "Offer high wage", "sender": 70, "receiver": 20},
+                        {"type": "High ability", "message": "Get MBA", "response": "Offer low wage", "sender": 30, "receiver": 0},
+                        {"type": "High ability", "message": "No MBA", "response": "Offer high wage", "sender": 100, "receiver": 20},
+                        {"type": "High ability", "message": "No MBA", "response": "Offer low wage", "sender": 60, "receiver": 0},
+                        {"type": "Low ability", "message": "Get MBA", "response": "Offer high wage", "sender": 30, "receiver": -40},
+                        {"type": "Low ability", "message": "Get MBA", "response": "Offer low wage", "sender": -10, "receiver": 0},
+                        {"type": "Low ability", "message": "No MBA", "response": "Offer high wage", "sender": 100, "receiver": -40},
+                        {"type": "Low ability", "message": "No MBA", "response": "Offer low wage", "sender": 60, "receiver": 0},
+                    ],
+                },
+            },
+        },
+        # Example 5b: Group game with a payoff rule (volunteer's dilemma)
+        {
+            "scenario": "Three flatmates notice the heating is broken. Calling the landlord takes an hour, which costs the caller about $10. If at least one person calls, everyone gets heating worth $30 to each. If nobody calls, nobody gets heating. They each decide without talking to the others.",
+            "output": {
+                "raw_scenario": "Three flatmates notice the heating is broken. Calling the landlord takes an hour, which costs the caller about $10. If at least one person calls, everyone gets heating worth $30 to each. If nobody calls, nobody gets heating. They each decide without talking to the others.",
+                "players": [
+                    {"id": "player_1", "label": "Flatmate 1", "role": "Flatmate"},
+                    {"id": "player_2", "label": "Flatmate 2", "role": "Flatmate"},
+                    {"id": "player_3", "label": "Flatmate 3", "role": "Flatmate"},
+                ],
+                "actions": {
+                    "player_1": ["Call", "Wait"],
+                    "player_2": ["Call", "Wait"],
+                    "player_3": ["Call", "Wait"],
+                },
+                "payoffs": [],
+                "timing": "simultaneous",
+                "information": "complete",
+                "outside_options": None,
+                "power_dynamics": None,
+                "constraints": [],
+                "confidence": 0.9,
+                "ambiguities": [],
+                "group_payoff_rule": {
+                    "counted_action": "Call",
+                    "payoffs": [
+                        {"action": "Call", "total": 1, "value": 20},
+                        {"action": "Call", "total": 2, "value": 20},
+                        {"action": "Call", "total": 3, "value": 20},
+                        {"action": "Wait", "total": 0, "value": 0},
+                        {"action": "Wait", "total": 1, "value": 30},
+                        {"action": "Wait", "total": 2, "value": 30},
+                    ],
+                },
+            },
+        },
+        # Example 5c: Price negotiation with both price limits
+        {
+            "scenario": "I'm buying a used van listed at $12,000. A dealer will sell me a similar one for $11,000, so I won't pay more than that. The seller told me they paid off a $9,500 loan on it and won't take less. How should I negotiate?",
+            "output": {
+                "raw_scenario": "I'm buying a used van listed at $12,000. A dealer will sell me a similar one for $11,000, so I won't pay more than that. The seller told me they paid off a $9,500 loan on it and won't take less. How should I negotiate?",
+                "players": [
+                    {"id": "player_1", "label": "You (buyer)", "role": "Buyer"},
+                    {"id": "player_2", "label": "Seller", "role": "Private seller"},
+                ],
+                "actions": {
+                    "player_1": ["Offer", "Walk away"],
+                    "player_2": ["Accept", "Counter", "Refuse"],
+                },
+                "payoffs": [],
+                "timing": "sequential",
+                "information": "incomplete",
+                "outside_options": {"player_1": 11000, "player_2": 9500},
+                "power_dynamics": None,
+                "constraints": [],
+                "confidence": 0.85,
+                "ambiguities": ["Seller's true minimum may be lower than stated"],
+                "price_negotiation": {"buyer": "player_1", "seller": "player_2", "buyer_max": 11000, "seller_min": 9500},
             },
         },
         # Example 6: Chicken game (price war with worst mutual outcome)

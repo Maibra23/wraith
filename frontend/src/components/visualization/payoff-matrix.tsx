@@ -21,7 +21,16 @@ interface ExtraPlayer {
   fixed_action: string;
 }
 
+/** A cell the backend marks, with what it is (e.g. "Equilibrium", "One-round equilibrium"). */
+export interface MatrixMark {
+  row: number;
+  col: number;
+  label: string;
+}
+
 interface PayoffMatrixProps {
+  /** Cells to mark; when present these replace matching the single equilibrium strategy. */
+  marks?: MatrixMark[];
   rows: string[];
   cols: string[];
   cells: Array<Array<CellData>>;
@@ -127,6 +136,7 @@ function getEquilibriumCellPayoffs(
 }
 
 export function PayoffMatrix({
+  marks,
   rows,
   cols,
   cells,
@@ -148,10 +158,27 @@ export function PayoffMatrix({
   } | null>(null);
 
   const hasExtraPlayers = extraPlayers && extraPlayers.length > 0;
-  const eqPayoffs = React.useMemo(
-    () => getEquilibriumCellPayoffs(equilibrium ?? null, rows, cols, cells, player1Id, player2Id),
-    [equilibrium, rows, cols, cells, player1Id, player2Id]
+  const hasMarks = Array.isArray(marks);
+  const markAt = React.useCallback(
+    (i: number, j: number): MatrixMark | undefined => marks?.find((m) => m.row === i && m.col === j),
+    [marks]
   );
+  const isMarkedCell = React.useCallback(
+    (i: number, j: number) =>
+      hasMarks ? !!markAt(i, j) : isEquilibriumCell(equilibrium ?? null, i, j, rows, cols, player1Id, player2Id),
+    [hasMarks, markAt, equilibrium, rows, cols, player1Id, player2Id]
+  );
+  // Deltas are shown against the first marked cell (the predicted outcome)
+  const eqPayoffs = React.useMemo(() => {
+    if (hasMarks) {
+      const first = marks!.find((m) => m.label !== "Sustained by repetition") ?? marks![0];
+      if (!first) return null;
+      const cell = cells[first.row]?.[first.col];
+      return cell ? { p1: typeof cell.p1 === "number" ? cell.p1 : 0, p2: typeof cell.p2 === "number" ? cell.p2 : 0 } : null;
+    }
+    return getEquilibriumCellPayoffs(equilibrium ?? null, rows, cols, cells, player1Id, player2Id);
+  }, [hasMarks, marks, equilibrium, rows, cols, cells, player1Id, player2Id]);
+  const multipleMarks = (marks?.length ?? 0) > 1;
 
   const wrapperClassName = cn("w-full max-w-full p-4 overflow-x-auto", className);
   const Wrapper = printMode ? "div" : GlassCard;
@@ -252,15 +279,8 @@ export function PayoffMatrix({
               </div>
               {cols.map((_, j) => {
                 const cell = cells[i]?.[j] ?? {};
-                const isEq = isEquilibriumCell(
-                  equilibrium ?? null,
-                  i,
-                  j,
-                  rows,
-                  cols,
-                  player1Id,
-                  player2Id,
-                );
+                const isEq = isMarkedCell(i, j);
+                const markLabel = markAt(i, j)?.label ?? "Equilibrium";
                 const isHovered =
                   hovered?.row === i && hovered?.col === j;
 
@@ -268,7 +288,7 @@ export function PayoffMatrix({
                 const p2 = typeof cell.p2 === "number" ? cell.p2 : null;
                 const d1 = eqPayoffs && p1 !== null ? p1 - eqPayoffs.p1 : null;
                 const d2 = eqPayoffs && p2 !== null ? p2 - eqPayoffs.p2 : null;
-                const showDeviation = !isEq && (d1 !== null || d2 !== null) && (d1 !== 0 || d2 !== 0);
+                const showDeviation = !multipleMarks && !isEq && (d1 !== null || d2 !== null) && (d1 !== 0 || d2 !== 0);
                 const p1Val = p1 ?? 0;
                 const p2Val = p2 ?? 0;
                 const isPositiveVsEq = eqPayoffs && (p1Val > eqPayoffs.p1 || p2Val > eqPayoffs.p2);
@@ -309,7 +329,7 @@ export function PayoffMatrix({
                     role="gridcell"
                     aria-label={
                       isEq
-                        ? `Recommended outcome: ${rows[i]}, ${cols[j]}. Payoffs: ${typeof p1 === "number" ? formatDisplayNumber(p1) : "n/a"}, ${typeof p2 === "number" ? formatDisplayNumber(p2) : "n/a"}`
+                        ? `${markLabel}: ${rows[i]}, ${cols[j]}. Payoffs: ${typeof p1 === "number" ? formatDisplayNumber(p1) : "n/a"}, ${typeof p2 === "number" ? formatDisplayNumber(p2) : "n/a"}`
                         : undefined
                     }
                   >
@@ -342,7 +362,7 @@ export function PayoffMatrix({
                     {isEq && (
                       <span className={cn("text-[10px] font-medium mt-0.5 flex items-center justify-center gap-1", !printMode && "text-zinc-300")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
                         <Star className={cn("h-2.5 w-2.5", !printMode && "fill-zinc-400")} style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined} />
-                        Best outcome
+                        {markLabel}
                       </span>
                     )}
                     {showDeviation && (
@@ -350,7 +370,7 @@ export function PayoffMatrix({
                         Δ {[d1 !== null && d1 !== 0 ? `${d1 > 0 ? "+" : ""}${formatDisplayNumber(d1)}` : null, d2 !== null && d2 !== 0 ? `${d2 > 0 ? "+" : ""}${formatDisplayNumber(d2)}` : null]
                           .filter(Boolean)
                           .join(", ")}{" "}
-                        vs recommended
+                        vs equilibrium
                       </span>
                     )}
                   </div>
@@ -385,14 +405,18 @@ export function PayoffMatrix({
               const p2 = typeof hp.p2 === "number" ? hp.p2 : null;
               const d1 = p1 !== null ? p1 - eqPayoffs.p1 : null;
               const d2 = p2 !== null ? p2 - eqPayoffs.p2 : null;
-              const isEqCell = isEquilibriumCell(equilibrium ?? null, hovered.row, hovered.col, rows, cols, player1Id, player2Id);
+              const isEqCell = isMarkedCell(hovered.row, hovered.col);
               if (isEqCell) {
+                const label = markAt(hovered.row, hovered.col)?.label;
                 return (
                   <div className="pt-1 border-t border-zinc-700/50 text-primary font-medium">
-                    This is the recommended equilibrium outcome.
+                    {label === "Sustained by repetition"
+                      ? "Stable only because the game repeats: cheating now would cost future cooperation."
+                      : "An equilibrium: neither player gains by switching on their own."}
                   </div>
                 );
               }
+              if (multipleMarks) return null;
               if (
                 (d1 !== null && d1 !== 0) ||
                 (d2 !== null && d2 !== 0)
@@ -406,7 +430,7 @@ export function PayoffMatrix({
 
                 return (
                   <div className="pt-1 border-t border-zinc-700/50">
-                    <span className="font-medium text-foreground">If you deviate here: </span>
+                    <span className="font-medium text-foreground">Compared with the equilibrium: </span>
                     {losses.length > 0 && (
                       <span className="text-red-400">{losses.join(", ")}</span>
                     )}
@@ -414,7 +438,7 @@ export function PayoffMatrix({
                     {gains.length > 0 && (
                       <span className="text-green-400">{gains.join(", ")}</span>
                     )}
-                    <span className="text-foreground-muted"> vs the recommended outcome</span>
+
                   </div>
                 );
               }

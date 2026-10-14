@@ -7,6 +7,7 @@ Includes SolverFactory (deterministic only) and HybridSolverFactory
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 from typing import Dict, List, Optional, Set, TYPE_CHECKING
 
@@ -18,6 +19,8 @@ from backend.src.solvers.base import SolverBase, SolverResult
 from backend.src.solvers.cooperative import CooperativeSolver
 from backend.src.solvers.extensive import ExtensiveFormSolver
 from backend.src.solvers.matrix import MatrixGameSolver
+from backend.src.solvers.nplayer import NPlayerGameSolver
+from backend.src.solvers.signaling import SignalingSolver
 from backend.src.solvers.validation_rules import is_valid_result
 from backend.src.solvers.zero_sum import ZeroSumSolver
 
@@ -33,8 +36,8 @@ _FALLBACK_ROUTING: Dict[GameType, tuple] = {
     # Repeated games can be analyzed as single-round matrix games
     GameType.REPEATED_PRISONERS_DILEMMA: (
         "matrix",
-        "Repeated games are analyzed as single-round matrix games. "
-        "For multi-round analysis, specify the number of rounds in your scenario."
+        "Repeated play is analyzed from the single-round payoffs: the one-round equilibrium "
+        "plus the cooperation that repetition can sustain (folk theorem, grim trigger)."
     ),
     GameType.GRIM_TRIGGER: (
         "matrix",
@@ -46,7 +49,8 @@ _FALLBACK_ROUTING: Dict[GameType, tuple] = {
     ),
     GameType.FORGIVING_TIT_FOR_TAT: (
         "matrix",
-        "Forgiving tit-for-tat is analyzed using the underlying stage game payoffs."
+        "Forgiving tit-for-tat is analyzed using the underlying stage game payoffs "
+        "(approximated by tit-for-tat's cooperation threshold)."
     ),
     # Multi-player games can use matrix solver for 2-player versions
     GameType.PUBLIC_GOODS: (
@@ -101,9 +105,12 @@ class SolverFactory:
         self.register(ZeroSumSolver())
         self.register(MatrixGameSolver())
         self.register(BargainingSolver())
+        # Before ExtensiveFormSolver: exact PBE when the parse has sender types, else defers to it
+        self.register(SignalingSolver())
         self.register(ExtensiveFormSolver())
         self.register(CooperativeSolver())
         self.register(AuctionSolver())
+        self.register(NPlayerGameSolver())
 
     def register(self, solver: SolverBase) -> None:
         """Add a solver to the registry (first registered has priority for overlapping types)."""
@@ -215,15 +222,8 @@ class SolverFactory:
         # Attach any fallback warnings to the result
         if warnings and result.success:
             existing_warnings = getattr(result, 'warnings', []) or []
-            result = SolverResult(
-                success=result.success,
-                equilibrium=result.equilibrium,
-                bargaining_solution=result.bargaining_solution,
-                solver_name=result.solver_name,
-                computation_time_ms=result.computation_time_ms,
-                error_message=result.error_message,
-                warnings=existing_warnings + warnings,
-            )
+            # replace() keeps every other field (all_equilibria, metadata)
+            result = dataclasses.replace(result, warnings=existing_warnings + warnings)
 
         return result
 
@@ -310,6 +310,7 @@ class HybridSolverFactory:
                     verification_errors=verification_errors,
                     llm_model=getattr(self._llm_solver, "_active_model_name", None),
                     confidence=0.85 if verified else 0.6,
+                    fallback_reason=result.error_message,
                 ),
             )
         else:
@@ -317,6 +318,7 @@ class HybridSolverFactory:
                 solver_type="llm_fallback",
                 verified=False,
                 confidence=0.0,
+                fallback_reason=result.error_message,
             )
 
         return llm_result

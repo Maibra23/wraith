@@ -368,6 +368,5 @@ User-related cost is dominated by LLM usage; increase in analyses or refinements
 - **Fly.io deployment execution:** docs/PHASE3_DEPLOYMENT_EXECUTION.md  
 - **Option C deployment guide:** docs/DEPLOYMENT_GUIDE_OPTION_C.md  
 - **Supabase analytics (schema, queries, maintenance):** docs/SUPABASE_ANALYTICS.md  
-- **Deployment readiness and evaluation:** docs/DEPLOYMENT_READINESS_EVALUATION.md  
 
 Configuration files: backend/fly.toml, frontend/vercel.json, .env.example. CI: .github/workflows/ci.yml.

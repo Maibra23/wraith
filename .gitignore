@@ -114,3 +114,6 @@ mcp-servers/
 
 # Personal editor hooks (local tooling)
 .cursor/hooks.json
+
+# Diagnostic harness output (regenerated on each run)
+tests/e2e_diagnostic/results/

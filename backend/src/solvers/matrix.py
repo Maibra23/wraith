@@ -5,6 +5,7 @@ Finds pure Nash equilibria, mixed Nash (2x2), and builds EquilibriumResult
 from PayoffMatrix. Used for Prisoner's Dilemma, Coordination, Chicken, etc.
 """
 
+import itertools
 import time
 from typing import Dict, List, Optional, Tuple
 
@@ -88,6 +89,135 @@ def find_mixed_equilibrium_2x2(matrix: PayoffMatrix) -> Optional[Dict]:
         "p2_mix": [p, 1 - p],
         "payoffs": {pid0: exp1, pid1: exp2},
     }
+
+
+def _indifference_mix(M: np.ndarray) -> Optional[Tuple[np.ndarray, float]]:
+    """
+    Opponent mix y (summing to 1) that makes every row of the square block M pay the same
+    value v: solves M y = v and sum(y) = 1. None if the system is singular.
+    """
+    k = M.shape[0]
+    lhs = np.zeros((k + 1, k + 1))
+    lhs[:k, :k] = M
+    lhs[:k, k] = -1.0
+    lhs[k, :k] = 1.0
+    rhs = np.zeros(k + 1)
+    rhs[k] = 1.0
+    try:
+        sol = np.linalg.solve(lhs, rhs)
+    except np.linalg.LinAlgError:
+        return None
+    return sol[:k], float(sol[k])
+
+
+def find_mixed_equilibrium_support_enum(
+    matrix: PayoffMatrix, max_actions: int = 6, tol: float = 1e-9
+) -> Optional[Dict]:
+    """
+    Mixed Nash equilibrium of an m x n game by support enumeration (equal-size supports,
+    which covers every nondegenerate game). For each pair of supports, each player's mix
+    must make the other indifferent across their support, be non-negative, and leave no
+    action outside the support paying more.
+
+    Returns the same shape as find_mixed_equilibrium_2x2, or None.
+    """
+    A, B = matrix.payoffs
+    m, n = A.shape
+    if m > max_actions or n > max_actions:
+        return None
+    for k in range(2, min(m, n) + 1):
+        for rows in itertools.combinations(range(m), k):
+            for cols in itertools.combinations(range(n), k):
+                q = _indifference_mix(A[np.ix_(rows, cols)])
+                p = _indifference_mix(B[np.ix_(rows, cols)].T)
+                if q is None or p is None:
+                    continue
+                (q_sub, v), (p_sub, w) = q, p
+                if (q_sub < -tol).any() or (p_sub < -tol).any():
+                    continue
+                q_full = np.zeros(n)
+                q_full[list(cols)] = np.clip(q_sub, 0.0, None)
+                p_full = np.zeros(m)
+                p_full[list(rows)] = np.clip(p_sub, 0.0, None)
+                if (A @ q_full > v + 1e-7).any() or (p_full @ B > w + 1e-7).any():
+                    continue
+                pid0, pid1 = matrix.player_ids
+                return {
+                    "p1_mix": list(p_full),
+                    "p2_mix": list(q_full),
+                    "payoffs": {pid0: float(p_full @ A @ q_full), pid1: float(p_full @ B @ q_full)},
+                }
+    return None
+
+
+_REPEATED_TYPES = {
+    GameType.REPEATED_PRISONERS_DILEMMA,
+    GameType.GRIM_TRIGGER,
+    GameType.TIT_FOR_TAT,
+    GameType.FORGIVING_TIT_FOR_TAT,
+}
+
+
+def _pd_roles(matrix: PayoffMatrix) -> Optional[Tuple[int, int, float, float, float, float]]:
+    """
+    For a symmetric 2x2 Prisoner's Dilemma return (cooperate idx, defect idx, T, R, P, S),
+    else None. "Cooperate" is the action whose mutual outcome pays more.
+    """
+    if matrix.shape != (2, 2):
+        return None
+    u1, u2 = matrix.payoffs
+    if not all(abs(u1[i, j] - u2[j, i]) < 1e-9 for i in range(2) for j in range(2)):
+        return None
+    if abs(u1[0, 0] - u1[1, 1]) < 1e-12:
+        return None
+    c = 0 if u1[0, 0] > u1[1, 1] else 1
+    d = 1 - c
+    R, P, T, S = float(u1[c, c]), float(u1[d, d]), float(u1[d, c]), float(u1[c, d])
+    if not (T > R > P > S):
+        return None
+    return c, d, T, R, P, S
+
+
+def repeated_cooperation_equilibrium(
+    matrix: PayoffMatrix, game_type: GameType
+) -> Optional[EquilibriumResult]:
+    """
+    Folk-theorem equilibrium for an indefinitely repeated Prisoner's Dilemma.
+
+    Grim trigger sustains mutual cooperation when the discount factor (how much a player
+    values the next round relative to this one) is at least (T-R)/(T-P). Tit-for-tat needs
+    Axelrod's condition delta >= max((T-R)/(T-P), (T-R)/(R-S)).
+    """
+    roles = _pd_roles(matrix)
+    if roles is None:
+        return None
+    c, d, T, R, P, S = roles
+    grim = (T - R) / (T - P)
+    if game_type in (GameType.TIT_FOR_TAT, GameType.FORGIVING_TIT_FOR_TAT):
+        threshold = max(grim, (T - R) / (R - S))
+        rule = "tit-for-tat (start cooperating, then copy the other player's last move)"
+    else:
+        threshold = grim
+        rule = "grim trigger (cooperate until the other side defects, then stop for good)"
+    pid0, pid1 = matrix.player_ids
+    coop = {pid0: matrix.get_action_name(pid0, c), pid1: matrix.get_action_name(pid1, c)}
+    defect_name = matrix.get_action_name(pid0, d)
+    return EquilibriumResult(
+        equilibrium_type="repeated_game",
+        strategies=coop,
+        payoffs=matrix.get_payoff({pid0: c, pid1: c}),
+        is_pure_strategy=True,
+        is_pareto_optimal=True,
+        stability_explanation=(
+            f"In a single round '{defect_name}' dominates, but the game repeats. Under {rule}, "
+            f"mutual '{coop[pid0]}' (each gets {R:g} per round instead of {P:g}) is an "
+            f"equilibrium whenever each player values the next round at least "
+            f"{threshold:.0%} as much as the current one (discount factor >= {threshold:.2f}): "
+            f"the one-time gain from defecting ({T:g} - {R:g}) is smaller than the future "
+            f"rounds of {R:g} it would cost. Below that threshold only the one-round outcome "
+            f"('{defect_name}' by both) is stable."
+        ),
+    )
 
 
 class MatrixGameSolver(SolverBase):
@@ -206,10 +336,11 @@ class MatrixGameSolver(SolverBase):
             )
             equilibria.append(eq)
 
-        # 3) Mixed (2x2) if no pure found
-        if not equilibria and matrix.shape == (2, 2):
+        # 3) Mixed (2x2): the only equilibrium when there is no pure one; with two pure
+        # equilibria (coordination, chicken, stag hunt) the third, mixed one is listed after them
+        if matrix.shape == (2, 2) and len(equilibria) != 1:
             mixed = find_mixed_equilibrium_2x2(matrix)
-            if mixed is not None:
+            if mixed is not None and all(0 < x < 1 for x in mixed["p1_mix"] + mixed["p2_mix"]):
                 strategies = {
                     matrix.player_ids[0]: f"mix({mixed['p1_mix'][0]:.2f}, {mixed['p1_mix'][1]:.2f})",
                     matrix.player_ids[1]: f"mix({mixed['p2_mix'][0]:.2f}, {mixed['p2_mix'][1]:.2f})",
@@ -221,8 +352,40 @@ class MatrixGameSolver(SolverBase):
                     is_pure_strategy=False,
                     is_pareto_optimal=None,
                     stability_explanation="Mixed strategy Nash equilibrium (indifference).",
+                    mixed_strategy={
+                        pid: dict(zip(matrix.action_names[pid], mixed[key]))
+                        for pid, key in zip(matrix.player_ids, ("p1_mix", "p2_mix"))
+                    },
                 )
                 equilibria.append(eq)
+
+        # 4) Larger games with no pure equilibrium: every finite game has a mixed one
+        if not equilibria and matrix.shape != (2, 2):
+            mixed = find_mixed_equilibrium_support_enum(matrix)
+            if mixed is not None:
+                equilibria.append(EquilibriumResult(
+                    equilibrium_type="nash",
+                    strategies={
+                        pid: "mix(" + ", ".join(f"{x:.2f}" for x in mixed[key]) + ")"
+                        for pid, key in zip(matrix.player_ids, ("p1_mix", "p2_mix"))
+                    },
+                    payoffs=mixed["payoffs"],
+                    is_pure_strategy=False,
+                    is_pareto_optimal=None,
+                    stability_explanation=(
+                        "Mixed strategy Nash equilibrium (no pure-strategy equilibrium exists): "
+                        "each player's mix leaves the other indifferent among the actions they use."
+                    ),
+                    mixed_strategy={
+                        pid: dict(zip(matrix.action_names[pid], mixed[key]))
+                        for pid, key in zip(matrix.player_ids, ("p1_mix", "p2_mix"))
+                    },
+                ))
+
+        if game_type in _REPEATED_TYPES:
+            repeated = repeated_cooperation_equilibrium(matrix, game_type)
+            if repeated is not None:
+                equilibria.insert(0, repeated)
 
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         if not equilibria:

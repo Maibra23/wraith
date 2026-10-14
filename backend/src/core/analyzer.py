@@ -7,6 +7,7 @@ Pipeline: Parse -> Classify -> Solve -> Verify -> Explain.
 from __future__ import annotations
 
 import asyncio
+import os
 import logging
 import time
 import uuid
@@ -65,6 +66,18 @@ class AnalysisResult:
 
 
 DISAMBIGUATION_THRESHOLD = 0.6
+NOT_ENOUGH_DETAIL = "Not enough detail to analyze"
+
+
+def _has_quantitative_detail(context: GameContext) -> bool:
+    """True when the parse holds any number a solver could use (payoffs, fallbacks, rules, types)."""
+    return bool(
+        context.payoffs
+        or context.outside_options
+        or context.group_payoff_rule
+        or context.price_negotiation
+        or context.signaling
+    )
 
 
 class Analyzer:
@@ -117,6 +130,7 @@ class Analyzer:
         try:
             result.current_step = AnalysisStep.PARSING
             context = await self.llm.parse_scenario(scenario)
+            context = await self._audit_payoffs(context)
             result.game_context = context
             result.original_game_context = context.model_copy(deep=True)
             elapsed = (time.perf_counter() - step_start) * 1000
@@ -133,6 +147,17 @@ class Analyzer:
             game_type = cr.game_type
             confidence = cr.confidence
             reasoning = cr.reasoning
+
+            if confidence < DISAMBIGUATION_THRESHOLD and not _has_quantitative_detail(context):
+                # Rules found no known structure and the parse holds no numbers at all:
+                # any game type (and answer) would be invented, so ask for detail instead
+                result.error_message = (
+                    f"{NOT_ENOUGH_DETAIL}: the scenario doesn't say what each choice is worth to "
+                    "each side."
+                )
+                result.total_time_ms = (time.perf_counter() - start_time) * 1000
+                warning_collector_var.reset(token)
+                return result
 
             if confidence < DISAMBIGUATION_THRESHOLD:
                 alternatives = self._classifier.get_alternative_classifications(
@@ -340,6 +365,35 @@ class Analyzer:
 
         result.total_time_ms = (time.perf_counter() - start_time) * 1000
         return result
+
+    async def _audit_payoffs(self, context: GameContext) -> GameContext:
+        """
+        Optional second check of the parsed numbers against the scenario text (see
+        LLMService.audit_payoffs), set by WRAITH_PAYOFF_AUDIT:
+          off  (default) - not run. Measured on 62 live scenarios, the same model checking
+                 its own parse changed correct numbers about as often as wrong ones
+                 (sign flips, swapped players, $k units), so it must not run silently.
+          warn - possible mismatches are listed as warnings; no number is changed.
+          fix  - grounded corrections are applied (experimental).
+        Never allowed to fail the analysis.
+        """
+        mode = os.getenv("WRAITH_PAYOFF_AUDIT", "off").strip().lower()
+        audit = getattr(type(self.llm), "audit_payoffs", None)
+        if audit is None or mode not in ("warn", "fix"):
+            return context
+        start = time.perf_counter()
+        try:
+            checked = await self.llm.audit_payoffs(context, apply=(mode == "fix"))
+        except Exception as e:  # the parse is still usable without the check
+            logger.warning("[AUDIT] payoff check skipped: %s", e)
+            return context
+        if not isinstance(checked, GameContext):
+            return context
+        logger.info(
+            "[AUDIT] completed in %.1fms (%d correction(s))",
+            (time.perf_counter() - start) * 1000, len(checked.parse_corrections),
+        )
+        return checked
 
     def _classify(self, context: GameContext) -> Any:
         """Run rule-based classification. Returns ClassificationResult from GameClassifier."""

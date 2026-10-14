@@ -172,24 +172,24 @@ export function ParetoFrontier({
       <div className={cn("flex flex-wrap gap-4 mt-2 px-2 text-xs", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-2.5 h-2.5 rounded-full bg-zinc-500/40" />
-          Feasible
+          Offers in the scenario
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-2.5 h-2.5 rounded-full bg-green-500" />
-          Pareto Frontier
+          Efficient splits
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-2.5 h-2.5 rounded bg-red-500 rotate-45 scale-75" />
-          Disagreement
+          No deal
         </span>
         <span className="flex items-center gap-1.5">
           <span className="inline-block w-3 h-3 text-blue-500">&#9733;</span>
-          Solution (Recommended)
+          Agreement
         </span>
       </div>
       {pointsOverlap && (
         <p className={cn("text-xs mt-2 px-2 italic", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
-          Note: Solution point offset for visibility (same as disagreement).
+          Note: the agreement point is offset for visibility (it equals the no-deal point).
         </p>
       )}
     </Wrapper>

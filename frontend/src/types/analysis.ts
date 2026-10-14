@@ -109,6 +109,8 @@ export interface GameTreeEdge {
   belief_label?: string;
   /** 0–1, used for color gradient (green high, red low) */
   belief_probability?: number;
+  /** The responder's best reply at this node (drawn solid even off the equilibrium path) */
+  is_best_response?: boolean;
 }
 
 export interface GameTreeVizData {
@@ -209,6 +211,10 @@ export interface MetadataResult {
   verification_status: VerificationStatus;
   verification_scope: string;
   verification_was_checked: boolean;
+  /** "deterministic" = exact solver; "llm_fallback" = the AI estimated the answer. */
+  solver_type?: "deterministic" | "llm_fallback";
+  /** Why the exact solver could not answer (only for llm_fallback). */
+  solver_note?: string | null;
 }
 
 /** Player id and optional display name for recommendation labels. */

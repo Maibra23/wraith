@@ -39,6 +39,14 @@ _SEQUENTIAL_TYPES: Set[GameType] = {
     GameType.ENTRY_DETERRENCE,
 }
 
+# Signaling games: the deterministic tree solver needs payoffs for every message/response
+# pair, which parses often lack (no sender types), so these can land here
+_SIGNALING_TYPES: Set[GameType] = {
+    GameType.BEER_QUICHE,
+    GameType.JOB_MARKET_SIGNALING,
+    GameType.CHEAP_TALK,
+}
+
 _COOPERATIVE_TYPES: Set[GameType] = {
     GameType.COALITION_GAME,
     GameType.COST_SHARING_GAME,
@@ -62,7 +70,8 @@ _AUCTION_TYPES: Set[GameType] = {
 }
 
 SUPPORTED_TYPES: Set[GameType] = (
-    _BARGAINING_TYPES | _SEQUENTIAL_TYPES | _COOPERATIVE_TYPES | _MULTIPLAYER_TYPES | _AUCTION_TYPES
+    _BARGAINING_TYPES | _SEQUENTIAL_TYPES | _SIGNALING_TYPES | _COOPERATIVE_TYPES
+    | _MULTIPLAYER_TYPES | _AUCTION_TYPES
 )
 
 _BARGAINING_SCHEMA: Dict[str, Any] = {
@@ -210,6 +219,38 @@ Return JSON with:
 - reasoning: brief explanation of the backward induction steps"""
 
 
+def _build_signaling_prompt(context: GameContext, game_type: GameType) -> str:
+    ctx_text = _format_context(context)
+    sender = context.players[0] if context.players else None
+    receiver = context.players[1] if len(context.players) > 1 else None
+    s_label = (sender.label or sender.id) if sender else "player_1"
+    r_label = (receiver.label or receiver.id) if receiver else "player_2"
+    return f"""You are a game theory expert. Solve this {game_type.value} signaling game for a perfect Bayesian equilibrium.
+
+{ctx_text}
+
+INSTRUCTIONS:
+1. The sender ({s_label}) has private information (a type, e.g. high/low ability or good/bad mood)
+   that the receiver ({r_label}) cannot observe. Infer the types and their payoffs from the scenario.
+2. The sender chooses a message/signal; the receiver observes it, updates beliefs with Bayes' rule,
+   and best-responds.
+3. Check whether the equilibrium is separating (types send different signals), pooling (same signal),
+   or babbling (for cheap talk: messages ignored). For cheap talk, informative messages are credible
+   only if sender and receiver interests are aligned enough. A babbling equilibrium always exists, so
+   report the most informative equilibrium that is stable: when both players want the receiver's
+   action to match the sender's private information, that is the truthful (separating) one.
+4. For job market signaling, the signal must be cheaper for the high type than the low type to separate.
+5. Use only numbers stated in the scenario; do not invent payoffs.
+
+Return JSON with:
+- strategies: map of player_id to a short strategy description (the sender's plan by type, the
+  receiver's response to each signal)
+- payoffs: map of player_id to numeric expected payoff at the equilibrium (use the scenario's numbers)
+- equilibrium_type: "perfect_bayesian"
+- is_pure_strategy: true unless players randomize
+- reasoning: brief explanation (separating/pooling/babbling and why it is stable)"""
+
+
 def _build_cooperative_prompt(context: GameContext, game_type: GameType) -> str:
     ctx_text = _format_context(context)
     player_ids = [p.id for p in context.players]
@@ -306,7 +347,7 @@ class LLMSolver:
         try:
             if game_type in _BARGAINING_TYPES:
                 return await self._solve_bargaining(context, game_type, t0)
-            elif game_type in _SEQUENTIAL_TYPES:
+            elif game_type in _SEQUENTIAL_TYPES or game_type in _SIGNALING_TYPES:
                 return await self._solve_sequential(context, game_type, t0)
             elif game_type in _COOPERATIVE_TYPES:
                 return await self._solve_cooperative(context, game_type, t0)
@@ -374,7 +415,12 @@ class LLMSolver:
     async def _solve_sequential(
         self, context: GameContext, game_type: GameType, t0: float
     ) -> SolverResult:
-        prompt = _build_sequential_prompt(context, game_type)
+        signaling = game_type in _SIGNALING_TYPES
+        prompt = (
+            _build_signaling_prompt(context, game_type)
+            if signaling
+            else _build_sequential_prompt(context, game_type)
+        )
         raw = await self._provider.complete_json(
             prompt=prompt,
             schema=_EQUILIBRIUM_SCHEMA,
@@ -384,7 +430,7 @@ class LLMSolver:
         strategies = raw.get("strategies", {})
         payoffs_raw = raw.get("payoffs", {})
         payoffs = {k: float(v) for k, v in payoffs_raw.items()}
-        eq_type = raw.get("equilibrium_type", "subgame_perfect")
+        eq_type = raw.get("equilibrium_type", "perfect_bayesian" if signaling else "subgame_perfect")
         is_pure = raw.get("is_pure_strategy", True)
 
         equilibrium = EquilibriumResult(
@@ -402,7 +448,7 @@ class LLMSolver:
         return SolverResult(
             success=True,
             equilibrium=equilibrium,
-            solver_name="LLM Solver (Sequential)",
+            solver_name="LLM Solver (Signaling)" if signaling else "LLM Solver (Sequential)",
             computation_time_ms=elapsed,
             warnings=warnings,
         )

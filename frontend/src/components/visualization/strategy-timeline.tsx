@@ -88,7 +88,7 @@ export function StrategyTimeline({
             labelFormatter={(v) => `Round ${v}`}
           />
           <Legend
-            wrapperStyle={{ fontSize: 12 }}
+            wrapperStyle={{ fontSize: 12, paddingTop: 14 }}
             formatter={(value) => <span style={{ color: tickFill }}>{value}</span>}
           />
           {players.map((player, i) => (

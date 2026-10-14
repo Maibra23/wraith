@@ -46,32 +46,32 @@ const TYPE_LABELS: Record<VisualizationType, string> = {
 /** User-centric explanations for each visualization type. Shown below the chart to help users interpret results. */
 const TYPE_EXPLANATIONS: Record<VisualizationType, { how: string; why: string }> = {
   matrix: {
-    how: "This matrix shows payoffs for each combination of choices. Your best response depends on what the other player does. Highlighted cells indicate equilibrium (stable outcomes).",
-    why: "Use this to see whether your optimal choice depends on the opponent's action, or if one strategy always wins.",
+    how: "Each cell shows the payoffs (row player first) for one combination of choices. Marked cells are equilibria: neither player gains by switching on their own. An equilibrium is stable, not necessarily the best outcome for either player.",
+    why: "Use this to see whether your best choice depends on the other side's choice, or if one choice is always better.",
   },
   bar: {
-    how: "This chart compares payoffs across players at the recommended outcome. Higher bars mean better results for that player.",
-    why: "Quickly see who benefits most and whether the outcome is balanced or lopsided.",
+    how: "Bars compare values across players or situations; the title says what is measured (payoffs, bids or gains).",
+    why: "Quickly see who benefits most, or which choice pays more in each situation.",
   },
   game_tree: {
-    how: "This tree shows the sequence of decisions. Follow the highlighted path to see the optimal play. Terminal nodes show final payoffs.",
-    why: "Understand the chain of decisions that leads to the best outcome and what happens if either player deviates.",
+    how: "Read from the top: each level is one player's move. Solid lines show each responder's best reply; the blue path is what happens in equilibrium. Leaves show the final payoffs in the order stated above the tree.",
+    why: "See why the first mover chooses as they do: they anticipate how the other side will reply to each move.",
   },
   pareto_frontier: {
-    how: "The green line represents efficient outcomes where no one can gain without someone losing. The star marks the fair solution; the diamond is the fallback if no deal is reached.",
+    how: "The green line is every way to split the value at stake with nothing wasted. The star is the agreed split; the diamond is where each side ends up if there is no deal. Grey points are offers mentioned in the scenario.",
     why: "See whether the recommended deal is fair and how much room exists for negotiation.",
   },
   timeline: {
-    how: "This graph tracks cumulative payoffs over multiple rounds. Steeper lines indicate faster value accumulation.",
-    why: "Evaluate long-term strategy: does cooperation pay off over time, or does early defection dominate?",
+    how: "Running totals for one player under three paths: keep cooperating, cheat once and then face mutual defection, or never cooperate.",
+    why: "Cheating wins the first round but loses over time, which is why cooperation can last when the game repeats.",
   },
   strategy_simplex: {
     how: "This shows the optimal mix of actions when randomizing. Higher bars mean you should choose that action more often.",
     why: "When no single strategy is always best, this shows the ideal randomization to keep opponents guessing.",
   },
   shapley_breakdown: {
-    how: "This shows each player's fair share of the total value, based on their contribution to the coalition.",
-    why: "Determine a fair way to split the gains, especially useful for team decisions and cost-sharing.",
+    how: "Each player's fair share (Shapley value): their average contribution to every group they could join. For cost sharing it is each person's payment; for voting, their share of voting power.",
+    why: "A split everyone can accept as fair, based on what each person actually adds.",
   },
   bid_strategy: {
     how: "This curve shows the optimal bid for any given valuation. Points mark where each bidder falls on the strategy curve.",
@@ -90,26 +90,9 @@ export function normaliseViz(
   const arr = Array.isArray(raw) ? raw : [raw];
   let filtered = arr.filter((v) => v.type !== "none");
 
-  const payoffValues = equilibrium?.payoffs ? Object.values(equilibrium.payoffs) : [];
-  const hasNonZeroPayoffs =
-    payoffValues.length > 0 && payoffValues.some((v) => Number(v) !== 0);
-  if (
-    equilibrium?.payoffs &&
-    Object.keys(equilibrium.payoffs).length > 0 &&
-    hasNonZeroPayoffs &&
-    !filtered.some((v) => v.type === "bar")
-  ) {
-    filtered.push({
-      type: "bar",
-      title: "Equilibrium Payoffs",
-      description: "Payoff comparison across players at equilibrium",
-      data: {
-        labels: Object.keys(equilibrium.payoffs),
-        values: Object.values(equilibrium.payoffs),
-      },
-      priority: "secondary",
-    });
-  }
+  // The backend decides which charts fit each game type; a generic payoff bar is no longer
+  // added here (it showed raw player ids, and repeated games deliberately omit it).
+  void equilibrium;
 
   // Assign default priority when missing: first = primary, rest = secondary (legacy fallback)
   const hasPriority = filtered.some((v) => v.priority != null);
@@ -190,6 +173,7 @@ export function renderVisualization(
             player1Label={d.player1_label as string}
             player2Label={d.player2_label as string}
             extraPlayers={d.extra_players as Array<{ id: string; name: string; actions: string[]; fixed_action: string }> | undefined}
+            marks={d.equilibria as Array<{ row: number; col: number; label: string }> | undefined}
             printMode={printMode}
           />
         );
@@ -207,6 +191,7 @@ export function renderVisualization(
           player1Label={d.player1_label as string}
           player2Label={d.player2_label as string}
           extraPlayers={d.extra_players as Array<{ id: string; name: string; actions: string[]; fixed_action: string }> | undefined}
+          marks={d.equilibria as Array<{ row: number; col: number; label: string }> | undefined}
           printMode={printMode}
         />
       );
@@ -215,23 +200,35 @@ export function renderVisualization(
     case "bar": {
       const labels = d.labels as string[] | undefined;
       const values = d.values as number[] | undefined;
-      if (!Array.isArray(labels) || !Array.isArray(values)) {
+      const series = d.series as Array<{ name: string; values: number[] }> | undefined;
+      const valueLabel = (d.value_label as string | undefined) ?? "Payoff";
+      if (!Array.isArray(labels) || (!Array.isArray(values) && !Array.isArray(series))) {
         return <EmptyState message="No chart data for this analysis." printMode={printMode} />;
+      }
+      if (Array.isArray(series) && series.length > 0) {
+        // Grouped bars: one bar per series for each label
+        const chartData = labels.map((label: string, i: number) => {
+          const row: { name: string; [key: string]: string | number } = { name: label };
+          series.forEach((s, k) => { row[`s${k}`] = s.values[i] ?? 0; });
+          return row;
+        });
+        const colors = ["#3b82f6", "#f59e0b", "#22c55e", "#a855f7"];
+        return (
+          <LazyPayoffChart
+            data={chartData}
+            bars={series.map((s, k) => ({ dataKey: `s${k}`, color: colors[k % colors.length], name: s.name }))}
+            printMode={printMode}
+          />
+        );
       }
       const chartData = labels.map((label: string, i: number) => ({
         name: label,
-        value: values[i] ?? 0,
+        value: values![i] ?? 0,
       }));
       return (
         <LazyPayoffChart
           data={chartData}
-          bars={[
-            {
-              dataKey: "value",
-              color: "#3b82f6",
-              name: "Payoff",
-            },
-          ]}
+          bars={[{ dataKey: "value", color: "#3b82f6", name: valueLabel }]}
           printMode={printMode}
         />
       );
@@ -258,10 +255,10 @@ export function renderVisualization(
         if (filteredEdges.length === 0) {
           return <EmptyState message="Game tree has no valid connections." printMode={printMode} />;
         }
-        return <GameTree nodes={nodes} edges={filteredEdges} printMode={printMode} />;
+        return <GameTree nodes={nodes} edges={filteredEdges} payoffOrder={d.payoff_order as string[] | undefined} note={d.note as string | null | undefined} printMode={printMode} />;
       }
 
-      return <GameTree nodes={nodes} edges={edges} printMode={printMode} />;
+      return <GameTree nodes={nodes} edges={edges} payoffOrder={d.payoff_order as string[] | undefined} note={d.note as string | null | undefined} printMode={printMode} />;
     }
 
     case "pareto_frontier": {
@@ -317,6 +314,7 @@ export function renderVisualization(
         <ShapleyBreakdown
           players={players as Array<{ player: string; value: number; percentage: number }>}
           grandCoalitionValue={(d.grand_coalition_value ?? 0) as number}
+          totalLabel={d.total_label as string | undefined}
           printMode={printMode}
         />
       );

@@ -10,7 +10,7 @@
 - Load analysis via `GET /analyze/{sessionId}` or from sessionStorage cache (after redirect from analyze).
 - Recommendation card (main strategy), game type badge with confidence.
 - Explanation panel (summary, action, opponent perspective, outcome, insights, caveats, assumptions).
-- Visualization tabs: matrix, bar, game tree, Pareto, timeline, simplex, Shapley (by game type); see VISUALIZATION_COVERAGE.md.
+- Visualization tabs: matrix, bar, game tree, Pareto, timeline, simplex, Shapley (by game type); see backend/src/api/visualization_builder.py.
 - Assumption sliders for interactive params; "Re-analyze" calls `POST /analyze/{sessionId}/refine` with `param_adjustments`.
 - Export menu (PDF, JSON, Markdown). Warnings banner when present; dismissible.
 

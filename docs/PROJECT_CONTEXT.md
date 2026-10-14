@@ -48,6 +48,9 @@
 **Step 1 — Parse (LLM):**
 - `LLMService.parse_scenario(scenario)` → `LocalLLMProvider.complete_json()` with `ParsePrompt`
 - Output: JSON matching `GameContext` (players, actions, payoffs, timing, information, outside_options, etc.)
+- Optional structures the solvers prefer when present: `group_payoff_rule` (3+ player games: payoff by own action and TOTAL number choosing the counted action), `price_negotiation` (buyer max / seller min), `signaling` (sender types, priors, payoff per type x message x response). Incomplete ones are dropped, never fatal.
+- Optional payoff check against the text (`WRAITH_PAYOFF_AUDIT=off|warn|fix`, default off: measured unreliable at auto-fixing)
+- No numbers at all and no rule match -> HTTP 422 "Not enough detail" instead of a guessed game
 - PipelineContext records: num_players, num_payoffs
 
 **Step 2 — Classify (Rule-based + optional LLM):**
@@ -58,14 +61,17 @@
 
 **Step 3 — Solve (Deterministic):**
 - `SolverFactory.solve(context, game_type)` in `backend/src/solvers/factory.py`
-- Factory routes by GameType to: ZeroSumSolver, MatrixGameSolver, BargainingSolver, ExtensiveFormSolver, CooperativeSolver, AuctionSolver
-- Fallbacks: repeated games → matrix; signaling → extensive; multi-player → matrix
+- Factory routes by GameType to: ZeroSumSolver, MatrixGameSolver, BargainingSolver (incl. ultimatum), ExtensiveFormSolver, CooperativeSolver, AuctionSolver, NPlayerGameSolver (public goods, commons, volunteer, minority)
+- Fallbacks: repeated games → matrix (stage game + folk-theorem cooperation threshold); signaling → extensive
+- Solvers never invent payoffs: when the parsed context lacks what a correct answer needs they fail with a reason, and HybridSolverFactory falls back to the LLM solver (marked unverified)
 - Returns `SolverResult` with equilibrium or bargaining_solution
 - PipelineContext records: solver_name
 
 **Step 4 — Verify (Deterministic):**
 - `EquilibriumVerifier.verify_equilibrium()` or `verify_bargaining()` in `backend/src/verifiers/equilibrium_verifier.py`
-- Nash: checks no profitable unilateral deviation (pure) or indifference (mixed)
+- Nash: checks no profitable unilateral deviation (pure, 2- and N-player) or indifference (mixed, exact probabilities)
+- Subgame perfect: backward-induction check (a simultaneous Nash check would reject a leader's commitment advantage)
+- Shapley, auction and repeated-game results: skipped (not strategy profiles over the action matrix)
 - Bargaining: checks feasibility and constraints
 - PipelineContext records: status, scope
 
@@ -125,7 +131,7 @@
 | **PipelineContext** | core/pipeline_context.py | Carries stage results through pipeline | record_stage(), get_stage(), summary_for_explanation() |
 | **LLMService** | llm/service.py | parse_scenario, disambiguate_classification, explain_solution, surface_assumptions | Uses LocalLLMProvider + ParsePrompt, ClassifyPrompt, ExplainPrompt, AssumptionPrompt |
 | **LocalLLMProvider** | llm/local_provider.py | llama-cpp-python, Qwen3 GGUF | complete_json() with schema; GPU/CPU fallback; 90% VRAM cap; Qwen3 thinking tag handling |
-| **SolverFactory** | solvers/factory.py | solve(context, game_type) | Routes to ZeroSum, Matrix, Bargaining, Extensive, Cooperative, Auction; fallbacks for repeated/signaling/multi-player |
+| **SolverFactory** | solvers/factory.py | solve(context, game_type) | Routes to ZeroSum, Matrix, Bargaining, Extensive, Cooperative, Auction, NPlayer; fallbacks for repeated/signaling |
 | **EquilibriumVerifier** | verifiers/equilibrium_verifier.py | verify_equilibrium, verify_bargaining | Nash (pure/mixed), bargaining feasibility |
 | **GameClassifier** | game_theory/rules.py | classify(context) | Rule-based; returns ClassificationResult (game_type, confidence, reasoning) |
 | **SessionStore** | utils/session.py | save(), get() | In-memory; TTL 60 min; stores AnalysisResult by session_id |
@@ -276,8 +282,6 @@ cd frontend && npm run dev
 - **API.md** — Endpoints, request/response shapes, errors
 - **END_TO_END_USER_JOURNEYS.md** — User flows and file references
 - **RESULTS_FLOW_AND_INTEGRATION.md** — How results are presented, frontend-backend contract
-- **VISUALIZATION_COVERAGE.md** — All 35 game types, 7 viz types
 - **LOCAL_LLM_ISSUES_AND_FIXES.md** — Troubleshooting local LLM
 - **SECURITY.md** — Security guide
-- **ROBUSTNESS_VALIDATION_REPORT.md** — LLM-driven end-to-end validation results
-- **SCENARIO_ANALYSIS_CHANGELOG.md** — Recent fixes (BATNA warnings, coalition parsing, auction assumptions)
+- **CHANGE_REPORT_2026-10.md** — October 2026 fixes, engine and visualization audit, suggestions

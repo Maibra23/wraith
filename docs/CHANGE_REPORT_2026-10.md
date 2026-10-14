@@ -2,7 +2,7 @@
 
 14 Oct 2026
 
-Three commits on 13 Oct 2026 brought the site back from a full outage, replaced a main AI model that kept timing out, and took example classification from 19/24 to 24/24 correct. The outage fix is live; the other two are on GitHub and need one deploy.
+Three commits on 13 Oct 2026 brought the site back from a full outage, replaced a main AI model that kept timing out, and took example classification from 19/24 to 24/24 correct. The outage fix is live; the other two are on GitHub and need one deploy. A follow-up audit on 14 Oct (Fix 4) checked every example's *answer* against game theory, not just its type: 10 answers were wrong and are fixed, and 3 more are now computed exactly instead of estimated by the AI or right by coincidence. Fix 5 implemented the audit's suggestions, tested classification on 62 varied inputs (61 correct), and corrected the charts for every game type.
 
 ## Commits at a glance
 
@@ -83,6 +83,118 @@ All 24 examples now classify correctly and none crash, up from 19 correct, 4 wro
 
 **One safeguard for the future:** if the tie-breaker is ever used, the rules' own pick is now always one of its choices.
 
+## Fix 4 — Engine audit: does the answer match the game? (14 Oct)
+
+Fix 3 made every example get the right *type*. This audit checked the next step: whether each solver's *answer* is correct for that type. All 24 examples were run through classify → solve → verify and every result was checked by hand. The main finding: several solvers filled gaps with invented numbers (zeros, a default value of 50, a made-up surplus of 50) and still reported the result as verified with full confidence, against the project's own rule that the AI must not guess missing data.
+
+**Answers before and after:**
+
+| Example | Before | After | What was wrong |
+| --- | --- | --- | --- |
+| Salary negotiation | Salary $116,000; employer ends at −$6,000 | Salary $100,000; employer +$10,000 | Bargaining power came from the ratio of fallback values (capped at 90/10), counting leverage the fallback values already capture. Now the standard 50/50 Nash split, moved at most 10% by cues that name a player. |
+| Roommate couch | You $10, Jamie $140 | You $50, Jamie $100 | Same double counting. |
+| Vendor contract | 108,027 / 95,023 | Price about $101,500, the middle of the $95,000–$108,000 deal zone | With no agreement payoffs the solver invented a surplus of 50. |
+| Cheap talk before party | "Say up for it / suggest party", 0 / 0, marked verified | Truthful equilibrium: Sam says how they feel, Jordan follows the message | No payoffs were parsed; missing outcomes were filled with 0. Now handed to the AI fallback, which says so. |
+| Job signaling | "Get certified / offer low wage", 0 / 0 | Separating equilibrium: certify, high wage if certified | Only 2 of 4 outcomes parsed, the rest were zeros. Now handed to the AI fallback. |
+| All-pay grant contest | Bids 22,222 / 18,000 / 14,222 | NexGen bids at random between $0 and $90k (average 45,000); Omega stays out 10% of the time (average 40,500); Delta stays out | Rivals' values were read as −90,000 and −80,000, and the formula gave half the correct bid. With values known to all, the standard answer is this mixed equilibrium. |
+| Three friends subscription | 20 / 15 / 10 (each person's value) | Pay 18.33 / 13.33 / 8.33 of the $40 | The question is how to split a cost; the solver returned each person's value. Now each pays their value minus a fair share of the surplus, and payments add up to the cost. |
+| Classmates tool cost | 35 / 30 / 25 | Pay 19.17 / 16.67 / 14.17 of the $50 | Same. |
+| Weekend plans (repeated) | Both bail | Both show up, which holds if each values next week at least 29% as much as this one | The type said "repeated" but the answer ignored repetition. Now reports the cooperation threshold, plus the one-week outcome. |
+| Gas stations (repeated) | Both price low | Both price high, if each values tomorrow at least 51% as much as today | Same. |
+| Trust game | Correct only by coincidence (all zeros, first option) | Send $0, return nothing: Riley $10, Morgan $0 | Payoffs are now built from the rules ($10, tripled). |
+| Three classmates volunteer, farmers | Solved by the AI | Exact: volunteer with probability 42% (= 1 − √⅓); all farmers contribute | New exact solver for 3+ player games. |
+| Joint venture | Shapley split only | Same split, plus "in the core: no pair would gain by leaving" | The scenario asks about stability; the check existed but was never used. |
+
+**Verification fixes.** Sequential games were checked as if both moved at once, which wrongly rejects a first mover's commitment advantage; they are now checked by backward induction. Mixed equilibria were checked with probabilities rounded to 2 decimals, so a correct ⅔–⅓ mix was reported as failed; exact probabilities are now kept. Pure equilibria of 3+ player games are now checked instead of skipped.
+
+**Crashes found by the live run.** A local run of all 24 examples against the real AI model found two 500 errors, now fixed:
+
+- Job signaling and cheap talk: once the solver stopped inventing their payoffs, the AI fallback had no path for signaling games. It now solves them as perfect Bayesian equilibria, and a test checks that every game type a solver can refuse has an AI fallback.
+- Two more paths with no fallback were found by tests and fixed: games whose payoffs always add to the same non-zero total (now solved as zero-sum), and games bigger than 2×2 with no pure equilibrium, like rock-paper-scissors (now solved by support enumeration).
+
+**Classification.** A complete 2×2 payoff table now outranks keyword rules. Before, a Prisoner's Dilemma with outside options filled in by the parser became Nash bargaining, one worded as an "alliance" became a coalition game, and a weekly stag hunt became a repeated Prisoner's Dilemma. Keyword traps were also removed: "market" alone no longer means entry deterrence, "bid" no longer matches "forbidden", "pool" and "degree" no longer suggest job signaling, and an outside option alone no longer means bargaining.
+
+**Results:**
+
+- 21 of 24 examples are solved without the AI on the saved parses. The other 3 lack payoffs a correct answer needs, so they go to the AI fallback with the reason stated.
+- 72 saved live parses (3 per example): 60 solved exactly, 12 handed off with a reason, 0 failed checks.
+- Live local run of all 24 examples: all answered, no errors after the fixes above.
+- Tests: 119 → 649. They include 26 tests pinning every example's answer, about 490 property tests (solvers checked against brute force on random games: pure and mixed Nash, backward induction, Shapley axioms, 3+ player equilibria, bargaining rationality), and a set of misleading-wording cases for the classifier.
+
+## Fix 5 — Suggestions 7–10, any-input classification, visualizations, docs (14 Oct)
+
+**Suggestions implemented:**
+
+| # | Suggestion | What was built | Result |
+| --- | --- | --- | --- |
+| 8 | Parser describes rules, not long lists | Three optional parse structures: a group payoff rule (payoff by own choice and the total number choosing an action), price limits (buyer maximum, seller minimum) and signaling types. Incomplete ones are dropped, never fatal. Solvers and classification use them. | The farmers and internet-bill parses are now right without any correction. Group games, price talks and signaling games are solved exactly. |
+| 9 | Sender types for signaling games | New exact solver for perfect Bayesian equilibria (every pure one, with beliefs), its own verification, and classification by payoffs: if the message never changes the sender's payoff, it's cheap talk. | Cheap talk and job signaling are now exact and verified. Before, they used the AI fallback. |
+| 10 | Show when the AI computed the answer | The API sends `solver_type` and the reason. The results page and the PDF export show "AI estimate, not verified" instead of a trust badge. | The export used to show "Verified" for skipped checks. That is fixed too. |
+| 7 | Check parsed payoffs against the text | A second AI pass that recomputes every number from the text and accepts only quote-backed corrections. | **Measured and switched off by default.** On 62 live scenarios it changed correct numbers about as often as wrong ones: swapped players, sign flips, $k units. It is available as `WRAITH_PAYOFF_AUDIT=warn` (flags only) or `fix` (experimental). Suggestion 8 fixed the parse errors this was meant to catch. |
+
+**Classification for any user input.** 38 new scenarios in varied styles cover every game family: terse, typos, Spanish, misleading words ("deal", "alliance", "market"), payoffs described only in words, a vague request and a non-game question. Together with the 24 examples, each was parsed live and classified:
+
+| Round | Correct | Solved exactly | What changed before it |
+| --- | --- | --- | --- |
+| 1 | 54 / 62 | 52 | — |
+| 2 | 61 / 62 | 59 | Rules now read payoff structure: coalition values, group-rule shape (volunteer / minority / commons), cheap-talk wording, second-price phrasing. Half-filled structures no longer break the parse. |
+| 5 (final) | 61 / 62 | 58 | "Total" counting in group rules; plain-number values (the model was writing `30000 - 5000 * 2` inside JSON, which failed the commons case); payoff-based repeated and trust-game detection |
+
+The one "miss" is the non-game question ("What is the capital of France?"), which now gets a clear "not a strategic decision" message (HTTP 422). A vague request ("conflict with my boss") with no numbers now asks for detail instead of guessing a game type. Both are input problems, so they return 422; the site retries 5xx errors and would otherwise repeat the AI calls. Final end-to-end API run: **24/24 examples correct, 0 errors, all solved exactly (no AI fallback), 14 verified and 10 not applicable** (cost splits, auctions and repeated-game cooperation are not single-cell equilibria).
+
+**Visualizations, tested one by one.** Every game type was rendered on the real results page (39 cases: the 24 examples and 15 synthetic games covering the other types). Each was screenshotted before and after the fixes.
+
+| Problem found | Where | Fix |
+| --- | --- | --- |
+| Equilibrium cell labelled "★ Best outcome" | Every matrix (in the Prisoner's Dilemma it is the bad outcome) | Labelled "Equilibrium", "One-round equilibrium", "Sustained by repetition" or "Backward-induction outcome" |
+| Only one of several equilibria marked | Chicken, stag hunt, coordination, battle of the sexes | Every pure equilibrium marked; no single-equilibrium payoff bar when there are several |
+| 3-player matrix showed 40/40 in every cell | Volunteer, public goods, commons | Replaced by "Your payoff by what the others do", built from the full payoff table |
+| Bars of −50 drawn as stubs hanging from −48 | Any negative payoff | Axis always includes zero |
+| Game trees read payoffs from the raw parse: empty leaves, 33-leaf trust tree, code pills (S1, R2) | Sequential and signaling games | Trees built from the solver's own payoffs; real action names; best replies off the path shown; "Stay out" drawn as a leaf; payoff order stated; large trees trimmed with a note |
+| Signaling "beliefs" were 100% / uniform over *messages* (meaningless) | Signaling trees | Chance → type → message → response tree with real posterior beliefs; no beliefs shown without types |
+| Agreement ★ drawn off its own "frontier" | Salary negotiation | Frontier is the full split line; offers in the scenario shown as points |
+| Bids titled "Bidder Surplus" / "Expected Bidder Payoffs" | All auctions | "Equilibrium bids" / "Expected bids" |
+| Repeated games: one flat line | Weekend plans, gas stations | "Why cooperation can last": cooperate vs cheat-once vs never, with the crossover round |
+| Cost total called "Grand coalition value"; false "values don't add up" warning on voting power | Cost sharing, voting | "Total cost" / "Total voting power"; rounding fixed |
+| Bargaining "Rubinstein Split" (the solver uses the 50/50 Nash split); a tree contradicting the solved model | Bargaining | "Agreed split"; tree removed; agreement price shown in the outcome text |
+| All-zero bar charts; generic bars with raw ids ("player_1") added by the page | Matching pennies, repeated games | Not drawn |
+
+**Docs removed.** 16 docs that were finished plans, one-off reports or superseded evaluations, 3 completed editor plans, 7 empty spec stubs and 38 old diagnostic outputs were removed. Git history keeps them all. Links to them were updated, the docs index lists what remains, and the diagnostic output folder is now ignored.
+
+**Tests:** backend 649 → 796, frontend 98 → 101. New suites cover the parse structures, the signaling solver, the payoff check modes, arithmetic in model JSON, every visualization family (`test_visualizations.py`), and classification of all 60 live parses with the rules alone (`test_live_parse_classification.py`).
+
+## How the system works, start to end
+
+```mermaid
+flowchart TD
+    U[User types a scenario] --> P["1. Parse (AI): players, actions, payoffs,<br/>timing, fallbacks + optional rule / price / types"]
+    P --> A{"Optional payoff check<br/>(off by default)"}
+    A --> C["2. Classify (rules): payoff structure first,<br/>then wording; AI tie-breaker only if unsure"]
+    C -->|no numbers and no match| X["422: ask for more detail"]
+    C --> S["3. Solve (exact solver for the family)"]
+    S -->|data missing| L["AI fallback, labelled<br/>'AI estimate, not verified'"]
+    S --> V["4. Verify (check that fits the concept)"]
+    L --> V
+    V --> E["5. Explain (AI): assumptions + explanation"]
+    E --> Z["6. Visualize from the solver's model<br/>+ results page"]
+```
+
+1. **Parse.** The AI turns the text into players, actions, payoffs (every combination, both players), timing, information and fallback values. When they apply, it also produces a group payoff rule, price limits or the sender's private types. Incomplete extras are dropped.
+2. **Classify.** Rules run in priority order. A complete payoff table decides first (by its shape: T > R > P > S is a Prisoner's Dilemma and so on), then coalition values, group-rule shape and signaling payoffs, then wording. A confidence below 0.6 calls the AI tie-breaker, unless the parse has no numbers at all, which returns "not enough detail".
+3. **Solve.** Each family has an exact solver:
+   - matrix games: every pure equilibrium, plus mixed and repeated-play cooperation
+   - bargaining: the Nash split, price zones and the ultimatum game
+   - sequential games: backward induction
+   - signaling: perfect Bayesian equilibria
+   - 3+ player games: pure and symmetric mixed equilibria
+   - auctions: private or known values
+   - cooperative games: Shapley value, cost shares, voting power and the core
+   
+   A solver never invents missing numbers. It refuses with a reason, and the AI fallback answers, clearly labelled.
+4. **Verify.** The check matches the solution concept: Nash deviation (2 or N players), indifference for mixed play, backward induction, perfect Bayesian conditions, or bargaining feasibility. Other concepts are marked "not applicable".
+5. **Explain.** Two AI calls write the assumptions and the explanation from the solved result.
+6. **Visualize and show.** Charts are built from the same model the solver used, then the page shows the recommendation, a trust badge, the charts, the explanation and the what-if sliders.
+
 ## Where each fix sits
 
 ```mermaid
@@ -93,11 +205,13 @@ flowchart TD
     D -- "0.6 or above" --> E["Solve (game solver)"]
     D -- "below 0.6" --> T["AI tie-breaker<br/>now always offered the rules' own pick"]
     T --> E
-    E --> F["Explain (AI model)"]
+    E --> V["Verify (checks)"]
+    V --> F["Explain (AI model)"]
     F --> G[Result shown]
     B -.- F12["Fix 1 + 2: Qwen3-235B-Instruct on Scaleway,<br/>backups on DeepInfra and Together;<br/>outages reported as 'AI service unavailable'"]
-    C -.- F3a["Fix 3: 2x2 payoff table; new wording for public goods,<br/>cheap talk and repeated games; leader-follower fallback"]
-    E -.- F3b["Fix 3: new Nash-equilibrium path for 3+ player games"]
+    C -.- F3a["Fix 3: 2x2 payoff table; new wording for public goods,<br/>cheap talk and repeated games; leader-follower fallback<br/>Fix 4: payoff table outranks keywords"]
+    E -.- F3b["Fix 3: Nash path for 3+ player games<br/>Fix 4: answers corrected; no invented payoffs;<br/>exact 3+ player solver; AI fallback for signaling"]
+    V -.- F4["Fix 4: right check per solution type;<br/>exact mixed probabilities"]
     F -.- F2["Fix 2: timeout 60s to 90s"]
 ```
 
@@ -137,6 +251,7 @@ Submitting costs the volunteer $20; if anyone submits, everyone gets $60; if nob
 - Before: the site showed a server error and no result.
 - Now: **one person volunteers ($60 − $20 = $40), the other two wait ($60 each).**
 - Check: the volunteer can't gain by stopping (everyone would fail), and a waiter can't gain by also volunteering (they'd pay a cost for nothing). So no one wants to change, which makes it a stable outcome (Nash equilibrium).
+- Fix 4 refines this: those three outcomes need the group to agree in advance on *who* volunteers. Without that, the stable pattern is that each volunteers with probability 42%: volunteering pays $40 for sure, and waiting also averages $40 because 1 − (1 − 0.42)² of the time someone else steps up. That is now the headline answer, with the three pure outcomes listed after it.
 
 ## Housekeeping and tests
 
@@ -159,7 +274,7 @@ Result: **119 passed**. The 45 errors in `test_api_routes.py` are a local librar
 
 ## Suggestions before redeploying
 
-Nothing blocks the deploy; these six changes would make the site faster and more reliable. Recommended before deploying: 1, 4 and, for instant examples, 2.
+Nothing blocks the deploy; these changes would make the site faster and more reliable. Recommended before deploying: 1, 4 and, for instant examples, 2. Items 7–10 came from the engine audit (Fix 4) and are now done (Fix 5); 11–13 are new.
 
 | # | Suggestion | Evidence | Effort | When |
 | --- | --- | --- | --- | --- |
@@ -169,6 +284,13 @@ Nothing blocks the deploy; these six changes would make the site faster and more
 | 4 | Make `/health` actually test the AI | During the outage `/health` still said `healthy`: it remembers the first success and never checks again | Small | Before deploy |
 | 5 | Fix the local test setup | 45 API route tests can't run locally (Starlette / httpx version mismatch), so that part wasn't checked | Dependency pin | Any time |
 | 6 | Cap the total wait per analysis | 3 models × 90s timeout = up to 270s for one AI call, close to the 300s request limit | Small | After deploy |
+| 7 | Check the parsed payoffs against the scenario | The engine is now only as accurate as the parse, which is the largest remaining source of error. Farmers: skippers were given −$200 when three others contribute, but the text implies +$200. One couch parse ignored the $600 price. Vendor parses switch SupplyCo's fallback between its $95,000 cost and $0. | Medium: a short second AI pass that recomputes a few outcomes from the text and flags disagreement | **Done, measured, off by default** (see Fix 5): auto-correcting with the same model was unreliable; `warn` mode available |
+| 8 | Let the parser describe rules, not long outcome lists | 2 of 3 volunteer parses and 2 of 3 internet-bill parses left out some outcomes, so the exact solver had to hand off to the AI. For group games, one rule ("pay-off by own choice and how many others contribute") is short and complete. For price negotiations, add explicit buyer-maximum and seller-minimum fields. | Medium (parse prompt and schema; regenerate test fixtures) | **Done** (Fix 5) |
+| 9 | Add private types to the parse for signaling games | Cheap talk and job signaling always go to the AI because the parse has no types (good or bad mood, high or low ability) or their odds. With them, an exact solver is possible, as for every other family. | Medium–large | **Done** (Fix 5): exact perfect Bayesian solver |
+| 10 | Show when the AI computed the answer | When the AI fallback answers, the results page shows no badge, which looks the same as a skipped check. The backend knows (`solver_type = llm_fallback`) but doesn't send it. | Small (one API field, one badge) | **Done** (Fix 5), including the PDF export |
+| 11 | Represent large groups, not 5 named players | A 100-person "bar attendance" scenario is cut to 5 players by the parse schema, so its payoff rule doesn't fit and the AI fallback answers | Medium: a "population size" field and the same payoff-rule solver | Later |
+| 12 | Multi-stage trees (centipede, multi-round offers) | The tree solver handles one move each; a 4-stage take-or-pass game goes to the AI fallback | Medium | Later |
+| 13 | Refresh the live-parse fixtures with every prompt or model change | `test_live_parse_classification.py` pins classification on real parses from 14 Oct; a new prompt or model makes them stale | Small (rerun the live script, commit the JSON) | With each parser change |
 
 Per-step timings from the local test of all 24 examples (3 requests at a time, so single requests should be faster):
 
@@ -182,16 +304,18 @@ An alternative to streaming (3) is running the assumptions and explanation calls
 
 ## Status — one deploy left
 
-The live site is working but still runs Fix 1 only; Fixes 2 and 3 are on GitHub and need one deploy.
+The live site is working but still runs Fix 1 only; Fixes 2 and 3 are on GitHub, and Fixes 4 and 5 are ready locally. They all go out in one deploy.
 
 Live backend check (`wraith-api.fly.dev/health`, 14 Oct): healthy, model chain `Qwen3-14B:deepinfra → Qwen3-32B:deepinfra → Qwen3-235B:scaleway`, timeout 60s. That's the Fix 1 setup.
 
-| | Live now (Fix 1) | After deploy (Fixes 2 and 3) |
+| | Live now (Fix 1) | After deploy (Fixes 2–5) |
 | --- | --- | --- |
 | Examples that run | 24 / 24 | 24 / 24 |
 | Examples classified correctly | About 19 / 24, varies between runs | 24 / 24, the same every run |
-| Three classmates volunteer | Server error | Solved |
-| Time per analysis | 90–150s (production) | 18–82s (local test) |
+| Answers correct for the game | At least 10 wrong (see Fix 4) | All 24 checked against theory and computed exactly (no AI fallback in the final live run) |
+| Other scenarios (62 varied inputs) | Not measured | 61 / 62 classified correctly; the miss is a non-game question, answered with a clear message |
+| Three classmates volunteer | Server error | Solved exactly |
+| Time per analysis | 90–150s (production) | 20–67s (local test, 3 at a time) |
 
 After-deploy times come from the local test of all 24 examples; production times will be confirmed after the deploy.
 
@@ -202,6 +326,7 @@ cd backend
 flyctl deploy --dockerfile Dockerfile.flyio --remote-only
 ```
 
-- [ ] Deploy `b82c285` and `6b0bd42` to Fly
+- [ ] Commit and push the Fix 4 and Fix 5 changes (the frontend changes go out with the Vercel build)
+- [ ] Deploy `b82c285`, `6b0bd42`, Fix 4 and Fix 5 to Fly
 - [ ] Confirm `/health` lists Qwen3-235B-Instruct on Scaleway first, with a 90s timeout
 - [ ] Re-run all 24 examples against the live site

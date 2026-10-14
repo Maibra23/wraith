@@ -441,6 +441,8 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                       isVerified={metadata.verification_passed}
                       verificationStatus={metadata.verification_status}
                       verificationScope={metadata.verification_scope}
+                      solverType={metadata.solver_type}
+                      solverNote={metadata.solver_note}
                       equilibrium={solution.equilibrium}
                       caveats={explanation.caveats}
                       playerLabels={playerLabels}

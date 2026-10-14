@@ -79,11 +79,14 @@ VALIDATION_RULES: Dict[GameType, Callable[[SolverResult], bool]] = {
     GameType.CENTIPEDE: _has_equilibrium,
     GameType.TRUST_GAME: _has_equilibrium,
     GameType.ENTRY_DETERRENCE: _has_equilibrium,
+    GameType.PUBLIC_GOODS: _has_equilibrium,
+    GameType.TRAGEDY_OF_COMMONS: _has_equilibrium,
+    GameType.VOLUNTEER_DILEMMA: _has_equilibrium,
+    GameType.MINORITY_GAME: _has_equilibrium,
 
     GameType.COALITION_GAME: _has_shapley_values,
     GameType.COST_SHARING_GAME: _has_shapley_values,
     GameType.VOTING_GAME: _has_shapley_values,
-    GameType.PUBLIC_GOODS: _has_shapley_values,
 
     GameType.FIRST_PRICE_AUCTION: _has_auction_result,
     GameType.SECOND_PRICE_AUCTION: _has_auction_result,

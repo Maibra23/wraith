@@ -34,78 +34,10 @@ function trunc(text: string, max: number): string {
   return text.slice(0, max - 1) + "\u2026";
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// Symbolic mapping  (S1/S2 sender, R1/R2 receiver, T1/T2 terminals)
-// ─────────────────────────────────────────────────────────────────────────────
-
-type LegendColorClass = "blue" | "green" | "muted";
-
-interface LegendItem {
-  code: string;
-  text: string;
-  colorClass: LegendColorClass;
-}
-
-interface SymbolicMap {
-  edgeCode: (e: GameTreeEdge) => string;
-  terminalCode: (nodeId: string) => string;
-  legend: LegendItem[];
-}
-
-function buildSymbolicMap(nodes: GameTreeNode[], edges: GameTreeEdge[]): SymbolicMap {
-  const parentSet = new Set<string>(edges.map((e) => e.to));
-  const rootId = (nodes.find((n) => !parentSet.has(n.id)) ?? nodes[0])?.id ?? "";
-  const terminalIds = new Set(nodes.filter((n) => n.is_terminal).map((n) => n.id));
-
-  // Sender actions — edges from root, in appearance order
-  const senderMap = new Map<string, string>();
-  let si = 1;
-  for (const e of edges) {
-    if (e.from === rootId && !senderMap.has(e.action)) {
-      senderMap.set(e.action, `S${si++}`);
-    }
-  }
-
-  // Receiver actions — edges from non-root decision nodes, in appearance order
-  const receiverMap = new Map<string, string>();
-  let ri = 1;
-  for (const e of edges) {
-    if (e.from !== rootId && !terminalIds.has(e.from) && !receiverMap.has(e.action)) {
-      receiverMap.set(e.action, `R${ri++}`);
-    }
-  }
-
-  // Terminal codes — preserve BFS order (backend emits nodes in BFS order)
-  const terminalMap = new Map<string, string>();
-  let ti = 1;
-  for (const n of nodes) {
-    if (n.is_terminal) terminalMap.set(n.id, `T${ti++}`);
-  }
-
-  function edgeCode(e: GameTreeEdge): string {
-    if (e.from === rootId) return senderMap.get(e.action) ?? trunc(e.action, 4);
-    return receiverMap.get(e.action) ?? trunc(e.action, 4);
-  }
-
-  function terminalCode(nodeId: string): string {
-    return terminalMap.get(nodeId) ?? "T?";
-  }
-
-  // Legend — S first, R second, T last
-  const legend: LegendItem[] = [];
-  for (const [action, code] of senderMap) {
-    legend.push({ code, text: action, colorClass: "blue" });
-  }
-  for (const [action, code] of receiverMap) {
-    legend.push({ code, text: action, colorClass: "green" });
-  }
-  for (const [id, code] of terminalMap) {
-    const n = nodes.find((x) => x.id === id);
-    const payStr = n?.payoffs ? `(${Object.values(n.payoffs).map((v) => formatDisplayNumber(v)).join(", ")})` : "";
-    legend.push({ code, text: payStr || n?.label || id, colorClass: "muted" });
-  }
-
-  return { edgeCode, terminalCode, legend };
+/** Payoffs of a leaf as "(4, 6)", in the order the backend sends them (see payoffOrder). */
+function payoffText(n: GameTreeNode): string {
+  const vals = Object.values(n.payoffs ?? {});
+  return vals.length ? `(${vals.map((v) => formatDisplayNumber(v)).join(", ")})` : "";
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -151,41 +83,43 @@ function buildLayout(
   }
 
   let maxD = 0;
-  const levels = new Map<number, string[]>();
-  for (const id of bfsOrder) {
-    const d = depthMap.get(id)!;
-    maxD = Math.max(maxD, d);
-    if (!levels.has(d)) levels.set(d, []);
-    levels.get(d)!.push(id);
-  }
+  for (const id of bfsOrder) maxD = Math.max(maxD, depthMap.get(id)!);
 
+  // Each node reserves room for itself and for the action label on the edge into it,
+  // so sibling labels never overlap
+  const incomingLabel = new Map<string, string>();
+  for (const e of edges) incomingLabel.set(e.to, trunc(e.action, 16));
   const widths = new Map<string, number>();
   for (const n of nodes) {
-    widths.set(
-      n.id,
-      n.is_terminal ? NODE_W_TERMINAL : decisionNodeWidth(n.player ?? n.label ?? "")
-    );
+    const own = n.is_terminal
+      ? Math.max(NODE_W_TERMINAL, payoffText(n).length * 6.2 + 16)
+      : decisionNodeWidth(n.player ?? n.label ?? "");
+    const label = incomingLabel.get(n.id) ?? "";
+    widths.set(n.id, Math.max(own, label.length * 6.5 + 20));
   }
 
+  // Leaves get slots left to right in tree order (whatever their depth, so a move that ends
+  // the game early stays next to its siblings); parents sit centered over their children
   const posX = new Map<string, number>();
   let cursor = NODE_GAP;
-
-  for (const id of levels.get(maxD) ?? []) {
-    const w = widths.get(id) ?? NODE_W_MIN;
-    posX.set(id, cursor + w / 2);
-    cursor += w + NODE_GAP;
-  }
-  for (let d = maxD - 1; d >= 0; d--) {
-    for (const id of levels.get(d) ?? []) {
-      const children = childMap.get(id) ?? [];
-      if (children.length > 0) {
-        const xs = children.map((c) => posX.get(c) ?? 0);
-        posX.set(id, xs.reduce((a, b) => a + b, 0) / xs.length);
-      } else {
-        const w = widths.get(id) ?? NODE_W_MIN;
-        posX.set(id, cursor + w / 2);
-        cursor += w + NODE_GAP;
-      }
+  const place = (id: string) => {
+    const children = (childMap.get(id) ?? []).filter((c) => depthMap.get(c) === (depthMap.get(id) ?? 0) + 1);
+    if (children.length === 0) {
+      const w = widths.get(id) ?? NODE_W_MIN;
+      posX.set(id, cursor + w / 2);
+      cursor += w + NODE_GAP;
+      return;
+    }
+    children.forEach(place);
+    const xs = children.map((c) => posX.get(c) ?? 0);
+    posX.set(id, xs.reduce((a, b) => a + b, 0) / xs.length);
+  };
+  place(root.id);
+  for (const id of bfsOrder) {
+    if (!posX.has(id)) {
+      const w = widths.get(id) ?? NODE_W_MIN;
+      posX.set(id, cursor + w / 2);
+      cursor += w + NODE_GAP;
     }
   }
 
@@ -337,33 +271,6 @@ function Tooltip({ t, printMode }: { t: TipState; printMode?: boolean }) {
 // Legend pills above SVG
 // ─────────────────────────────────────────────────────────────────────────────
 
-const LEGEND_COLORS: Record<LegendColorClass, string> = {
-  blue: "#3b82f6",
-  green: "#22c55e",
-  muted: "#71717a",
-};
-
-function Legend({ items, printMode }: { items: LegendItem[]; printMode?: boolean }) {
-  if (items.length === 0) return null;
-  return (
-    <div className="flex flex-wrap gap-1.5 pb-3">
-      {items.map(({ code, text, colorClass }) => {
-        const color = LEGEND_COLORS[colorClass];
-        return (
-          <span
-            key={code}
-            className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px]"
-            style={{ borderColor: `${color}40`, background: `${color}0f` }}
-            title={text}
-          >
-            <span className="font-mono font-bold" style={{ color }}>{code}</span>
-            <span className={cn("max-w-[72px] truncate", !printMode && "text-zinc-500")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>{text}</span>
-          </span>
-        );
-      })}
-    </div>
-  );
-}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // GameTree
@@ -372,6 +279,10 @@ function Legend({ items, printMode }: { items: LegendItem[]; printMode?: boolean
 interface GameTreeProps {
   nodes: GameTreeNode[];
   edges: GameTreeEdge[];
+  /** Player names in the order leaf payoffs are listed */
+  payoffOrder?: string[];
+  /** Extra context, e.g. "Showing 6 of 11 possible first moves" */
+  note?: string | null;
   className?: string;
   printMode?: boolean;
 }
@@ -380,9 +291,8 @@ const ZOOM_MIN = 0.3;
 const ZOOM_MAX = 3.0;
 const ZOOM_STEP = 0.25;
 
-export function GameTree({ nodes, edges, className, printMode = false }: GameTreeProps) {
+export function GameTree({ nodes, edges, payoffOrder, note, className, printMode = false }: GameTreeProps) {
   const { laid, svgW, svgH } = React.useMemo(() => buildLayout(nodes, edges), [nodes, edges]);
-  const sym = React.useMemo(() => buildSymbolicMap(nodes, edges), [nodes, edges]);
 
   const nodeMap = React.useMemo(() => {
     const m = new Map<string, LayoutNode>();
@@ -489,10 +399,18 @@ export function GameTree({ nodes, edges, className, printMode = false }: GameTre
 
   return (
     <Wrapper className={cn("p-4", className)} style={wrapperStyle}>
-      <Legend items={sym.legend} printMode={printMode} />
-      <p className="text-[10px] text-primary/80 mb-2" role="note">
-        Highlighted path = recommended strategy
-      </p>
+      <div className="mb-2 space-y-0.5 text-[11px]" role="note">
+        {payoffOrder && payoffOrder.length > 0 && (
+          <p className={cn(!printMode && "text-foreground-muted")}>
+            Leaves show payoffs as ({payoffOrder.join(", ")})
+          </p>
+        )}
+        <p className={cn(!printMode && "text-foreground-muted")}>
+          <span className="font-medium text-blue-400">Blue path</span> = equilibrium play
+          {" \u00b7 "}solid grey = best reply off that path{" \u00b7 "}dashed = not chosen
+        </p>
+        {note && <p className={cn("italic", !printMode && "text-foreground-muted")}>{note}</p>}
+      </div>
 
       {/* Zoom controls */}
       {needsZoom && (
@@ -556,19 +474,20 @@ export function GameTree({ nodes, edges, className, printMode = false }: GameTre
             if (!from || !to) return null;
 
             const isEq = !!e.is_equilibrium_path;
-            const code = sym.edgeCode(e);
-            const rawColor = code.startsWith("S") ? "#3b82f6" : "#22c55e";
+            const isBest = !isEq && !!e.is_best_response;
+            const code = trunc(e.action, 16);
+            const rawColor = colorPalette.get(from.player ?? "") ?? "#a1a1aa";
             const codeColor = isEq ? "#60a5fa" : rawColor;
-            const strokeColor = isEq ? "#3b82f6" : "#3f3f46";
+            const strokeColor = isEq ? "#3b82f6" : isBest ? "#a1a1aa" : "#3f3f46";
 
             const x1 = from.x, y1 = from.y + NODE_H / 2;
             const x2 = to.x,   y2 = to.y - NODE_H / 2;
 
-            // Code pill at 38%, belief dot at 68%
-            const ax = x1 + (x2 - x1) * 0.38, ay = y1 + (y2 - y1) * 0.38;
-            const bx = x1 + (x2 - x1) * 0.68, by = y1 + (y2 - y1) * 0.68;
+            // Action label at 60% (nearer the child, where siblings are spread out), belief at 80%
+            const ax = x1 + (x2 - x1) * 0.6, ay = y1 + (y2 - y1) * 0.6;
+            const bx = x1 + (x2 - x1) * 0.82, by = y1 + (y2 - y1) * 0.82;
 
-            const hasBelief = e.belief_label != null;
+            const hasBelief = !!e.belief_label;
             const prob = e.belief_probability ?? 0.5;
             const dotColor = prob >= 0.7 ? "#22c55e" : prob >= 0.4 ? "#eab308" : "#ef4444";
 
@@ -578,7 +497,7 @@ export function GameTree({ nodes, edges, className, printMode = false }: GameTre
               const toNode   = nodeMap.get(e.to);
               const fromLabel = fromNode?.player ?? fromNode?.label ?? "?";
               const toLabel   = toNode?.is_terminal
-                ? sym.terminalCode(e.to)
+                ? (payoffText(toNode) || "outcome")
                 : (toNode?.player ?? toNode?.label ?? "?");
 
               const lines = [
@@ -591,6 +510,11 @@ export function GameTree({ nodes, edges, className, printMode = false }: GameTre
               }
               if (isEq) {
                 lines.push("This action is on the equilibrium path");
+              } else if (isBest) {
+                lines.push("Best reply here, though this point is not reached in equilibrium");
+              }
+              if (hasBelief) {
+                lines.push(e.belief_label ?? "");
               }
               setTip({ vx, vy, code, codeColor, title: e.action, lines, isEq });
             }
@@ -618,7 +542,7 @@ export function GameTree({ nodes, edges, className, printMode = false }: GameTre
                   x1={x1} y1={y1} x2={x2} y2={y2}
                   stroke={strokeColor}
                   strokeWidth={isEq ? 2.5 : 1.5}
-                  strokeDasharray={isEq ? undefined : "5 3"}
+                  strokeDasharray={isEq || isBest ? undefined : "5 3"}
                 />
                 {/* Wide invisible hit-area for easier hovering */}
                 <line
@@ -643,16 +567,14 @@ export function GameTree({ nodes, edges, className, printMode = false }: GameTre
                   />
                 )}
 
-                {/* Belief dot (signaling games) */}
+                {/* Belief after this message (signaling games with sender types) */}
                 {hasBelief && (
-                  <g style={{ cursor: "default" }}>
-                    <circle cx={bx} cy={by} r={5} fill={dotColor} opacity={0.88} />
-                    <circle cx={bx} cy={by} r={5} fill="none" stroke={dotColor} strokeWidth={1.2} opacity={0.35} />
-                    {/* Larger invisible hit area */}
-                    <circle
-                      cx={bx} cy={by} r={11} fill="transparent"
-                      onMouseEnter={onBeliefEnter}
-                      onTouchStart={onBeliefEnter}
+                  <g style={{ cursor: "default" }} onMouseEnter={onBeliefEnter} onTouchStart={onBeliefEnter}>
+                    <CodePill
+                      x={bx} y={by}
+                      code={trunc((e.belief_label ?? "").replace(/^.*believes:\s*/, ""), 26)}
+                      fill={dotColor}
+                      weight={500}
                     />
                   </g>
                 )}
@@ -667,14 +589,12 @@ export function GameTree({ nodes, edges, className, printMode = false }: GameTre
             const color  = colorPalette.get(n.player ?? "") ?? "#71717a";
             const halfW  = n.nw / 2;
             const halfH  = NODE_H / 2;
-            const tcode  = isTerm ? sym.terminalCode(n.id) : null;
 
             function onNodeEnter(ev: React.MouseEvent | React.TouchEvent) {
               const { vx, vy } = vpos(ev);
               if (isTerm) {
                 const entries = Object.entries(n.payoffs ?? {});
                 const lines: string[] = [];
-                lines.push(`Outcome: ${n.label ?? "Terminal"}`);
                 if (entries.length) {
                   lines.push(""); // spacer
                   for (const [p, v] of entries) {
@@ -685,9 +605,9 @@ export function GameTree({ nodes, edges, className, printMode = false }: GameTre
                 }
                 setTip({
                   vx, vy,
-                  code: tcode!,
+                  code: "end",
                   codeColor: isEq ? "#60a5fa" : "#71717a",
-                  title: `Terminal node ${tcode}`,
+                  title: n.label ?? "Outcome",
                   lines,
                   isEq,
                 });
@@ -695,7 +615,7 @@ export function GameTree({ nodes, edges, className, printMode = false }: GameTre
                 // Find outgoing edge actions for this decision node
                 const outActions = edges
                   .filter((e) => e.from === n.id)
-                  .map((e) => sym.edgeCode(e));
+                  .map((e) => e.action);
                 const lines: string[] = [];
                 lines.push(`Player: ${n.player ?? "Unknown"}`);
                 if (n.label && n.label !== n.player) {
@@ -766,29 +686,16 @@ export function GameTree({ nodes, edges, className, printMode = false }: GameTre
                   </>
                 )}
 
-                {/* Terminal node — symbolic T-code */}
+                {/* Terminal node: its payoffs */}
                 {isTerm && (
                   <text
-                    x={n.x} y={n.y + 5}
+                    x={n.x} y={n.y + 4}
                     textAnchor="middle"
-                    fontSize={12} fontWeight={700}
+                    fontSize={10.5} fontWeight={isEq ? 700 : 500}
                     fontFamily="ui-monospace, monospace"
-                    fill={isEq ? "#60a5fa" : "#71717a"}
+                    fill={isEq ? "#93c5fd" : "#a1a1aa"}
                   >
-                    {tcode}
-                  </text>
-                )}
-
-                {/* Payoffs below terminal */}
-                {isTerm && n.payoffs && Object.keys(n.payoffs).length > 0 && (
-                  <text
-                    x={n.x} y={n.y + halfH + 13}
-                    textAnchor="middle"
-                    fontSize={8.5}
-                    fill={isEq ? "#60a5fa" : "#71717a"}
-                    fontWeight={isEq ? 600 : 400}
-                  >
-                    ({Object.values(n.payoffs).map((v) => formatDisplayNumber(v)).join(", ")})
+                    {payoffText(n) || "?"}
                   </text>
                 )}
               </g>

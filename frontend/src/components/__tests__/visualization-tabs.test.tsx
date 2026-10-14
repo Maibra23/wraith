@@ -173,7 +173,9 @@ describe('normaliseViz utility', () => {
   })
 
   describe('equilibrium bar chart injection', () => {
-    it('should add bar chart when equilibrium has payoffs', () => {
+    // The backend chooses the charts per game type (repeated games deliberately omit the
+    // payoff bar); the old client-side injection labelled bars with raw ids like "player_1".
+    it('does not inject a payoff bar chart on the client', () => {
       const arr = [
         {
           type: 'matrix' as const,
@@ -192,7 +194,7 @@ describe('normaliseViz utility', () => {
 
       const result = normaliseViz(arr, equilibrium)
 
-      expect(result.some((v) => v.type === 'bar')).toBe(true)
+      expect(result.some((v) => v.type === 'bar')).toBe(false)
     })
 
     it('should not add bar chart if already present', () => {

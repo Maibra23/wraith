@@ -17,8 +17,24 @@ Welcome to the Wraith project documentation. Wraith is a strategic decision inte
 ### User Journeys & Implementation
 
 - **[END_TO_END_USER_JOURNEYS.md](./END_TO_END_USER_JOURNEYS.md)** – User flows (matrix game, bargaining), pipeline steps, and file references.
-- **[VISUALIZATION_COVERAGE.md](./VISUALIZATION_COVERAGE.md)** – Complete visualization system documentation: all 35 game types, 7 viz types, frontend components.
+- **[RESULTS_FLOW_AND_INTEGRATION.md](./RESULTS_FLOW_AND_INTEGRATION.md)** – How results are presented and the frontend-backend contract.
+- **[USER_SCENARIO_INPUT_GUIDE.md](./USER_SCENARIO_INPUT_GUIDE.md)** – How to write scenarios that analyze well.
+- **[CHANGE_REPORT_2026-10.md](./CHANGE_REPORT_2026-10.md)** – October 2026 fixes: outage, model chain, classification, engine and visualization audit.
+
+### Deployment & Operations
+
+- **[DEPLOYMENT_ARCHITECTURE_AND_OPERATIONS.md](./DEPLOYMENT_ARCHITECTURE_AND_OPERATIONS.md)** – Production setup (Vercel + Fly.io + Hugging Face) and how to operate it.
+- **[DEPLOYMENT_GUIDE_OPTION_C.md](./DEPLOYMENT_GUIDE_OPTION_C.md)** – Step-by-step deployment of that architecture; **[PHASE3_DEPLOYMENT_EXECUTION.md](./PHASE3_DEPLOYMENT_EXECUTION.md)** – the Fly.io deployment log.
+- **[VERCEL_AND_SUPABASE_DEPLOYMENT.md](./VERCEL_AND_SUPABASE_DEPLOYMENT.md)** – Vercel project and Supabase setup.
+- **[ENV_VARS_AND_NEXT_STEPS.md](./ENV_VARS_AND_NEXT_STEPS.md)**, **[HF_TOKEN_AND_VERIFICATION.md](./HF_TOKEN_AND_VERIFICATION.md)** – Environment variables and the Hugging Face token.
+- **[DOCKER_RUN_GUIDE.md](./DOCKER_RUN_GUIDE.md)**, **[RUNNING_ON_MAC.md](./RUNNING_ON_MAC.md)** – Running locally with Docker or on macOS.
+- **[SUPABASE_ANALYTICS.md](./SUPABASE_ANALYTICS.md)**, **[SUPABASE_ANALYTICS_INTEGRATION.md](./SUPABASE_ANALYTICS_INTEGRATION.md)** – Analytics configuration and integration.
+
+### Local LLM
+
 - **[LOCAL_LLM_ISSUES_AND_FIXES.md](./LOCAL_LLM_ISSUES_AND_FIXES.md)** – Troubleshooting guide for local LLM setup, common issues, and solutions.
+- **[QWEN3_THINKING_MODE.md](./QWEN3_THINKING_MODE.md)**, **[LLM_MODEL_BENCHMARK.md](./LLM_MODEL_BENCHMARK.md)** – Qwen3 thinking tags and the local model benchmark.
+- **[FRONTEND_MEMORY_ANALYSIS.md](./FRONTEND_MEMORY_ANALYSIS.md)** – Why the frontend dev server needs extra memory.
 
 ### Security
 
@@ -93,16 +109,16 @@ pip-audit
 
 | Category | Count | Visualizations |
 |----------|-------|---------------|
-| Classic 2×2 Games | 8 | Matrix + Bar + Simplex |
-| Bargaining Games | 5 | Pareto Frontier + Bar + Tree |
-| Sequential Games | 4 | Game Tree + Matrix + Bar |
-| Repeated Games | 4 | Timeline + Matrix + Bar |
-| Multi-Player Games | 4 | Matrix (sliced) + Bar + Simplex |
-| Signaling Games | 3 | Game Tree + Bar |
-| Auction Games | 4 | Bar + Simplex |
-| Cooperative Games | 3 | Shapley Breakdown + Bar |
+| Classic 2×2 Games | 8 | Matrix (every equilibrium marked) + mixed strategy + payoffs (single equilibrium only) |
+| Bargaining Games | 5 | Bargaining space (agreement on the efficient line) + agreed split |
+| Sequential Games | 4 | Game tree from the solver's payoffs + all move combinations |
+| Repeated Games | 4 | "Why cooperation can last" timeline + one-round matrix |
+| Multi-Player Games | 4 | Payoff by what the others do + mixed strategy |
+| Signaling Games | 3 | Signaling tree with types, beliefs and each type's play |
+| Auction Games | 4 | Equilibrium bids + bid curve |
+| Cooperative Games | 3 | Shapley breakdown (cost split / value / voting power) |
 
-See **[VISUALIZATION_COVERAGE.md](./VISUALIZATION_COVERAGE.md)** for detailed coverage analysis.
+The builder is `backend/src/api/visualization_builder.py`; `backend/tests/unit/test_visualizations.py` pins what each family shows.
 
 ### LLM Provider
 
@@ -209,10 +225,9 @@ See **[SECURITY.md](./SECURITY.md)** for complete details.
 
 | Document | Owner | Review Frequency | Last Updated |
 |----------|-------|------------------|--------------|
-| README.md | Docs | On change | 2026-02-20 |
+| README.md | Docs | On change | 2026-10-14 |
 | QUICKSTART.md, ARCHITECTURE.md, API.md | Engineering | On change | 2026-02-20 |
 | SECURITY.md | Security Team | Monthly | 2026-02-10 |
-| VISUALIZATION_COVERAGE.md | Engineering | On change | 2026-02-10 |
 | LOCAL_LLM_ISSUES_AND_FIXES.md | Engineering | As needed | 2026-02-05 |
 | RESULTS_FLOW_AND_INTEGRATION.md | Engineering | On change | 2026-02-20 |
 

@@ -63,6 +63,65 @@ GAME_CONTEXT_SCHEMA: Dict[str, Any] = {
         "constraints": {"type": "array", "items": {"type": "string"}},
         "confidence": {"type": "number", "minimum": 0, "maximum": 1},
         "ambiguities": {"type": "array", "items": {"type": "string"}},
+        "group_payoff_rule": {
+            "type": ["object", "null"],
+            "required": ["counted_action", "payoffs"],
+            "properties": {
+                "counted_action": {"type": "string"},
+                "payoffs": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["action", "total", "value"],
+                        "properties": {
+                            "action": {"type": "string"},
+                            "total": {"type": "integer", "minimum": 0},
+                            "value": {"type": "number"},
+                        },
+                    },
+                },
+            },
+        },
+        "price_negotiation": {
+            "type": ["object", "null"],
+            "required": ["buyer", "seller", "buyer_max", "seller_min"],
+            "properties": {
+                "buyer": {"type": "string"},
+                "seller": {"type": "string"},
+                "buyer_max": {"type": "number"},
+                "seller_min": {"type": "number"},
+            },
+        },
+        "signaling": {
+            "type": ["object", "null"],
+            "required": ["sender", "receiver", "types", "payoffs"],
+            "properties": {
+                "sender": {"type": "string"},
+                "receiver": {"type": "string"},
+                "types": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["name", "prior"],
+                        "properties": {"name": {"type": "string"}, "prior": {"type": "number"}},
+                    },
+                },
+                "payoffs": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "required": ["type", "message", "response", "sender", "receiver"],
+                        "properties": {
+                            "type": {"type": "string"},
+                            "message": {"type": "string"},
+                            "response": {"type": "string"},
+                            "sender": {"type": "number"},
+                            "receiver": {"type": "number"},
+                        },
+                    },
+                },
+            },
+        },
     },
 }
 

@@ -264,3 +264,124 @@ def verify_mixed_strategy_equilibrium(
         status=VerificationStatus.VERIFIED,
         scope="mixed_nash_2player",
     )
+
+
+def verify_subgame_perfect(
+    strategies: Dict[str, str],
+    payoff_matrix: PayoffMatrix,
+    tolerance: float = 1e-6,
+) -> VerificationResult:
+    """
+    Verify a two-stage subgame perfect outcome (row player moves first, column player
+    observes and replies).
+
+    Checks that (1) the follower's reported action is a best reply to the leader's move
+    and (2) no other leader move induces a strictly higher leader payoff once the
+    follower best-replies to it (follower ties resolved in the leader's favor, the same
+    convention the solver uses).
+    """
+    t0 = time.perf_counter()
+    leader, follower = payoff_matrix.player_ids
+    leader_actions = payoff_matrix.action_names[leader]
+    follower_actions = payoff_matrix.action_names[follower]
+    u_l, u_f = payoff_matrix.payoffs
+
+    def fail(reason: str, player: str, gain: float = 0.0) -> VerificationResult:
+        return VerificationResult(
+            is_valid=False,
+            reason=reason,
+            deviations_checked=len(leader_actions) * len(follower_actions),
+            verification_time_ms=(time.perf_counter() - t0) * 1000.0,
+            status=VerificationStatus.FAILED,
+            scope="subgame_perfect_2stage",
+            failing_player=player,
+            max_deviation_gain=gain,
+        )
+
+    try:
+        i = leader_actions.index(strategies[leader])
+        j = follower_actions.index(strategies[follower])
+    except (KeyError, ValueError):
+        return fail(f"Strategies {strategies} do not name actions of both players", leader)
+
+    def induced_leader_value(row: int) -> float:
+        best_f = max(u_f[row, :])
+        return max(
+            u_l[row, c] for c in range(len(follower_actions)) if u_f[row, c] >= best_f - tolerance
+        )
+
+    if u_f[i, j] < max(u_f[i, :]) - tolerance:
+        return fail(
+            f"{follower} replies '{follower_actions[j]}' after '{leader_actions[i]}' "
+            f"but another reply pays more",
+            follower,
+            float(max(u_f[i, :]) - u_f[i, j]),
+        )
+    current = float(u_l[i, j])
+    for row in range(len(leader_actions)):
+        alt = induced_leader_value(row)
+        if alt > current + tolerance:
+            return fail(
+                f"{leader} gets {alt} by playing '{leader_actions[row]}' instead "
+                f"(after {follower}'s best reply), more than {current}",
+                leader,
+                alt - current,
+            )
+    return VerificationResult(
+        is_valid=True,
+        reason="Backward induction check passed: the reply is a best response and no first move does better.",
+        deviations_checked=len(leader_actions) * len(follower_actions),
+        verification_time_ms=(time.perf_counter() - t0) * 1000.0,
+        status=VerificationStatus.VERIFIED,
+        scope="subgame_perfect_2stage",
+    )
+
+
+def verify_n_player_pure_nash(
+    strategies: Dict[str, str],
+    player_ids: list,
+    actions: list,
+    table: dict,
+    tolerance: float = 1e-6,
+) -> VerificationResult:
+    """
+    Unilateral-deviation check for an N-player pure profile over a full payoff table
+    (profile tuple of action indices -> payoff per player).
+    """
+    t0 = time.perf_counter()
+    try:
+        prof = tuple(actions[i].index(strategies[pid]) for i, pid in enumerate(player_ids))
+    except (KeyError, ValueError):
+        return VerificationResult(
+            is_valid=True,
+            reason="Strategies are not pure actions; N-player deviation check skipped",
+            status=VerificationStatus.SKIPPED,
+            scope="n_player_mixed",
+        )
+    checked = 0
+    for i, pid in enumerate(player_ids):
+        for alt in range(len(actions[i])):
+            if alt == prof[i]:
+                continue
+            checked += 1
+            dev = prof[:i] + (alt,) + prof[i + 1:]
+            gain = table[dev][i] - table[prof][i]
+            if gain > tolerance:
+                return VerificationResult(
+                    is_valid=False,
+                    reason=f"{pid} gains {gain} by switching to {actions[i][alt]}",
+                    deviations_checked=checked,
+                    verification_time_ms=(time.perf_counter() - t0) * 1000.0,
+                    status=VerificationStatus.FAILED,
+                    scope="pure_nash_n_player",
+                    failing_player=pid,
+                    max_deviation_gain=gain,
+                )
+    return VerificationResult(
+        is_valid=True,
+        reason="No profitable unilateral deviation found.",
+        deviations_checked=checked,
+        verification_time_ms=(time.perf_counter() - t0) * 1000.0,
+        status=VerificationStatus.VERIFIED,
+        scope="pure_nash_n_player",
+    )

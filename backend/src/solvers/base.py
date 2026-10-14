@@ -28,12 +28,14 @@ class SolverMetadata:
         verification_errors: List of verification failures (if any)
         llm_model: Name of LLM model used (if llm_fallback)
         confidence: Confidence score 0.0-1.0 (lower for LLM fallback)
+        fallback_reason: Deterministic solver's error when the LLM fallback was used
     """
     solver_type: str = "deterministic"
     verified: bool = False
     verification_errors: List[str] = field(default_factory=list)
     llm_model: Optional[str] = None
     confidence: float = 1.0
+    fallback_reason: Optional[str] = None  # why the deterministic solver could not answer
 
 
 @dataclass

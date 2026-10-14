@@ -39,6 +39,16 @@ router = APIRouter(prefix="/analyze", tags=["Analysis"])
 rate_limits = get_rate_limits()
 
 _USER_FRIENDLY_ERRORS = {
+    "Not enough detail to analyze": (
+        "There isn't enough detail to analyze this yet. Describe who is deciding, what each of "
+        "them can do, and what each outcome is worth to each side (numbers or rough rankings), "
+        "for example: 'If we both cut prices we each make $2M; if only I cut, I make $6M and they make $1M.'"
+    ),
+    "Game must have at least 2 players": (
+        "This doesn't look like a strategic decision between two or more parties. Wraith analyzes "
+        "situations where each side's best choice depends on what the others do, such as negotiations, "
+        "pricing, auctions or shared costs."
+    ),
     "Cannot build PayoffMatrix": (
         "We couldn't extract a complete payoff structure from this scenario. "
         "Try describing payoffs more explicitly using the format: "
@@ -84,6 +94,9 @@ _USER_FRIENDLY_ERRORS = {
         "Try focusing on the key decision-makers in your scenario."
     ),
 }
+
+
+_USER_INPUT_ERRORS = ("Not enough detail to analyze", "Game must have at least 2 players")
 
 
 def _humanize_error(raw: str) -> str:
@@ -157,8 +170,11 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
 
     if not result.success and result.error_message:
         from fastapi import HTTPException
+        # Problems with the scenario itself are 422 (the frontend retries 5xx, which would
+        # just repeat the same answer at the cost of more AI calls)
+        input_problem = any(key in result.error_message for key in _USER_INPUT_ERRORS)
         raise HTTPException(
-            status_code=500,
+            status_code=422 if input_problem else 500,
             detail=_humanize_error(result.error_message),
         )
 
@@ -185,7 +201,11 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
             solution_response_strategy = eq.strategies.get(
                 result.game_context.players[0].id if result.game_context and result.game_context.players else "player_1", ""
             )
-            solution_response_outcome = f"Expected payoffs: {eq.payoffs}"
+            # Auction results carry bids in `payoffs` (the bid chart reads them there)
+            is_auction = getattr(eq, "equilibrium_type", "") == "bayesian_nash"
+            solution_response_outcome = (
+                f"Equilibrium bids: {eq.payoffs}" if is_auction else f"Expected payoffs: {eq.payoffs}"
+            )
             solution_response_probability = getattr(eq, "success_probability", None)
         elif result.solution.bargaining_solution:
             bs = result.solution.bargaining_solution
@@ -206,6 +226,9 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
                 solution_response_outcome = f"Both parties gain from this deal. The total value created is {surplus_str}."
             else:
                 solution_response_outcome = "No deal is possible — both parties are better off with their backup options."
+            if getattr(bs, "terms", None):
+                # e.g. the agreement price in a price negotiation
+                solution_response_outcome = f"{bs.terms} {solution_response_outcome}"
             solution_response_probability = 1.0 if bs.deal_reached else 0.0
 
     solution_response = Solution(
@@ -292,6 +315,7 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
     )
 
     model_used = provider.active_model if (provider is not None and hasattr(provider, "active_model")) else "Qwen3-4B-Instruct-2507-F16.gguf"
+    solver_md = getattr(result.solution, "metadata", None) if result.solution else None
     metadata_response = Metadata(
         processing_time_ms=int(result.total_time_ms),
         model_used=model_used,
@@ -299,6 +323,8 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         verification_status=getattr(result.verification, "status", None).value if hasattr(getattr(result.verification, "status", None), "value") else "unknown",
         verification_scope=getattr(result.verification, "scope", "") if result.verification else "",
         verification_was_checked=getattr(result.verification, "was_actually_checked", False) if result.verification else False,
+        solver_type=solver_md.solver_type if solver_md else "deterministic",
+        solver_note=solver_md.fallback_reason if solver_md and solver_md.solver_type == "llm_fallback" else None,
     )
 
     # Collect all warnings from various sources
@@ -311,6 +337,10 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
     # Add coercion warnings from game context (e.g., BATNA values that were coerced)
     if result.game_context and hasattr(result.game_context, 'coercion_warnings'):
         all_warnings.extend(result.game_context.coercion_warnings)
+
+    # Payoffs corrected by the post-parse check against the scenario text
+    if result.game_context and getattr(result.game_context, "parse_corrections", None):
+        all_warnings.extend(result.game_context.parse_corrections)
 
     # Expose player id and display name for recommendation labels
     players_response: Optional[List[PlayerInfo]] = None

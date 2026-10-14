@@ -33,6 +33,49 @@ def _strip_think_tags(text: str) -> str:
     return cleaned
 
 
+_ARITH_VALUE = re.compile(r"(:\s*)(-?\(?\s*-?\d[\d.\s+\-*/()]*\d\s*\)?)(?=\s*[,}\]\n])")
+
+
+def _safe_arithmetic(expr: str) -> Optional[float]:
+    """Evaluate an expression of numbers and + - * / ( ) only; anything else returns None."""
+    import ast
+    import operator
+
+    ops = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, ast.Div: operator.truediv}
+
+    def ev(node: ast.AST) -> float:
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
+            return float(node.value)
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+            v = ev(node.operand)
+            return -v if isinstance(node.op, ast.USub) else v
+        if isinstance(node, ast.BinOp) and type(node.op) in ops:
+            return ops[type(node.op)](ev(node.left), ev(node.right))
+        raise ValueError("not plain arithmetic")
+
+    try:
+        return ev(ast.parse(expr.strip(), mode="eval").body)
+    except (SyntaxError, ValueError, ZeroDivisionError):
+        return None
+
+
+def _evaluate_value_arithmetic(text: str) -> str:
+    """
+    Models sometimes show their working inside JSON ("value": 30000 + 10000 - 5000 * 2),
+    which is not valid JSON. Replace such unquoted arithmetic values with their result.
+    """
+    def repl(m: "re.Match[str]") -> str:
+        expr = m.group(2)
+        if not re.search(r"\d\s*[-+*/]\s*\(?\s*-?\d", expr):
+            return m.group(0)  # a plain number, leave as is
+        value = _safe_arithmetic(expr)
+        if value is None:
+            return m.group(0)
+        return m.group(1) + (str(int(value)) if value == int(value) else repr(value))
+
+    return _ARITH_VALUE.sub(repl, text)
+
+
 def _extract_json(text: str) -> Dict[str, Any]:
     """Extract JSON from model output, handling thinking tags and markdown."""
     if not text:
@@ -71,6 +114,13 @@ def _extract_json(text: str) -> Dict[str, Any]:
         return json.loads(text)
     except json.JSONDecodeError:
         pass
+    arithmetic_fixed = _evaluate_value_arithmetic(text)
+    if arithmetic_fixed != text:
+        text = arithmetic_fixed
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            pass
     for pattern in [r"```json\s*([\s\S]*?)\s*```", r"```\s*([\s\S]*?)\s*```"]:
         match = re.search(pattern, text)
         if match:

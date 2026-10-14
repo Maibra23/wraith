@@ -3,7 +3,7 @@ Tests for signaling game solver and visualization integration.
 
 Validates that:
 - ExtensiveFormSolver computes receiver_strategy_by_signal per signal
-- edge_beliefs are populated for signaling game types
+- beliefs are shown only when the parse describes sender types
 - visualization_builder emits belief_label on tree edges
 - receiver_strategy_by_signal is used to highlight contingent equilibrium paths
 """
@@ -128,29 +128,52 @@ def test_signaling_game_tree_viz_uses_receiver_strategy_by_signal():
     )
 
 
-def test_beer_quiche_visualization_has_belief_labels():
+def test_signaling_tree_without_types_shows_no_invented_beliefs():
     """
-    Game tree edges from sender node must carry belief_label and belief_probability
-    for signaling games.
+    Without sender types there is nothing to hold beliefs about, so message edges must not
+    carry belief labels (the old tree showed 100% / uniform 'beliefs' over messages).
     """
     solver = ExtensiveFormSolver()
     ctx = _signaling_context("beer_quiche")
     solver_result = solver.solve(ctx, GameType.BEER_QUICHE)
-    assert solver_result.success
-
     viz = _build_game_tree_viz(ctx, solver_result, "beer_quiche")
-    edges = viz.data.get("edges", [])
+    sender_edges = [e for e in viz.data.get("edges", []) if e.get("from") == "root"]
+    assert sender_edges
+    assert all(not e.get("belief_label") for e in sender_edges)
 
-    # Sender edges (from root to receiver decision nodes) must have belief_label
-    sender_edges = [e for e in edges if e.get("from") == "root"]
-    assert len(sender_edges) > 0, "No sender edges found"
 
-    for edge in sender_edges:
-        assert "belief_label" in edge, (
-            f"Sender edge '{edge.get('action')}' missing belief_label"
-        )
-        assert "belief_probability" in edge, (
-            f"Sender edge '{edge.get('action')}' missing belief_probability"
-        )
-        prob = edge["belief_probability"]
-        assert 0.0 <= prob <= 1.0, f"belief_probability {prob} out of [0, 1]"
+def test_signaling_tree_with_types_shows_bayesian_beliefs():
+    """With sender types, each message edge shows the receiver's posterior over types."""
+    from backend.src.models.game import SignalingStructure, SignalPayoff, SignalType
+    from backend.src.solvers.factory import SolverFactory
+
+    rows = [
+        ("High", "Certify", "High wage", 70, 20), ("High", "Certify", "Low wage", 30, 0),
+        ("High", "Skip", "High wage", 100, 20), ("High", "Skip", "Low wage", 60, 0),
+        ("Low", "Certify", "High wage", 30, -40), ("Low", "Certify", "Low wage", -10, 0),
+        ("Low", "Skip", "High wage", 100, -40), ("Low", "Skip", "Low wage", 60, 0),
+    ]
+    ctx = GameContext(
+        raw_scenario="Candidates may certify before an employer sets a wage.",
+        players=[Player(id="player_1", label="Candidate"), Player(id="player_2", label="Employer")],
+        actions={"player_1": ["Certify", "Skip"], "player_2": ["High wage", "Low wage"]},
+        timing="sequential", information="asymmetric", confidence=0.9,
+        signaling=SignalingStructure(
+            sender="player_1", receiver="player_2",
+            types=[SignalType(name="High", prior=0.5), SignalType(name="Low", prior=0.5)],
+            payoffs=[SignalPayoff(type=t, message=m, response=r, sender=a, receiver=b) for t, m, r, a, b in rows],
+        ),
+    )
+    result = SolverFactory().solve(ctx, GameType.JOB_MARKET_SIGNALING)
+    viz = _build_game_tree_viz(ctx, result, "job_market_signaling")
+    edges = viz.data["edges"]
+    chance = [e for e in edges if e["from"] == "root"]
+    assert {e["action"] for e in chance} == {"High", "Low"}
+    assert all(e["probability"] == 0.5 for e in chance)
+    certify = [e for e in edges if e["action"] == "Certify"]
+    assert all("High 100%" in e["belief_label"] for e in certify)
+    # Each type's equilibrium play is on the highlighted path
+    on_path = {(e["from"], e["action"]) for e in edges if e.get("is_equilibrium_path")}
+    assert any(a == "Certify" for _, a in on_path) and any(a == "Skip" for _, a in on_path)
+    assert viz.data["payoff_order"] == ["Candidate", "Employer"]
+

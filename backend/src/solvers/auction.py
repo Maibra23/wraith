@@ -7,9 +7,10 @@ and AuctionSolver for sealed-bid auctions.
 
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass
-from typing import Dict, List
+from typing import Dict, List, Tuple
 
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext
@@ -40,19 +41,168 @@ def first_price_equilibrium(setup: AuctionSetup) -> Dict[str, float]:
 
 def all_pay_equilibrium(setup: AuctionSetup) -> Dict[str, float]:
     """
-    Optimal bids in all-pay auction (uniform private values).
+    Optimal bids in all-pay auction (independent private values, uniform on [0, v_max]).
 
-    b*(v) = (n-1)/n × v^n / v_max^(n-1) for uniform [0, v_max].
-    Simplified for heterogeneous values: b*(v) = (n-1)/n^2 × v^2 / v_max.
+    b*(v) = (n-1)/n × v^n / v_max^(n-1), with v_max the highest stated value.
     """
     n = max(2, setup.num_bidders)
     v_max = max(setup.valuations.values()) if setup.valuations else 1.0
-    if v_max == 0:
+    if v_max <= 0:
         v_max = 1.0
     return {
-        bidder: (n - 1) / (n * n) * (value * value) / v_max
+        bidder: (n - 1) / n * value ** n / v_max ** (n - 1)
         for bidder, value in setup.valuations.items()
     }
+
+
+def complete_info_first_price(valuations: Dict[str, float]) -> Tuple[Dict[str, float], Dict[str, str], str]:
+    """
+    First-price auction when every bidder's value is common knowledge: the highest-value
+    bidder bids the second-highest value and wins; nobody else can profitably outbid.
+
+    Returns (bids, strategy labels, explanation).
+    """
+    order = sorted(valuations, key=lambda b: -valuations[b])
+    top, second = order[0], order[1]
+    v1, v2 = valuations[top], valuations[second]
+    bids = {b: min(valuations[b], v2) for b in order}
+    labels = {b: f"bid {bids[b]:.2f}" for b in order}
+    labels[top] = f"bid {v2:.2f} (just above the next-highest value) and win"
+    explanation = (
+        f"Values are known to everyone, so the highest-value bidder only needs to match the "
+        f"second-highest value ({v2:,.2f}); it wins and keeps {v1 - v2:,.2f}. Bidding higher "
+        f"wastes money, and no rival will bid above its own value."
+    )
+    return bids, labels, explanation
+
+
+def complete_info_all_pay(valuations: Dict[str, float]) -> Tuple[Dict[str, float], Dict[str, str], Dict[str, float], str]:
+    """
+    All-pay auction with commonly known values (Baye, Kovenock & de Vries 1996).
+
+    With v1 > v2 >= others: bidder 1 bids uniformly on [0, v2] (expected bid v2/2, expected
+    payoff v1 - v2); bidder 2 bids 0 with probability 1 - v2/v1 and otherwise uniformly on
+    [0, v2] (expected payoff 0); everyone else bids 0. If the top two values tie, both bid
+    uniformly on [0, v] and earn 0.
+
+    Returns (expected bids, strategy labels, expected payoffs, explanation).
+    """
+    order = sorted(valuations, key=lambda b: -valuations[b])
+    top, second = order[0], order[1]
+    v1, v2 = valuations[top], valuations[second]
+    bids = {b: 0.0 for b in order}
+    labels = {b: "bid 0 (stay out)" for b in order}
+    payoffs = {b: 0.0 for b in order}
+    tied = [b for b in order if abs(valuations[b] - v1) < 1e-9]
+    if len(tied) >= 3:
+        # k identical top bidders: symmetric equilibrium, each bid b <= v drawn with
+        # P(bid <= b) = (b/v)^(1/(k-1)); expected bid v/k, expected payoff 0
+        k = len(tied)
+        for b in tied:
+            bids[b] = v1 / k
+            labels[b] = (
+                f"randomize between 0 and {v1:,.2f}, favoring low bids "
+                f"(average {v1 / k:,.2f})"
+            )
+        explanation = (
+            f"{k} bidders value the prize equally, so in the symmetric equilibrium each bids at "
+            f"random up to {v1:,.2f} (average {v1 / k:,.2f}) and expects to earn nothing: the "
+            f"competition dissipates the prize's whole value. Bidders who value it less stay out."
+        )
+        return bids, labels, payoffs, explanation
+    bids[top] = v2 / 2
+    labels[top] = f"randomize: bid uniformly between 0 and {v2:,.2f}"
+    if v1 > v2:
+        stay_out = 1 - v2 / v1
+        bids[second] = (v2 / v1) * v2 / 2
+        labels[second] = (
+            f"bid 0 with probability {stay_out:.0%}, otherwise uniformly between 0 and {v2:,.2f}"
+        )
+        payoffs[top] = v1 - v2
+    else:
+        bids[second] = v2 / 2
+        labels[second] = labels[top]
+    explanation = (
+        f"Any predictable bid can be beaten, so there is no pure-strategy equilibrium: the "
+        f"top two bidders randomize. The highest-value bidder expects to keep {v1 - v2:,.2f} "
+        f"(the gap between the top two values); everyone else expects to earn nothing, and "
+        f"bidders below the second-highest value should not compete."
+    )
+    return bids, labels, payoffs, explanation
+
+
+_GENERIC_BIDDER_WORDS = {
+    "bidder", "bidders", "player", "firm", "company", "corp", "inc", "the", "team",
+    "group", "party", "labs", "other",
+}
+_SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "mm": 1e6, "bn": 1e9, "billion": 1e9}
+_AMOUNT = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)\s?(k|thousand|mm|m|million|bn|billion)?\b", re.I)
+
+
+def _valuations_from_text(context: GameContext) -> Dict[str, float]:
+    """
+    Read stated valuations ("Omega values it at $90,000", "and Delta at $80,000",
+    "We value the grant at $100,000", "worth $5M to each of them", "my estimate is $40M")
+    from the scenario text.
+
+    Only sentences mentioning value, worth or an estimate are read; a clause counts when it has exactly one
+    dollar amount and names exactly one player (first person means player 1).
+    """
+    text = context.raw_scenario or ""
+    tokens: Dict[str, List[str]] = {}
+    for p in context.players:
+        words = re.findall(r"[a-z][a-z'&-]{2,}", (p.label or "").lower())
+        tokens[p.id] = [w for w in words if w not in _GENERIC_BIDDER_WORDS]
+    found: Dict[str, float] = {}
+    for sentence in re.split(r"(?<=[.!?])\s+", text):
+        if not re.search(r"\b(valu|worth|estimat)", sentence, re.I):
+            continue
+        for clause in re.split(r",\s+(?=\D)|;|\band\b|\bwhile\b|\bwhereas\b", sentence, flags=re.I):
+            amounts = _AMOUNT.findall(clause)
+            if len(amounts) != 1:
+                continue
+            number, suffix = amounts[0]
+            value = float(number.replace(",", "")) * _SCALE.get((suffix or "").lower(), 1.0)
+            low = clause.lower()
+            named = [pid for pid, ws in tokens.items() if any(re.search(rf"\b{re.escape(w)}\b", low) for w in ws)]
+            if len(named) != 1 and re.search(r"\b(to each|for each|each of (them|us)|to all|to everyone|every bidder)\b", low):
+                # "worth $5M to each of them": the same value for every bidder not yet valued
+                for p in context.players:
+                    found.setdefault(p.id, value)
+                continue
+            if not named and context.players and re.search(r"\b(i|my|we|our|me)\b", low):
+                named = [context.players[0].id]
+            if len(named) == 1 and named[0] not in found:
+                found[named[0]] = value
+    return found
+
+
+def extract_valuations(context: GameContext) -> Dict[str, float]:
+    """
+    Each bidder's value for the item: the largest positive payoff listed for them, else a
+    positive outside option, else a value stated in the scenario text. Negative entries are
+    costs or losses (the parser sometimes lists a rival's value as a loss), never values.
+    """
+    player_ids = {p.id for p in context.players}
+    vals: Dict[str, float] = {}
+    for pay in context.payoffs:
+        if pay.player in player_ids and pay.value > 0:
+            vals[pay.player] = max(vals.get(pay.player, 0.0), float(pay.value))
+    for pid, v in (context.outside_options or {}).items():
+        if pid in player_ids and pid not in vals and v > 0:
+            vals[pid] = float(v)
+    for pid, v in _valuations_from_text(context).items():
+        vals.setdefault(pid, v)
+    return vals
+
+
+def uses_complete_information(context: GameContext, valuations: Dict[str, float]) -> bool:
+    """True when every bidder's value is known and the scenario is complete-information."""
+    return (
+        (context.information or "").lower() == "complete"
+        and len(context.players) >= 2
+        and all(p.id in valuations for p in context.players)
+    )
 
 
 def common_value_equilibrium(setup: AuctionSetup) -> Dict[str, float]:
@@ -142,62 +292,67 @@ class AuctionSolver(SolverBase):
             )
         setup = self._setup_from_context(context, game_type)
         if not setup.valuations:
-            # Minimal fallback: assume equal default valuation per bidder
-            default_val = 50.0
-            setup = AuctionSetup(
-                valuations={p.id: default_val for p in context.players},
-                auction_type=setup.auction_type,
-                num_bidders=setup.num_bidders,
+            return SolverResult(
+                success=False,
+                solver_name=self.name,
+                computation_time_ms=(time.perf_counter() - t0) * 1000.0,
+                error_message="No bidder valuations were found in the scenario.",
             )
-            warnings: List[str] = []
-            warnings.append(
-                "No valuations found in scenario; using default valuation 50 per bidder. "
-                "Refine with explicit values for accurate recommendations."
-            )
-        else:
-            warnings = []
-        auction_type = self._TYPE_MAP.get(game_type, "first_price")
+        warnings: List[str] = []
+        complete = uses_complete_information(context, setup.valuations)
+        strategies: Dict[str, str] = {}
+        stability = ""
         if game_type == GameType.SECOND_PRICE_AUCTION:
             bids = second_price_equilibrium(setup)
+            stability = "Truthful bidding is the weakly dominant strategy (Vickrey auction)."
+        elif game_type == GameType.ALL_PAY_AUCTION and complete:
+            bids, strategies, _, stability = complete_info_all_pay(setup.valuations)
+            warnings.append(
+                "Bids shown for the randomizing bidders are expected (average) bids."
+            )
         elif game_type == GameType.ALL_PAY_AUCTION:
             bids = all_pay_equilibrium(setup)
+            stability = (
+                "All-pay equilibrium with private values: bid (n-1)/n × v^n / v_max^(n-1), "
+                "so low-value bidders bid very little."
+            )
         elif game_type == GameType.COMMON_VALUE_AUCTION:
             bids = common_value_equilibrium(setup)
-        else:
-            bids = first_price_equilibrium(setup)
-        strategies = {bidder: f"bid {bids[bidder]:.2f}" for bidder in bids}
-        stability_explanations = {
-            GameType.FIRST_PRICE_AUCTION: "Shade bid to (n-1)/n × value (first-price equilibrium).",
-            GameType.SECOND_PRICE_AUCTION: "Truthful bidding is the weakly dominant strategy (Vickrey auction).",
-            GameType.ALL_PAY_AUCTION: "All-pay equilibrium with bid shading proportional to v².",
-            GameType.COMMON_VALUE_AUCTION: (
+            stability = (
                 "Winner's curse adjustment: bid signal × (n-1)/(2n-1) to account for "
                 "the adverse selection of winning."
-            ),
-        }
+            )
+        elif complete:
+            bids, strategies, stability = complete_info_first_price(setup.valuations)
+        else:
+            bids = first_price_equilibrium(setup)
+            stability = "Shade bid to (n-1)/n × value (first-price equilibrium)."
+        if not strategies:
+            strategies = {bidder: f"bid {bids[bidder]:.2f}" for bidder in bids}
         equilibrium = EquilibriumResult(
             equilibrium_type="bayesian_nash",
             strategies=strategies,
             payoffs=bids,
-            is_pure_strategy=True,
+            is_pure_strategy=not (game_type == GameType.ALL_PAY_AUCTION and complete),
             is_pareto_optimal=None,
-            stability_explanation=stability_explanations.get(
-                game_type,
-                "Truthful bidding (second-price) or shade to (n-1)/n × value (first-price).",
-            ),
+            stability_explanation=stability,
         )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
 
         # Add warnings about assumptions
-        if game_type in (GameType.FIRST_PRICE_AUCTION, GameType.ALL_PAY_AUCTION):
+        if game_type == GameType.FIRST_PRICE_AUCTION and not complete:
             warnings.append(
                 "This analysis assumes risk-neutral bidders. Risk-averse bidders "
                 "typically bid higher (closer to their value) in first-price auctions."
             )
-        if game_type == GameType.FIRST_PRICE_AUCTION:
             warnings.append(
-                "Optimal bid formula b*(v) = v×(n-1)/n assumes uniform value distribution. "
-                "With different value distributions, the optimal shading factor may vary."
+                "Optimal bid formula b*(v) = v×(n-1)/n assumes rivals' values are spread "
+                "uniformly. With different value distributions, the optimal shading factor may vary."
+            )
+        if game_type == GameType.ALL_PAY_AUCTION and not complete:
+            warnings.append(
+                "All-pay bids assume risk-neutral bidders whose values are spread uniformly "
+                "up to the highest stated value."
             )
         if game_type == GameType.COMMON_VALUE_AUCTION:
             warnings.append(
@@ -214,17 +369,9 @@ class AuctionSolver(SolverBase):
         )
 
     def _setup_from_context(self, context: GameContext, game_type: GameType) -> AuctionSetup:
-        """Infer valuations from context payoffs (one value per player)."""
-        valuations: Dict[str, float] = {}
-        for pay in context.payoffs:
-            valuations[pay.player] = pay.value
-        for p in context.players:
-            if p.id not in valuations and context.outside_options and p.id in context.outside_options:
-                valuations[p.id] = context.outside_options[p.id]
-        num_bidders = len(context.players)
-        auction_type = self._TYPE_MAP.get(game_type, "first_price")
+        """Bidder valuations (see extract_valuations) and the number of bidders."""
         return AuctionSetup(
-            valuations=valuations,
-            auction_type=auction_type,
-            num_bidders=num_bidders,
+            valuations=extract_valuations(context),
+            auction_type=self._TYPE_MAP.get(game_type, "first_price"),
+            num_bidders=len(context.players),
         )

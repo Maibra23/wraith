@@ -43,6 +43,19 @@ describe('RecommendationCard', () => {
     expect(screen.getByText('Moderate confidence')).toBeInTheDocument()
   })
 
+  it('labels AI-estimated answers instead of showing a verified badge', () => {
+    render(
+      <RecommendationCard
+        {...defaultProps}
+        verificationStatus="verified"
+        solverType="llm_fallback"
+        solverNote="Signaling payoffs incomplete"
+      />
+    )
+    expect(screen.getByText('AI estimate, not verified')).toBeInTheDocument()
+    expect(screen.queryByText('Verified')).not.toBeInTheDocument()
+  })
+
   it('shows low confidence for < 60%', () => {
     render(<RecommendationCard {...defaultProps} confidence={0.45} />)
     expect(screen.getByText('Low confidence')).toBeInTheDocument()

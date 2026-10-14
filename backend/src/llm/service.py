@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Dict, List, Optional, Tuple, Union
 
 from .base import LLMBase
@@ -13,12 +14,39 @@ from .exceptions import (
     ParsingError,
 )
 from .provider_factory import get_initialized_provider
+from .prompts.audit import PayoffAuditPrompt, audit_entries
 from .prompts import (
     AssumptionPrompt,
     ClassifyPrompt,
     ExplainPrompt,
     ParsePrompt,
 )
+
+
+def _set_audited_value(context: Any, entry_id: str, value: float) -> bool:
+    """Write a corrected number back to the field that audit_entries() listed as entry_id."""
+    try:
+        if entry_id == "PB":
+            context.price_negotiation.buyer_max = value
+        elif entry_id == "PS":
+            context.price_negotiation.seller_min = value
+        elif entry_id.startswith("P"):
+            context.payoffs[int(entry_id[1:])].value = value
+        elif entry_id.startswith("G"):
+            context.group_payoff_rule.payoffs[int(entry_id[1:])].value = value
+        elif entry_id.startswith("S") and entry_id[-1] in "sr":
+            entry = context.signaling.payoffs[int(entry_id[1:-1])]
+            if entry_id.endswith("s"):
+                entry.sender = value
+            else:
+                entry.receiver = value
+        elif entry_id.startswith("O:"):
+            context.outside_options[entry_id[2:]] = value
+        else:
+            return False
+    except (AttributeError, IndexError, KeyError, ValueError, TypeError):
+        return False
+    return True
 
 
 class LLMService:
@@ -43,11 +71,90 @@ class LLMService:
         self.classify_prompt = ClassifyPrompt()
         self.explain_prompt = ExplainPrompt()
         self.assumption_prompt = AssumptionPrompt()
+        self.audit_prompt = PayoffAuditPrompt()
 
     async def _get_provider(self) -> LLMBase:
         if self._provider is None:
             self._provider = await get_initialized_provider()
         return self._provider
+
+    async def audit_payoffs(self, context: Any, apply: bool = True) -> Any:
+        """
+        Re-check the parsed numbers against the scenario text with a second, short LLM call.
+
+        The model recomputes every number from the text on its own. A different value replaces
+        the parsed one only when its evidence is copied verbatim from the scenario, and each
+        change is recorded in context.parse_corrections so the user sees it. If nearly every
+        number disagrees, the check has probably misread the game, so nothing is changed.
+        Returns a corrected copy of the context (or the original when nothing applies).
+        """
+        entries = audit_entries(context)[:60]
+        if not entries or not context.raw_scenario:
+            return context
+        provider = await self._get_provider()
+        raw = await provider.complete_json(
+            prompt=self.audit_prompt.format(scenario=context.raw_scenario, entries=entries),
+            schema=self.audit_prompt.output_schema,
+            system_prompt=self.audit_prompt.system_prompt,
+            temperature=0.1,
+            max_tokens=min(4000, 200 + 60 * len(entries)),
+        )
+        checks = raw.get("checks") if isinstance(raw, dict) else None
+        if not isinstance(checks, list):
+            return context
+        by_id = {eid: (desc, value) for eid, desc, value in entries}
+        proposals = []
+        for item in checks:
+            if not isinstance(item, dict) or str(item.get("id", "")) not in by_id:
+                continue
+            try:
+                implied = float(item["text_value"])
+            except (KeyError, TypeError, ValueError):
+                continue  # null: the text does not determine this number
+            if abs(implied - float(by_id[str(item["id"])][1])) > 1e-9:
+                proposals.append({**item, "value": implied})
+        if not proposals:
+            return context
+        if len(proposals) > 3 and len(proposals) > 0.75 * len(entries):
+            fixed = context.model_copy(deep=True)
+            fixed.parse_corrections.append(
+                f"The payoff check flagged {len(proposals)} of {len(entries)} numbers, which suggests "
+                "it misread the scenario, so no numbers were changed."
+            )
+            return fixed
+
+        def norm(text: str) -> str:
+            return re.sub(r"[^a-z0-9$%.]+", " ", text.lower()).strip()
+
+        scenario_norm = norm(context.raw_scenario)
+        fixed = context.model_copy(deep=True)
+        for item in proposals[:30]:
+            if not isinstance(item, dict):
+                continue
+            eid = str(item.get("id", ""))
+            evidence = str(item.get("evidence", "")).strip().strip('"“”')
+            try:
+                new_value = float(item.get("value"))
+            except (TypeError, ValueError):
+                continue
+            if eid not in by_id or len(norm(evidence)) < 12 or norm(evidence) not in scenario_norm:
+                continue
+            desc, old_value = by_id[eid]
+            if abs(new_value - float(old_value)) < 1e-9:
+                continue
+            if not apply:
+                fixed.parse_corrections.append(
+                    f"Please double-check: {desc} was read as {float(old_value):g}, but the scenario "
+                    f"may imply {new_value:g} (\"{evidence}\"). The analysis used {float(old_value):g}."
+                )
+                continue
+            if not _set_audited_value(fixed, eid, new_value):
+                continue
+            fixed.parse_corrections.append(
+                f"Checked against your scenario: {desc} was read as {float(old_value):g} and corrected "
+                f"to {new_value:g} (\"{evidence}\")."
+            )
+        return fixed if fixed.parse_corrections else context
 
     async def parse_scenario(self, scenario: str) -> Any:
         """

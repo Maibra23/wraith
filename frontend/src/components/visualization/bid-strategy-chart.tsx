@@ -130,7 +130,13 @@ export function BidStrategyChart({
               stroke="#22c55e"
               strokeWidth={2}
               dot={false}
-              name={curveType === "second_price" ? "b(v) = v" : "b(v) = v×(n-1)/n"}
+              name={
+                curveType === "second_price"
+                  ? "b(v) = v"
+                  : curveType === "all_pay"
+                    ? "b(v) = (n-1)/n × vⁿ / v_maxⁿ⁻¹"
+                    : "b(v) = v×(n-1)/n"
+              }
             />
           )}
           {bidderPoints.length > 0 && (
