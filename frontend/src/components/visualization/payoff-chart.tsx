@@ -10,6 +10,7 @@ import {
   ResponsiveContainer,
   Legend,
   ReferenceLine,
+  LabelList,
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
@@ -21,6 +22,25 @@ interface PayoffChartProps {
   bars?: Array<{ dataKey: string; color: string; name?: string }>;
   className?: string;
   printMode?: boolean;
+}
+
+/** Value above a bar; inside the end of a negative bar (below it would collide with the axis labels). */
+function BarValueLabel(props: { x?: unknown; y?: unknown; width?: unknown; height?: unknown; value?: unknown; fill: string }) {
+  const x = Number(props.x), y = Number(props.y), width = Number(props.width), height = Number(props.height);
+  const value = Number(props.value);
+  if (![x, y, width, height, value].every(Number.isFinite)) return null;
+  const top = Math.min(y, y + height), bottom = Math.max(y, y + height);
+  return (
+    <text
+      x={x + width / 2}
+      y={value < 0 ? Math.max(top + 11, bottom - 4) : top - 4}
+      textAnchor="middle"
+      fontSize={10}
+      fill={value < 0 ? "#f4f4f5" : props.fill}
+    >
+      {formatDisplayNumber(value)}
+    </text>
+  );
 }
 
 const DEFAULT_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7"];
@@ -75,7 +95,7 @@ export function PayoffChart({
   return (
     <ChartWrapper className={cn("p-4", className)} style={chartWrapperStyle}>
       <ResponsiveContainer width="100%" height={280}>
-        <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+        <BarChart data={data} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
           <XAxis
             dataKey="name"
@@ -116,7 +136,12 @@ export function PayoffChart({
               fill={color}
               name={name ?? dataKey}
               radius={[4, 4, 0, 0]}
-            />
+            >
+              {/* Every bar carries its value, so a payoff of 0 reads as 0 rather than a missing bar */}
+              {data.length * barConfig.length <= 24 && (
+                <LabelList dataKey={dataKey} content={(props) => <BarValueLabel {...props} fill={tickFill} />} />
+              )}
+            </Bar>
           ))}
         </BarChart>
       </ResponsiveContainer>

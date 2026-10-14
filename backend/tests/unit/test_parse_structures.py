@@ -144,7 +144,6 @@ def test_group_rule_alone_solves_the_game():
     pure = [e for e in result.all_equilibria if e.is_pure_strategy]
     # Skipping pays 200 when 3 others contribute, same as contributing: all-contribute is (weakly) stable
     assert any(set(e.strategies.values()) == {"Contribute"} for e in pure)
-    assert any("group payoff rule" in w for w in result.warnings)
 
 
 def test_complete_rule_overrides_wrong_profile_listing():

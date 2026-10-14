@@ -48,6 +48,13 @@ class AnalyzeRequest(BaseModel):
         default=False,
         description="If true, force local LLM (no API calls)"
     )
+    example: bool = Field(
+        default=False,
+        description=(
+            "True when the text is one of the site's examples, unedited. Its result is then "
+            "shared between visitors instead of re-running three AI calls each time."
+        ),
+    )
     
     @field_validator('scenario')
     @classmethod
@@ -177,4 +184,28 @@ class RefineRequest(BaseModel):
                 raise ValueError(f'Parameter "{param_name}" must be a number')
             if math.isnan(value) or math.isinf(value):
                 raise ValueError(f'Parameter "{param_name}" must be a finite number')
+        return v
+
+
+class ReadingUpdateRequest(BaseModel):
+    """
+    Corrections to the numbers read from the scenario, keyed by the entry ids in the response's
+    `reading` (e.g. {"P3": -4}). The game is re-solved and re-checked without another AI call.
+    """
+
+    values: Dict[str, float] = Field(..., description="Entry id to corrected value")
+
+    @field_validator('values')
+    @classmethod
+    def validate_values(cls, v: Dict[str, float]) -> Dict[str, float]:
+        import math
+        if not v:
+            raise ValueError('Send at least one corrected value')
+        if len(v) > 500:
+            raise ValueError('Too many values')
+        for entry_id, value in v.items():
+            if len(entry_id) > 64:
+                raise ValueError('Invalid entry id')
+            if math.isnan(value) or math.isinf(value) or abs(value) > 1e12:
+                raise ValueError(f'Value for "{entry_id}" must be a finite number')
         return v

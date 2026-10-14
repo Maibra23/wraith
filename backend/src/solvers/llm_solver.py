@@ -62,6 +62,24 @@ _MULTIPLAYER_TYPES: Set[GameType] = {
     GameType.MINORITY_GAME,
 }
 
+# Two-player simultaneous games: the matrix solver refuses an incomplete payoff table (it never
+# substitutes textbook payoffs), so an estimate from the scenario text answers instead
+_MATRIX_TYPES: Set[GameType] = {
+    GameType.PRISONERS_DILEMMA,
+    GameType.COORDINATION,
+    GameType.BATTLE_OF_SEXES,
+    GameType.CHICKEN,
+    GameType.STAG_HUNT,
+    GameType.MATCHING_PENNIES,
+    GameType.DEADLOCK,
+    GameType.HARMONY,
+    # Repeated games are solved from the same two-player stage game
+    GameType.REPEATED_PRISONERS_DILEMMA,
+    GameType.GRIM_TRIGGER,
+    GameType.TIT_FOR_TAT,
+    GameType.FORGIVING_TIT_FOR_TAT,
+}
+
 _AUCTION_TYPES: Set[GameType] = {
     GameType.FIRST_PRICE_AUCTION,
     GameType.SECOND_PRICE_AUCTION,
@@ -71,7 +89,7 @@ _AUCTION_TYPES: Set[GameType] = {
 
 SUPPORTED_TYPES: Set[GameType] = (
     _BARGAINING_TYPES | _SEQUENTIAL_TYPES | _SIGNALING_TYPES | _COOPERATIVE_TYPES
-    | _MULTIPLAYER_TYPES | _AUCTION_TYPES
+    | _MULTIPLAYER_TYPES | _AUCTION_TYPES | _MATRIX_TYPES
 )
 
 _BARGAINING_SCHEMA: Dict[str, Any] = {
@@ -279,6 +297,27 @@ Return JSON with:
 def _build_multiplayer_prompt(context: GameContext, game_type: GameType) -> str:
     ctx_text = _format_context(context)
     player_ids = [p.id for p in context.players]
+    if len(player_ids) == 2:
+        return f"""You are a game theory expert. Solve this {game_type.value} (two-player simultaneous game).
+
+{ctx_text}
+
+Players: {json.dumps(player_ids)}
+
+INSTRUCTIONS:
+1. Some payoffs are missing from the extracted data. Use ONLY what the scenario text states or
+   clearly implies; do not substitute textbook values. Say in the reasoning which outcomes you had
+   to judge from the text.
+2. Find a Nash equilibrium: no player gains by switching alone. If there is no pure one, give the
+   mixed one and describe it in the action names (e.g. "Pay 75% of the time").
+3. If several equilibria exist, report the payoff-dominant one and mention the others.
+
+Return JSON with:
+- strategies: map of player_id to chosen action
+- payoffs: map of player_id to numeric equilibrium payoff
+- equilibrium_type: "nash_equilibrium"
+- is_pure_strategy: true if pure, false if mixed
+- reasoning: brief explanation including why no player wants to deviate"""
     return f"""You are a game theory expert. Solve this {game_type.value} (N-player simultaneous, non-cooperative game).
 
 {ctx_text}
@@ -351,7 +390,7 @@ class LLMSolver:
                 return await self._solve_sequential(context, game_type, t0)
             elif game_type in _COOPERATIVE_TYPES:
                 return await self._solve_cooperative(context, game_type, t0)
-            elif game_type in _MULTIPLAYER_TYPES:
+            elif game_type in _MULTIPLAYER_TYPES or game_type in _MATRIX_TYPES:
                 return await self._solve_multiplayer(context, game_type, t0)
             elif game_type in _AUCTION_TYPES:
                 return await self._solve_auction(context, game_type, t0)

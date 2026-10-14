@@ -137,6 +137,14 @@ class Solution(BaseModel):
         ...,
         description="Game theory equilibrium"
     )
+    other_equilibria: List[Equilibrium] = Field(
+        default_factory=list,
+        description="Other stable outcomes the solver found (e.g. 'exactly 3 of 5 go'), best first"
+    )
+    equilibrium_note: Optional[str] = Field(
+        default=None,
+        description="Why the recommended outcome is stable and what other outcomes exist, in plain words"
+    )
 
 
 class Explanation(BaseModel):
@@ -330,6 +338,49 @@ class Metadata(BaseModel):
         default=None,
         description="Why the exact solver could not answer, when solver_type is llm_fallback"
     )
+    reading_edited: bool = Field(
+        default=False,
+        description="True when the user corrected the numbers read from their scenario"
+    )
+    explanation_stale: bool = Field(
+        default=False,
+        description="True when the explanation was written for the numbers before the user's correction"
+    )
+
+
+class ReadingEntry(BaseModel):
+    """One number taken from the scenario, which the user can correct."""
+
+    id: str = Field(..., description="Stable id used to send a correction back (e.g. P3, G0, PB)")
+    group: str = Field(..., description="Section the number belongs to (Payoffs, Group payoff rule, ...)")
+    label: str = Field(..., description="What the number means, in plain words")
+    value: float = Field(..., description="The number as read")
+
+
+class ReadingCell(BaseModel):
+    """One cell of a two-player payoff table: the entry ids of both players' payoffs."""
+
+    p1: str = Field(..., description="Entry id of the row player's payoff")
+    p2: str = Field(..., description="Entry id of the column player's payoff")
+
+
+class ReadingMatrix(BaseModel):
+    """Two-player payoffs arranged as a table, so they can be checked and edited at a glance."""
+
+    row_player: str
+    col_player: str
+    rows: List[str]
+    cols: List[str]
+    cells: List[List[ReadingCell]]
+
+
+class Reading(BaseModel):
+    """The numbers the AI read from the scenario. Correcting them re-solves without another AI call."""
+
+    entries: List[ReadingEntry] = Field(default_factory=list)
+    matrix: Optional[ReadingMatrix] = Field(
+        default=None, description="Present when the payoffs form a complete two-player table"
+    )
 
 
 class PlayerInfo(BaseModel):
@@ -403,6 +454,10 @@ class AnalysisResponse(BaseModel):
     players: Optional[List[PlayerInfo]] = Field(
         default=None,
         description="Player id and display name for recommendation labels (from game context)"
+    )
+    reading: Optional[Reading] = Field(
+        default=None,
+        description="Numbers read from the scenario; POST corrections to /analyze/{id}/reading"
     )
 
 

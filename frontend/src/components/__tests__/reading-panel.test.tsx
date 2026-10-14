@@ -1,0 +1,79 @@
+import { render, screen, fireEvent } from '@testing-library/react'
+import { ReadingPanel, parseDraftNumber } from '../results/reading-panel'
+import { summarizeOutcome } from '../results/recommendation-card'
+import type { Reading } from '@/types/analysis'
+
+const reading: Reading = {
+  entries: [
+    { id: 'P0', group: 'Payoffs', label: 'Driver when: Pay, Check', value: -6 },
+    { id: 'P1', group: 'Payoffs', label: 'City when: Pay, Check', value: 6 },
+    { id: 'P2', group: 'Payoffs', label: 'Driver when: Evade, Check', value: -40 },
+    { id: 'P3', group: 'Payoffs', label: 'City when: Evade, Check', value: 30 },
+    { id: 'O:player_1', group: 'Fallback if there is no deal', label: 'Driver', value: 0 },
+  ],
+  matrix: {
+    row_player: 'Driver',
+    col_player: 'City',
+    rows: ['Pay', 'Evade'],
+    cols: ['Check'],
+    cells: [[{ p1: 'P0', p2: 'P1' }], [{ p1: 'P2', p2: 'P3' }]],
+  },
+}
+
+function openPanel(onCorrect = jest.fn()) {
+  render(<ReadingPanel reading={reading} onCorrect={onCorrect} isCorrecting={false} />)
+  fireEvent.click(screen.getByText('Check our reading'))
+  return onCorrect
+}
+
+describe('ReadingPanel', () => {
+  it('is collapsed until opened and says how many numbers were read', () => {
+    render(<ReadingPanel reading={reading} onCorrect={jest.fn()} isCorrecting={false} />)
+    expect(screen.getByText('5 numbers taken from your text')).toBeInTheDocument()
+    expect(screen.queryByLabelText(/City's payoff for Pay and Check/)).not.toBeInTheDocument()
+  })
+
+  it('shows two-player payoffs as an editable table and other numbers as a list', () => {
+    openPanel()
+    expect(screen.getByLabelText("City's payoff for Pay and Check")).toHaveValue('6')
+    expect(screen.getByText('Fallback if there is no deal')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Re-solve' })).toBeDisabled()
+  })
+
+  it('sends only the changed numbers', () => {
+    const onCorrect = openPanel()
+    fireEvent.change(screen.getByLabelText("City's payoff for Pay and Check"), { target: { value: '-4' } })
+    const button = screen.getByRole('button', { name: 'Re-solve with 1 change' })
+    fireEvent.click(button)
+    expect(onCorrect).toHaveBeenCalledWith({ P1: -4 })
+  })
+
+  it('blocks re-solving while a box is not a number, and can undo', () => {
+    openPanel()
+    const box = screen.getByLabelText("Driver's payoff for Evade and Check")
+    fireEvent.change(box, { target: { value: 'abc' } })
+    expect(screen.getByText('Enter a number in every box.')).toBeInTheDocument()
+    fireEvent.change(box, { target: { value: '-50' } })
+    fireEvent.click(screen.getByText(/Undo changes/))
+    expect(box).toHaveValue('-40')
+  })
+})
+
+describe('parseDraftNumber', () => {
+  it('accepts everyday number formats', () => {
+    expect(parseDraftNumber('1,200')).toBe(1200)
+    expect(parseDraftNumber('$40')).toBe(40)
+    expect(parseDraftNumber('-4')).toBe(-4)
+    expect(parseDraftNumber('')).toBeNull()
+    expect(parseDraftNumber('x')).toBeNull()
+  })
+})
+
+describe('summarizeOutcome', () => {
+  it('summarizes group outcomes by head count and two-player ones by name', () => {
+    const group = { type: 'nash', payoffs: {}, strategies: { a: 'Go', b: 'Go', c: 'Stay', d: 'Go', e: 'Stay' } }
+    expect(summarizeOutcome(group)).toBe("3 choose 'Go', 2 choose 'Stay'")
+    const pair = { type: 'nash', payoffs: {}, strategies: { player_1: 'Pay', player_2: 'Check' } }
+    expect(summarizeOutcome(pair, { player_1: 'Driver', player_2: 'City' })).toBe('Driver: Pay · City: Check')
+  })
+})

@@ -34,20 +34,21 @@ describe('ValidationDialog', () => {
 
   it('does not render when open is false', () => {
     render(<ValidationDialog {...defaultProps} open={false} />)
-    expect(screen.queryByText('Pre-analysis Check')).not.toBeInTheDocument()
+    expect(screen.queryByText('Add what each outcome is worth')).not.toBeInTheDocument()
   })
 
   it('renders validation dialog when open', () => {
     render(<ValidationDialog {...defaultProps} />)
-    expect(screen.getByText('Pre-analysis Check')).toBeInTheDocument()
+    expect(screen.getByText('Add what each outcome is worth')).toBeInTheDocument()
   })
 
   it('shows all validation items', () => {
     render(<ValidationDialog {...defaultProps} />)
-    expect(screen.getByText('Players identified')).toBeInTheDocument()
-    expect(screen.getByText('Actions mentioned')).toBeInTheDocument()
-    expect(screen.getByText('Numeric payoffs')).toBeInTheDocument()
-    expect(screen.getByText('Timing specified')).toBeInTheDocument()
+    expect(screen.getByText('Who is deciding')).toBeInTheDocument()
+    expect(screen.getByText('The choices')).toBeInTheDocument()
+    expect(screen.getByText('What each outcome is worth')).toBeInTheDocument()
+    // Timing is optional and no longer listed
+    expect(screen.queryByText(/Timing/)).not.toBeInTheDocument()
   })
 
   it('shows success message when all validation passes', () => {
@@ -62,7 +63,7 @@ describe('ValidationDialog', () => {
         validation={partialValidation}
       />
     )
-    expect(screen.getByText(/2 of 4 elements detected/i)).toBeInTheDocument()
+    expect(screen.getByText(/The answer is computed from numbers/i)).toBeInTheDocument()
   })
 
   it('calls onContinue and onOpenChange when Continue button is clicked', () => {

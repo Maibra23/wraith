@@ -16,7 +16,6 @@ from backend.src.models.game import EquilibriumResult, GameContext
 from backend.src.solvers.base import SolverBase, SolverResult
 from backend.src.solvers.payoff_matrix import (
     PayoffMatrix,
-    build_canonical_matrix,
     find_dominant_strategy,
     is_pareto_optimal,
 )
@@ -274,21 +273,16 @@ class MatrixGameSolver(SolverBase):
         try:
             matrix = PayoffMatrix.from_game_context(context)
         except ValueError:
-            # Fallback: use canonical payoffs for known game types
-            matrix = build_canonical_matrix(game_type.value, context)
-            if matrix is not None:
-                warnings.append(
-                    "Payoffs were not fully specified in the scenario. "
-                    "Using standard textbook payoffs for this game type."
-                )
+            # Never substitute textbook payoffs: an answer built on numbers the user didn't give
+            # would be marked exact and verified. The AI fallback (labelled as an estimate) answers.
+            matrix = None
         if matrix is None:
             return SolverResult(
                 success=False,
                 solver_name=self.name,
                 error_message=(
-                    "Could not build payoff matrix from scenario and no canonical "
-                    "fallback is available for this game type. Try specifying numeric "
-                    "payoffs explicitly."
+                    "Could not build a complete payoff table from the scenario. Try giving a "
+                    "number for every combination of choices."
                 ),
             )
         equilibria: List[EquilibriumResult] = []

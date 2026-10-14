@@ -31,6 +31,8 @@ async def health_check(request: Request, response: Response):
             "loaded": llm_status["loaded"],
             "active_model": llm_status["active_model"],
             "config": llm_status["config"],
+            # Why the AI is failing (e.g. HTTP 402 out of credits); None when it answered last
+            "last_error": None if llm_healthy else llm_status.get("last_error"),
         },
         "version": "1.0.0",
     }

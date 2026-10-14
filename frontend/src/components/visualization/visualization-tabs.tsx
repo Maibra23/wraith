@@ -393,7 +393,7 @@ function VizBlock({
             </h3>
           )}
           {displayDescription && (
-            <p className="text-xs text-foreground-muted truncate max-w-full">
+            <p className="text-xs text-foreground-muted max-w-full">
               {displayDescription}
             </p>
           )}

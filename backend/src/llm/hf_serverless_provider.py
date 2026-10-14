@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
+import time
 from typing import Any, AsyncIterator, Dict, List, Optional
 
 import httpx
@@ -15,6 +17,14 @@ from .hf_config import HFConfig
 logger = logging.getLogger(__name__)
 
 HF_ROUTER_CHAT_URL = "/v1/chat/completions"
+
+# /health reuses the outcome of real calls for this long before probing the AI itself
+# (Fly checks every 30s; a probe per check would be ~2,900 calls a day).
+HEALTH_SUCCESS_FRESH_SECONDS = 300.0
+# A failure is reported for a shorter time so recovery shows up quickly.
+HEALTH_FAILURE_FRESH_SECONDS = 60.0
+# Below Fly's 10s check timeout, so /health always answers.
+HEALTH_PROBE_TIMEOUT_SECONDS = 8.0
 
 
 # Qwen 3.5 and later think by default and ignore the "/no_think" text switch that Qwen3
@@ -180,6 +190,10 @@ def _extract_json(text: str) -> Dict[str, Any]:
     )
 
 
+def _age(timestamp: Optional[float]) -> Optional[int]:
+    return None if timestamp is None else int(time.monotonic() - timestamp)
+
+
 class HFServerlessProvider(LLMBase):
     """LLM provider using HuggingFace serverless (router) API with model fallback chain."""
 
@@ -193,6 +207,12 @@ class HFServerlessProvider(LLMBase):
         self._is_loaded = False
         self._health_checked_once = False
         self._cloud_request_count: int = 0  # total requests sent to HF router (for debugging/billing)
+        # Outcome of the latest call (monotonic seconds), so /health reflects real traffic
+        self._last_success_at: Optional[float] = None
+        self._last_failure_at: Optional[float] = None
+        self._last_error: Optional[str] = None
+        self._last_call_ok: Optional[bool] = None  # timestamps can tie on Windows; this can't
+        self._probe_lock = asyncio.Lock()
 
     def _current_model_id(self) -> str:
         if 0 <= self._current_model_index < len(self._model_chain):
@@ -225,8 +245,45 @@ class HFServerlessProvider(LLMBase):
         _retry_401: bool = False,
     ) -> str:
         """Call chat completions; on failure try next model in chain. On 401, invalidate singleton and retry once."""
+        try:
+            content = await self._request_chain(messages, temperature, max_tokens, _retry_401)
+        except Exception as e:
+            self._record_outcome(error=e)
+            raise
+        self._record_outcome()
+        return content
+
+    def _record_outcome(self, error: Optional[BaseException] = None) -> None:
+        now = time.monotonic()
+        self._last_call_ok = error is None
+        if error is None:
+            self._last_success_at = now
+            self._last_error = None
+        else:
+            self._last_failure_at = now
+            self._last_error = f"{type(error).__name__}: {error}"[:300]
+
+    async def _request_chain(
+        self,
+        messages: List[Dict[str, str]],
+        temperature: float,
+        max_tokens: int,
+        _retry_401: bool,
+    ) -> str:
         last_error: Optional[Exception] = None
+        deadline = time.monotonic() + self._config.total_timeout_seconds
         for idx in range(len(self._model_chain)):
+            remaining = deadline - time.monotonic()
+            if remaining < 1.0:
+                logger.warning(
+                    "HF call stopped after %.0fs without an answer; %d model(s) not tried",
+                    self._config.total_timeout_seconds,
+                    len(self._model_chain) - idx,
+                )
+                last_error = httpx.TimeoutException(
+                    f"no answer within {self._config.total_timeout_seconds:.0f}s"
+                )
+                break
             self._current_model_index = idx
             self._active_model_name = self._current_model_id()
             client = await self._ensure_client()
@@ -240,7 +297,11 @@ class HFServerlessProvider(LLMBase):
             }
             try:
                 self._cloud_request_count += 1
-                resp = await client.post(HF_ROUTER_CHAT_URL, json=payload)
+                resp = await client.post(
+                    HF_ROUTER_CHAT_URL,
+                    json=payload,
+                    timeout=min(self._config.timeout_seconds, remaining),
+                )
                 resp.raise_for_status()
                 data = resp.json()
                 choice = data.get("choices", [{}])[0]
@@ -423,20 +484,45 @@ class HFServerlessProvider(LLMBase):
         self._is_loaded = True
         return True
 
+    def _fresh_verdict(self) -> Optional[bool]:
+        """Health from the latest real call, or None when it is too old to trust."""
+        now = time.monotonic()
+        if self._last_call_ok is False and self._last_failure_at is not None:
+            return False if now - self._last_failure_at < HEALTH_FAILURE_FRESH_SECONDS else None
+        if self._last_call_ok and self._last_success_at is not None:
+            return True if now - self._last_success_at < HEALTH_SUCCESS_FRESH_SECONDS else None
+        return None
+
     async def health_check(self) -> bool:
+        """
+        True only if the AI answered recently. Uses the latest real call when it is fresh,
+        otherwise sends a 5-token probe (one at a time, at most every few minutes).
+        """
         if not self._config.token:
             return False
-        # Avoid calling the cloud on every /health: after first success, trust cached state.
-        if self._health_checked_once or self._is_loaded:
-            return True
-        try:
-            await self.complete("Say ok", max_tokens=5, temperature=0.0)
+        verdict = self._fresh_verdict()
+        if verdict is not None:
+            return verdict
+        async with self._probe_lock:
+            verdict = self._fresh_verdict()  # another request may have probed meanwhile
+            if verdict is not None:
+                return verdict
+            try:
+                await asyncio.wait_for(
+                    self.complete("Say ok", max_tokens=5, temperature=0.0),
+                    timeout=HEALTH_PROBE_TIMEOUT_SECONDS,
+                )
+            except Exception as e:  # includes asyncio.TimeoutError
+                if not isinstance(e, asyncio.TimeoutError):
+                    logger.warning("HF health probe failed: %s", e)
+                else:
+                    self._record_outcome(error=TimeoutError(
+                        f"health probe got no answer within {HEALTH_PROBE_TIMEOUT_SECONDS:.0f}s"
+                    ))
+                return False
             self._is_loaded = True
             self._health_checked_once = True
             return True
-        except Exception as e:
-            logger.debug("HF health check failed: %s", e)
-            return False
 
     @property
     def active_model(self) -> str:
@@ -452,6 +538,9 @@ class HFServerlessProvider(LLMBase):
             "active_model": self._active_model_name,
             "model_path": None,
             "cloud_request_count": self._cloud_request_count,
+            "last_success_seconds_ago": _age(self._last_success_at),
+            "last_failure_seconds_ago": _age(self._last_failure_at),
+            "last_error": self._last_error,
             "config": {
                 "provider": "hf",
                 "model_chain": self._model_chain,

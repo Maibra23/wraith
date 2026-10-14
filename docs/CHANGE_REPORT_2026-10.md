@@ -200,6 +200,50 @@ The 100-person bar scenario gives no numbers, only "fun" versus "too crowded". T
 
 The live-parse fixtures were regenerated from the new main model.
 
+## Fix 7 — Input, reading check and accuracy (14 Oct, branch `ux-reading-and-accuracy`)
+
+A live test with three new scenarios (tenant, parking, streetlights) found a blocked input and two wrong answers marked "Verified". All eight suggestions from that evaluation are implemented.
+
+| # | Change | What users see |
+| --- | --- | --- |
+| 1 | The injection filter matches phrases ("ignore previous instructions"), not single words | "He can ignore it" or "disregard sunk costs" no longer get rejected; a real injection gets a message naming the phrase |
+| 2 | "Check our reading": every number taken from the text, editable; `POST /analyze/{id}/reading` re-solves with no AI call | A misread number can be fixed in place; the explanation is marked as written for the old numbers |
+| 3 | The model can list amounts (a fee, a cost, a fine) instead of adding them up, and give a group rule as cost plus threshold; code builds the table | Parking and streetlights now come out right in every live run (3 of 3 and 6 of 6) |
+| 4 | The "missing details" dialog only opens when the text has no numbers, and timing is optional | Before, it opened for 21 of the 24 site examples |
+| 5 | Other stable outcomes are listed; group games lead with "agree who does what" | "Agree in advance: 3 of 5 go" instead of "go 79% of the time" |
+| 6 | Clear labels: "Sequential (Leader–Follower)", "Outguessing Game" (new rule: no stable pure choice and not zero-sum), "Recommended move", "Maths checked"; "ahead by" removed; tie-breaker confidence capped at "Moderate" | No "Chicken, High match" on an inspection game |
+| 7 | Bar value labels (0 included), tree nodes no longer cut off, plain matrix notes, full chart subtitles | Charts readable without hovering |
+| 8 | Realistic placeholder; example cards describe the situation type | — |
+
+**Found while testing:**
+
+- The matrix solver filled incomplete 2×2 tables with "standard textbook payoffs" and marked the answer exact and verified. That fallback is removed (solver, zero-sum solver and charts); such cases now get the AI fallback, labelled as an estimate. None of the 84 real parses used it.
+- The N-player solver preferred "everyone does the same" even when that was the worst stable outcome (streetlights: all stay home, 0 each). It now picks the better outcome for the group.
+- Mixed strategies were shown as `mix(0.75, 0.25)`; now "Pay 75% of the time, otherwise Evade".
+- Informational notes no longer appear in the "Analysis Warnings" banner.
+
+**Prompt changes were measured live** (Qwen3-Next-80B): the corpus is 62/62 (one run had a single miss on a bargaining case, 6/6 on re-test). The amounts instructions first lowered cost-sharing to 3-4 of 6 exact; they are now left out for "split a shared cost" scenarios, which are back to 24 of 24.
+
+**Tests:** backend 808 → 845, frontend 101 → 107.
+
+## Fix 8 — Open deploy suggestions 1, 2, 4, 5, 6 (14 Oct)
+
+| # | Suggestion | What was built |
+| --- | --- | --- |
+| 1 | Keep one server running | `min_machines_running = 1` in `backend/fly.toml`. The first visitor no longer waits for the server to start. |
+| 2 | Store results for the examples | The frontend sends `example: true` when the text is an unedited site example. The backend stores that first result for a week. Later visitors get it straight away (no AI calls), each under a new `analysis_id`, so "Check our reading" still works for each visitor. Edited examples and visitors' own scenarios are never shared. The store is in memory and is emptied by each deploy. |
+| 4 | `/health` really tests the AI | It reports the outcome of the latest real AI call (a success counts for 5 min, a failure for 1 min). When that is older, it sends a 5-token probe (8s limit, one at a time). `llm.last_error` names the cause, e.g. a 402 when credits run out. It still answers 200, so an AI outage doesn't restart the server. |
+| 5 | Fix the local test setup | The pin (`httpx<0.27`) was already in `requirements.txt`; the local install had drifted to 0.28. With 0.26 installed, the route tests ran but got 401: the app loads the developer's `.env`, and its API key turned on auth. The test client now runs without keys. All 45 route tests pass. |
+| 6 | Cap the wait per AI call | New `HF_TOTAL_TIMEOUT` (120s) covers one call across the whole model chain. Each model gets `HF_TIMEOUT` (90s) or the time left, whichever is less, and models not reached are skipped. Before, 3 × 90s could reach the 300s request limit. |
+
+**Not done in this round:**
+
+- **3 (streaming)** changes how a result reaches the page: results first, explanation after, through a new streaming endpoint. That also touches the results page, the PDF export and the example store.
+- **11 (large groups) and 12 (multi-stage trees)** both need parse prompt and schema changes. Those are judged with repeated billed live runs.
+- **13** needs nothing this round: no prompt or model change was made.
+
+**Tests:** backend 845 → 900 (the 45 route tests now run, plus 10 new tests), frontend 107 → 109.
+
 ## How the system works, start to end
 
 ```mermaid
@@ -315,12 +359,12 @@ Nothing blocks the deploy; these changes would make the site faster and more rel
 
 | # | Suggestion | Evidence | Effort | When |
 | --- | --- | --- | --- | --- |
-| 1 | Keep one backend server always running (`min_machines_running = 1`) | `fly.toml` lets Fly stop the server when idle; it was `stopped` when checked, so the first visitor waits for it to start | One line; small monthly cost | Before deploy |
-| 2 | Store results for the 24 examples | Examples are fixed text and now classify the same way every run; each takes ~40s and 3 AI calls | Small backend change | Before deploy, optional |
-| 3 | Stream the explanation as it is written | Explanation step averaged 23.6s (max 58.8s) of blank waiting; a streaming function exists but the site doesn't use it | Frontend + backend | After deploy |
-| 4 | Make `/health` actually test the AI | During the outage `/health` still said `healthy`: it remembers the first success and never checks again | Small | Before deploy |
-| 5 | Fix the local test setup | 45 API route tests can't run locally (Starlette / httpx version mismatch), so that part wasn't checked | Dependency pin | Any time |
-| 6 | Cap the total wait per analysis | 3 models × 90s timeout = up to 270s for one AI call, close to the 300s request limit | Small | After deploy |
+| 1 | Keep one backend server always running (`min_machines_running = 1`) | `fly.toml` lets Fly stop the server when idle; it was `stopped` when checked, so the first visitor waits for it to start | One line; small monthly cost | **Done** (Fix 8) |
+| 2 | Store results for the 24 examples | Examples are fixed text and now classify the same way every run; each takes ~40s and 3 AI calls | Small backend change | **Done** (Fix 8) |
+| 3 | Stream the explanation as it is written | Explanation step averaged 23.6s (max 58.8s) of blank waiting; a streaming function exists but the site doesn't use it | Frontend + backend | After deploy (open) |
+| 4 | Make `/health` actually test the AI | During the outage `/health` still said `healthy`: it remembers the first success and never checks again | Small | **Done** (Fix 8) |
+| 5 | Fix the local test setup | 45 API route tests can't run locally (Starlette / httpx version mismatch), so that part wasn't checked | Dependency pin | **Done** (Fix 8) |
+| 6 | Cap the total wait per analysis | 3 models × 90s timeout = up to 270s for one AI call, close to the 300s request limit | Small | **Done** (Fix 8): 120s per call |
 | 7 | Check the parsed payoffs against the scenario | The engine is now only as accurate as the parse, which is the largest remaining source of error. Farmers: skippers were given −$200 when three others contribute, but the text implies +$200. One couch parse ignored the $600 price. Vendor parses switch SupplyCo's fallback between its $95,000 cost and $0. | Medium: a short second AI pass that recomputes a few outcomes from the text and flags disagreement | **Done, measured, off by default** (see Fix 5): auto-correcting with the same model was unreliable; `warn` mode available |
 | 8 | Let the parser describe rules, not long outcome lists | 2 of 3 volunteer parses and 2 of 3 internet-bill parses left out some outcomes, so the exact solver had to hand off to the AI. For group games, one rule ("pay-off by own choice and how many others contribute") is short and complete. For price negotiations, add explicit buyer-maximum and seller-minimum fields. | Medium (parse prompt and schema; regenerate test fixtures) | **Done** (Fix 5) |
 | 9 | Add private types to the parse for signaling games | Cheap talk and job signaling always go to the AI because the parse has no types (good or bad mood, high or low ability) or their odds. With them, an exact solver is possible, as for every other family. | Medium–large | **Done** (Fix 5): exact perfect Bayesian solver |
@@ -341,11 +385,12 @@ An alternative to streaming (3) is running the assumptions and explanation calls
 
 ## Status
 
-Fixes 1–5 were deployed on 14 Oct (`be033a4`); all 24 examples passed on the live site.
+Fixes 1–5 were deployed on 14 Oct (`be033a4`); all 24 examples passed on the live site. Fix 6 was deployed in `33ccede`. Fixes 7 and 8 are deployed together after this report is committed.
 
-On 14 Oct the Hugging Face account ran out of inference credits, and every analysis failed with "AI service unavailable" (HTTP 402 from the router). Credits were added the same day. Fix 6 is deployed after this report is committed.
+On 14 Oct the Hugging Face account ran out of inference credits, and every analysis failed with "AI service unavailable" (HTTP 402 from the router). Credits were added the same day. With Fix 8, `/health` would have reported that outage within a minute (`llm.last_error`).
 
 - [x] Live test of each DeepInfra model, the 62-scenario corpus and the 24 examples through a local server
-- [ ] Deploy Fix 6 to Fly (`cd backend; flyctl deploy --dockerfile Dockerfile.flyio --remote-only`)
-- [ ] Confirm `/health` lists Qwen3-Next-80B on DeepInfra first
-- [ ] Re-run all 24 examples against the live site
+- [x] Deploy Fix 6 to Fly; `/health` lists Qwen3-Next-80B on DeepInfra first
+- [ ] Deploy Fixes 7 and 8 to Fly (`cd backend; flyctl deploy --dockerfile Dockerfile.flyio --remote-only`); the frontend deploys from `master`
+- [ ] Confirm `/health` shows `last_error` and the machine stays running
+- [ ] Re-run the 24 examples against the live site (each is then stored, so a second pass costs no AI calls)

@@ -133,15 +133,12 @@ export default function InputPage() {
     const trimmed = scenario.trim();
     if (trimmed.length < MIN_SCENARIO_LENGTH || isLoading) return;
 
-    // Validate scenario and show dialog if incomplete
+    // Only numbers are essential (the answer is computed from them); everything else has
+    // sensible defaults, so the dialog appears only when the text has no numbers at all
     const validation = validateScenario(trimmed);
-    const allPassed = validation.playersDetected && validation.actionsDetected &&
-                      validation.payoffsDetected && validation.timingDetected;
-
-    if (allPassed) {
+    if (validation.hasNumbers) {
       runAnalysis();
     } else {
-      // Show validation dialog
       setValidationOpen(true);
     }
   };

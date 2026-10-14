@@ -19,6 +19,9 @@ class HFConfig:
     base_url: str
     timeout_seconds: float
     max_retries: int
+    # Cap on one call across the whole model chain: 3 models x 90s would otherwise reach
+    # the 300s request limit before the chain gives up.
+    total_timeout_seconds: float = 120.0
 
     @classmethod
     def from_env(cls) -> "HFConfig":
@@ -36,6 +39,7 @@ class HFConfig:
         base_url = os.getenv("HF_BASE_URL", "https://router.huggingface.co").rstrip("/")
         timeout = float(os.getenv("HF_TIMEOUT", "60"))
         max_retries = int(os.getenv("HF_MAX_RETRIES", "3"))
+        total_timeout = float(os.getenv("HF_TOTAL_TIMEOUT", "120"))
         return cls(
             token=token,
             token_fallback=token_fallback,
@@ -45,6 +49,7 @@ class HFConfig:
             base_url=base_url,
             timeout_seconds=timeout,
             max_retries=max_retries,
+            total_timeout_seconds=total_timeout,
         )
 
     def model_chain(self) -> List[str]:

@@ -27,6 +27,7 @@ Submit a scenario for analysis. Returns a full analysis result and an `analysis_
 | scenario      | string | yes      | 10–5000 chars; natural-language description of the situation |
 | language      | string | no       | `"en"` or `"sv"`; default `"en"` |
 | privacy_mode  | bool   | no       | If true, restrict to local LLM only; default `false` |
+| example       | bool   | no       | True when `scenario` is one of the site's examples, unedited. The first result is stored for a week and handed to later visitors under a new `analysis_id` (no AI calls). The frontend sets it; default `false` |
 
 **Example request**
 
@@ -147,6 +148,28 @@ Same as `GET /analyze/{id}` 404.
 
 ---
 
+### POST /analyze/{id}/reading
+
+Correct numbers the AI misread from the scenario. Every analysis response carries a `reading`: the numbers
+taken from the text, each with an `id`, a `group` and a plain-language `label` (and a `matrix` when they form
+a complete two-player table). Send corrected values by id; the game is classified (rules only), solved by the
+exact solver and checked again. **No AI call is made**, so it is instant and free. The explanation is kept
+and `metadata.explanation_stale` is `true`; `metadata.reading_edited` is `true`.
+
+**Request body**
+
+| Field  | Type   | Required | Description |
+|--------|--------|----------|-------------|
+| values | object | yes      | Entry id → corrected number, e.g. `{"P1": -4}` |
+
+**Responses**
+
+- **200** – same shape as `POST /analyze`, re-solved with the corrected numbers.
+- **422** – the corrected numbers leave the game incomplete for the exact solver, or an id is unknown.
+- **404** – session not found.
+
+---
+
 ### GET /health
 
 Liveness and LLM readiness. Checks whether the backend and local LLM are available.
@@ -159,16 +182,19 @@ Liveness and LLM readiness. Checks whether the backend and local LLM are availab
   "llm": {
     "healthy": true,
     "loaded": true,
-    "active_model": "Qwen3-4B-Instruct-2507-F16.gguf",
-    "config": {}
+    "active_model": "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra",
+    "config": {},
+    "last_error": null
   },
   "version": "1.0.0"
 }
 ```
 
-`status` is `"healthy"` when the LLM is loaded and responsive, `"degraded"` when loaded but not responding, or `"unhealthy"` when the LLM is not loaded.
+`status` is `"healthy"` when the AI answered recently, `"degraded"` when it was reachable before but its latest call failed, or `"unhealthy"` when it was never reachable. With the HF provider, `/health` uses the outcome of the latest real AI call: a success counts for 5 minutes, a failure for 1 minute. After that it sends a 5-token probe with an 8-second limit (Fly checks every 30 seconds with a 10-second timeout). `llm.last_error` says why the AI failed, e.g. `HTTPStatusError: Client error '402 Payment Required'` when inference credits run out. The endpoint always answers 200, so an AI outage never restarts the server.
 
-**GET /health/llm** – Returns the raw LLM provider status (loaded, active_model, config). Use this to confirm the local model in use.
+**GET /health/llm** – Returns the raw LLM provider status: loaded, active_model, config (model chain, timeout), `last_success_seconds_ago`, `last_failure_seconds_ago` and `last_error`.
+
+One AI call may try every model in the chain, but within `HF_TOTAL_TIMEOUT` seconds in total (default 120). Each model gets `HF_TIMEOUT` or the time left, whichever is less. Before, 3 models × 90s could reach the 300s request limit.
 
 ---
 

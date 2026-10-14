@@ -681,7 +681,10 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
                       fontSize={8.5}
                       fill="#71717a"
                     >
-                      {trunc(n.label ?? "", 16)}
+                      {/* "after <move>" repeats the edge label above and gets cut off in the
+                          node; say what the node is, and keep the full text on hover */}
+                      <title>{n.label ?? ""}</title>
+                      {/^after\s/i.test(n.label ?? "") ? "responds" : trunc(n.label ?? "", 16)}
                     </text>
                   </>
                 )}

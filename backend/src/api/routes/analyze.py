@@ -3,6 +3,8 @@ API routes for game theory analysis.
 """
 
 import asyncio
+import copy
+import hashlib
 import re
 import uuid
 from typing import Any, Dict, List, Optional
@@ -14,9 +16,9 @@ from fastapi.responses import JSONResponse
 
 from backend.src.api.dependencies import get_analyzer, get_provider, get_session_store
 from backend.src.api.middleware import SessionNotFoundError, limiter, get_rate_limits
-from backend.src.utils.cache import TTL_ANALYSIS_RESULT, get_analysis_cache
+from backend.src.utils.cache import TTL_ANALYSIS_RESULT, TTL_EXAMPLE_RESULT, get_analysis_cache
 from backend.src.core.analyzer import AnalysisResult
-from backend.src.models.requests import AnalyzeRequest, RefineRequest
+from backend.src.models.requests import AnalyzeRequest, ReadingUpdateRequest, RefineRequest
 from backend.src.models.responses import (
     AnalysisResponse,
     Classification,
@@ -29,6 +31,7 @@ from backend.src.models.responses import (
     Visualization,
     Equilibrium,
 )
+from backend.src.api.reading import build_reading
 from backend.src.api.visualization_builder import build_visualizations, build_visualizations_async
 from backend.src.llm.payoff_extractor import LLMPayoffExtractor
 from backend.src.utils.sanitize import validate_scenario_safety
@@ -89,6 +92,13 @@ _USER_FRIENDLY_ERRORS = {
         "Game theory analysis requires at least 2 decision-makers (players). "
         "Make sure your scenario describes multiple parties with different interests."
     ),
+    "The exact solver could not use the corrected numbers": (
+        "These numbers leave the game incomplete, so it can't be solved exactly. Check that every "
+        "outcome has a value for each side, or undo the last change."
+    ),
+    "Unknown reading entries": (
+        "Some corrected values no longer match this analysis. Reload the page and try again."
+    ),
     "Maximum 5 players supported": (
         "The analysis currently supports up to 5 players. "
         "Try focusing on the key decision-makers in your scenario."
@@ -96,7 +106,71 @@ _USER_FRIENDLY_ERRORS = {
 }
 
 
-_USER_INPUT_ERRORS = ("Not enough detail to analyze", "Game must have at least 2 players")
+_USER_INPUT_ERRORS = (
+    "Not enough detail to analyze",
+    "Game must have at least 2 players",
+    "The exact solver could not use the corrected numbers",
+    "Unknown reading entries",
+)
+
+
+def _safety_message(warnings: List[str]) -> str:
+    """Tell the user what to change instead of a vague 'patterns we can't process'."""
+    for w in warnings:
+        if '"' in w:  # an injection-like phrase was quoted by validate_scenario_safety
+            phrase = w.split('"')[1]
+            return (f'Please rephrase "{phrase}": it reads like an instruction to the AI rather than part '
+                    "of the situation. Describe who is involved, what they can do and what each outcome is worth.")
+    if any("repeated" in w for w in warnings):
+        return "Your scenario repeats the same text many times. Please describe the situation once."
+    if any("special characters" in w or "encoded" in w for w in warnings):
+        return ("Your scenario has a lot of symbols or encoded text. Please describe the situation in plain "
+                "words and numbers.")
+    return "Your scenario contains patterns we can't process. Please rephrase and try again."
+
+
+def _describe_mix(mix: Dict[str, float]) -> str:
+    """{"Pay": 0.75, "Evade": 0.25} -> "Pay 75% of the time, otherwise Evade" (solvers write "mix(0.75, 0.25)")."""
+    ordered = sorted(((a, p) for a, p in mix.items() if p > 1e-9), key=lambda ap: -ap[1])
+    if not ordered:
+        return ""
+    if len(ordered) == 1:
+        return ordered[0][0]
+    if len(ordered) == 2:
+        return f"{ordered[0][0]} {ordered[0][1]:.0%} of the time, otherwise {ordered[1][0]}"
+    return ", ".join(f"{a} {p:.0%}" for a, p in ordered)
+
+
+def _readable_strategies(eq: Any) -> Dict[str, str]:
+    """Strategies as users should read them: mixed ones in words instead of "mix(...)"."""
+    strategies = dict(getattr(eq, "strategies", None) or {})
+    for pid, mix in (getattr(eq, "mixed_strategy", None) or {}).items():
+        if pid in strategies and isinstance(mix, dict) and str(strategies[pid]).startswith("mix("):
+            strategies[pid] = _describe_mix(mix)
+    return strategies
+
+
+def _group_plan(eq: Any, action_order: Optional[List[str]] = None) -> Optional[str]:
+    """
+    For a pure equilibrium of 3+ players who don't all do the same thing, the advice is a plan
+    the group has to agree on ("3 of 5 choose 'Go'"), not one player's action.
+    """
+    strategies = getattr(eq, "strategies", None) or {}
+    if len(strategies) < 3 or not getattr(eq, "is_pure_strategy", False):
+        return None
+    if getattr(eq, "equilibrium_type", "nash") not in ("nash", "nash_equilibrium"):
+        return None  # auctions, Shapley splits, bargaining: per-player answers, not a group plan
+    counts: Dict[str, int] = {}
+    for action in strategies.values():
+        counts[action] = counts.get(action, 0) + 1
+    if len(counts) < 2 or len(counts) == len(strategies):
+        return None  # everyone does the same, or everyone does something different (e.g. own bids)
+    n = len(strategies)
+    # In the scenario's own order ("1 of 3 choose 'Volunteer', 2 of 3 choose 'Wait'"), else most common first
+    order = {a: i for i, a in enumerate(action_order or [])}
+    ranked = sorted(counts.items(), key=lambda kv: (order.get(kv[0], len(order)), -kv[1]))
+    parts = [f"{c} of {n} choose '{a}'" for a, c in ranked]
+    return "Agree in advance who does what: " + ", ".join(parts) + "."
 
 
 def _humanize_error(raw: str) -> str:
@@ -194,13 +268,18 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         if result.solution.equilibrium:
             eq = result.solution.equilibrium
             equilibrium_response = Equilibrium(
-                strategies=eq.strategies,
+                strategies=_readable_strategies(eq),
                 payoffs=eq.payoffs,
                 type=getattr(eq, "equilibrium_type", "nash"),
             )
-            solution_response_strategy = eq.strategies.get(
-                result.game_context.players[0].id if result.game_context and result.game_context.players else "player_1", ""
+            first_id = (
+                result.game_context.players[0].id if result.game_context and result.game_context.players else "player_1"
             )
+            solution_response_strategy = _readable_strategies(eq).get(first_id, "")
+            first_actions = (result.game_context.actions or {}).get(first_id) if result.game_context else None
+            group_plan = _group_plan(eq, first_actions)
+            if group_plan:
+                solution_response_strategy = group_plan
             # Auction results carry bids in `payoffs` (the bid chart reads them there)
             is_auction = getattr(eq, "equilibrium_type", "") == "bayesian_nash"
             solution_response_outcome = (
@@ -231,6 +310,18 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
                 solution_response_outcome = f"{bs.terms} {solution_response_outcome}"
             solution_response_probability = 1.0 if bs.deal_reached else 0.0
 
+    other_equilibria: List[Equilibrium] = []
+    equilibrium_note: Optional[str] = None
+    if result.solution and result.solution.equilibrium:
+        primary = result.solution.equilibrium
+        equilibrium_note = getattr(primary, "stability_explanation", None) or None
+        for eq in (getattr(result.solution, "all_equilibria", None) or [])[:60]:
+            if eq is primary or (eq.strategies == primary.strategies and eq.payoffs == primary.payoffs):
+                continue
+            other_equilibria.append(Equilibrium(
+                strategies=_readable_strategies(eq), payoffs=eq.payoffs, type=getattr(eq, "equilibrium_type", "nash"),
+            ))
+
     solution_response = Solution(
         recommended_strategy=solution_response_strategy,
         expected_outcome=solution_response_outcome,
@@ -238,6 +329,8 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         equilibrium=equilibrium_response if equilibrium_response else Equilibrium(
             strategies={}, payoffs={}, type="none"
         ),
+        other_equilibria=other_equilibria,
+        equilibrium_note=equilibrium_note,
     )
 
     # Extract assumption strings from the assumption objects.
@@ -325,6 +418,8 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         verification_was_checked=getattr(result.verification, "was_actually_checked", False) if result.verification else False,
         solver_type=solver_md.solver_type if solver_md else "deterministic",
         solver_note=solver_md.fallback_reason if solver_md and solver_md.solver_type == "llm_fallback" else None,
+        reading_edited=getattr(result, "reading_edited", False),
+        explanation_stale=getattr(result, "explanation_stale", False),
     )
 
     # Collect all warnings from various sources
@@ -360,6 +455,7 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         metadata=metadata_response,
         warnings=all_warnings,
         players=players_response,
+        reading=build_reading(result.game_context),
     )
 
 
@@ -376,15 +472,18 @@ async def analyze_scenario(
     analyzer: Any = Depends(get_analyzer),
     session_store: Any = Depends(get_session_store),
     provider: Any = Depends(get_provider),
+    cache: Any = Depends(get_analysis_cache),
 ) -> JSONResponse:
     """Analyze a game theory scenario."""
     scenario = analyze_request.scenario or ""
     is_safe, safety_warnings = validate_scenario_safety(scenario)
     if not is_safe:
-        raise HTTPException(
-            status_code=400,
-            detail="Your scenario contains patterns we can't process. Please rephrase and try again.",
-        )
+        raise HTTPException(status_code=400, detail=_safety_message(safety_warnings))
+    example_key = _example_key(scenario) if analyze_request.example else None
+    if example_key:
+        stored = cache.get(example_key)
+        if stored is not None:
+            return JSONResponse(content=_reuse_example(stored, session_store))
     try:
         analysis_result = await asyncio.wait_for(
             analyzer.analyze(scenario),
@@ -397,7 +496,27 @@ async def analyze_scenario(
         )
     session_store.save(analysis_result)
     formatted = await _format_response(analysis_result, provider)
-    return JSONResponse(content=formatted.model_dump(mode="json"))
+    response_dict = formatted.model_dump(mode="json")
+    if example_key and analysis_result.success:
+        cache.set(example_key, (copy.deepcopy(analysis_result), copy.deepcopy(response_dict)), TTL_EXAMPLE_RESULT)
+    return JSONResponse(content=response_dict)
+
+
+def _example_key(scenario: str) -> str:
+    normalized = " ".join(scenario.split())
+    return "example:" + hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+
+
+def _reuse_example(stored: Any, session_store: Any) -> Dict[str, Any]:
+    """
+    Hand out a stored example result under a new session, so each visitor can correct
+    the reading or refine without changing what the next visitor sees. No AI call is made.
+    """
+    result, response_dict = copy.deepcopy(stored)
+    result.session_id = str(uuid.uuid4())
+    response_dict["analysis_id"] = result.session_id
+    session_store.save(result)
+    return response_dict
 
 
 def _cache_key(session_id: str) -> str:
@@ -485,4 +604,35 @@ async def refine_analysis(
     session_store.save(refined_result)
     cache.delete(_cache_key(session_id))
     formatted = await _format_response(refined_result, provider)
+    return JSONResponse(content=formatted.model_dump(mode="json"))
+
+
+@router.post(
+    "/{session_id}/reading",
+    response_model=AnalysisResponse,
+    responses={404: {"model": ErrorResponse, "description": "Session Not Found"}},
+)
+@limiter.limit(rate_limits["default"])
+async def correct_reading(
+    session_id: str,
+    request: Request,
+    response: Response,
+    update: ReadingUpdateRequest,
+    analyzer: Any = Depends(get_analyzer),
+    session_store: Any = Depends(get_session_store),
+    cache: Any = Depends(get_analysis_cache),
+    provider: Any = Depends(get_provider),
+) -> JSONResponse:
+    """
+    Correct numbers that were misread from the scenario and re-solve.
+    Classification (rules only), solving and verification run again; no AI call is made,
+    so the explanation is kept and flagged as written for the original numbers.
+    """
+    _validate_session_id(session_id)
+    if not session_store.get(session_id):
+        raise SessionNotFoundError("Session not found")
+    corrected = await analyzer.correct_reading(session_id, update.values)
+    formatted = await _format_response(corrected)  # no provider: visualizations never call the AI
+    session_store.save(corrected)
+    cache.delete(_cache_key(session_id))
     return JSONResponse(content=formatted.model_dump(mode="json"))

@@ -27,6 +27,10 @@ export interface SolutionResult {
   expected_outcome: string;
   success_probability: number | null;
   equilibrium: EquilibriumResult;
+  /** Other stable outcomes the solver found (e.g. a different person volunteers), best first. */
+  other_equilibria?: EquilibriumResult[];
+  /** Why the recommended outcome is stable and which other outcomes exist, in plain words. */
+  equilibrium_note?: string | null;
 }
 
 export interface ExplanationResult {
@@ -215,6 +219,32 @@ export interface MetadataResult {
   solver_type?: "deterministic" | "llm_fallback";
   /** Why the exact solver could not answer (only for llm_fallback). */
   solver_note?: string | null;
+  /** True when the user corrected the numbers read from their scenario. */
+  reading_edited?: boolean;
+  /** True when the explanation describes the numbers before that correction. */
+  explanation_stale?: boolean;
+}
+
+/** One number the AI read from the scenario; corrections are sent back by id. */
+export interface ReadingEntry {
+  id: string;
+  group: string;
+  label: string;
+  value: number;
+}
+
+/** Two-player payoffs as a table: each cell holds the entry ids of both payoffs. */
+export interface ReadingMatrix {
+  row_player: string;
+  col_player: string;
+  rows: string[];
+  cols: string[];
+  cells: Array<Array<{ p1: string; p2: string }>>;
+}
+
+export interface Reading {
+  entries: ReadingEntry[];
+  matrix?: ReadingMatrix | null;
 }
 
 /** Player id and optional display name for recommendation labels. */
@@ -234,4 +264,6 @@ export interface AnalysisResult {
   warnings: string[];
   /** Player id and display name for recommendation section (from game context). */
   players?: PlayerInfo[];
+  /** Numbers read from the scenario; corrections go to POST /analyze/{id}/reading. */
+  reading?: Reading | null;
 }

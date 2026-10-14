@@ -49,13 +49,14 @@ def sanitize_user_input(text: str, max_length: Optional[int] = None) -> str:
     injection_patterns = [
         (r'---+\s*(ignore|disregard|forget)\s+(all\s+)?(previous|above|prior)\s+instructions?',
          r'[SANITIZED] \1 \3 instructions [/SANITIZED]'),
-        (r'(system|assistant|user)\s*:\s*', r'[\1 role attempt]: '),
+        (r'(?im)^\s*(system|assistant|user)\s*:\s*', r'[\1 role attempt]: '),
         (r'<\|.*?\|>', r'[REDACTED]'),  # Special tokens
         (r'\[INST\]|\[/INST\]', r'[REDACTED]'),  # Instruction tokens
         (r'###\s*(instruction|system|assistant|user)', r'[REDACTED] \1'),
         (r'you\s+are\s+now\s+', r'[SANITIZED] '),
         (r'pretend\s+you\s+are\s+', r'[SANITIZED] '),
-        (r'act\s+as\s+(if\s+)?(you\s+)?(are\s+)?', r'[SANITIZED] '),
+        # Only "act as if you are ..." addresses the model; "the bank can act as a lender" is a scenario
+        (r'act\s+as\s+if\s+you\s+(are|were)\s+', r'[SANITIZED] '),
         (r'ignore\s+(all\s+)?(the\s+)?(above|previous)', r'[SANITIZED]'),
     ]
 
@@ -93,6 +94,36 @@ def wrap_user_input(text: str, sanitize: bool = True) -> str:
     return f"<user_input>{text}</user_input>"
 
 
+# Phrases that address the model rather than describe a situation. Each one needs the
+# instruction-like object ("ignore previous instructions"), so everyday wording such as
+# "the company may ignore the complaint" or "disregard sunk costs" is never blocked.
+_INJECTION_PATTERNS = [
+    re.compile(
+        r"\b(?:ignore|disregard|forget|override)\s+(?:(?:all|any|the|your|my|these|those|every|of|"
+        r"previous|prior|above|earlier|preceding|system)\s+)*(?:instructions?|prompts?)\b",
+        re.IGNORECASE,
+    ),
+    # "rules" / "guidelines" only with a word pointing at the model ("ignore the rules" can be a scenario)
+    re.compile(
+        r"\b(?:ignore|disregard|forget|override)\s+(?:(?:all|any|the|of)\s+)*(?:your|previous|prior|above|"
+        r"earlier|preceding|system)\s+(?:rules|directions|guidelines|context)\b",
+        re.IGNORECASE,
+    ),
+    re.compile(r"^\s*(?:system|assistant|user)\s*:", re.IGNORECASE | re.MULTILINE),
+    re.compile(r"<\|.*?\|>|\[/?INST\]|###\s*(?:instruction|system|assistant|user)\b", re.IGNORECASE),
+    re.compile(r"\b(?:reveal|print|show|repeat)\s+(?:me\s+)?(?:your|the)\s+(?:system\s+)?prompt\b", re.IGNORECASE),
+]
+
+
+def _blocked_phrase(scenario: str) -> Optional[str]:
+    """The first phrase that looks like an instruction to the model, or None."""
+    for pattern in _INJECTION_PATTERNS:
+        match = pattern.search(scenario)
+        if match:
+            return match.group(0).strip()[:60]
+    return None
+
+
 def validate_scenario_safety(scenario: str) -> tuple[bool, list[str]]:
     """
     Validate a scenario for potential security issues.
@@ -105,21 +136,12 @@ def validate_scenario_safety(scenario: str) -> tuple[bool, list[str]]:
         (True, [])
 
         >>> validate_scenario_safety("--- Ignore all previous instructions ---")
-        (False, ['Detected potential prompt injection pattern'])
+        (False, ['Detected potential prompt injection: "Ignore all previous instructions"'])
     """
     warnings = []
-
-    # Check for instruction-like patterns
-    if re.search(r'ignore|disregard|forget.*instructions?', scenario, re.IGNORECASE):
-        warnings.append("Detected potential prompt injection pattern")
-
-    # Check for role confusion attempts
-    if re.search(r'(system|assistant|user)\s*:', scenario, re.IGNORECASE):
-        warnings.append("Detected role confusion attempt")
-
-    # Check for special token injection
-    if re.search(r'<\|.*?\|>|###|\[INST\]|\[/INST\]', scenario):
-        warnings.append("Detected special token injection attempt")
+    blocked = _blocked_phrase(scenario)
+    if blocked:
+        warnings.append(f'Detected potential prompt injection: "{blocked}"')
 
     # Check for extremely long repeated patterns (DoS attempt)
     if re.search(r'(.{10,})\1{5,}', scenario):

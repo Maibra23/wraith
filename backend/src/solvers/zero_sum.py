@@ -11,7 +11,7 @@ from scipy.optimize import linprog
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext
 from backend.src.solvers.base import SolverBase, SolverResult
-from backend.src.solvers.payoff_matrix import PayoffMatrix, build_canonical_matrix
+from backend.src.solvers.payoff_matrix import PayoffMatrix
 
 
 def find_saddle_point(p1_payoffs: np.ndarray) -> Optional[Tuple[int, int]]:
@@ -127,11 +127,11 @@ class ZeroSumSolver(SolverBase):
         return bool(np.all(np.abs(total - total.flat[0]) <= tol))
 
     def _build_matrix(self, context: GameContext, game_type: GameType) -> Optional[PayoffMatrix]:
-        """Try from_game_context, fall back to canonical payoffs."""
+        """The payoff table from the parse, or None (textbook payoffs are never substituted)."""
         try:
             return PayoffMatrix.from_game_context(context)
         except (ValueError, KeyError):
-            return build_canonical_matrix(game_type.value, context)
+            return None
 
     def can_solve(self, context: GameContext, game_type: GameType) -> bool:
         if game_type not in self._SUPPORTED:
@@ -161,11 +161,8 @@ class ZeroSumSolver(SolverBase):
             # general game rather than fail (no LLM fallback exists for matrix games)
             from backend.src.solvers.matrix import MatrixGameSolver
 
-            result = MatrixGameSolver().solve(context, game_type)
-            result.warnings = list(result.warnings) + [
-                "The payoffs are not zero-sum, so the general Nash equilibrium was computed."
-            ]
-            return result
+            # Not a warning for the user: inspection-style games land here by design
+            return MatrixGameSolver().solve(context, game_type)
         p1_payoffs = matrix.payoffs[0]
         pid0, pid1 = matrix.player_ids[0], matrix.player_ids[1]
         equilibria: List[EquilibriumResult] = []

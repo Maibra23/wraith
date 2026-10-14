@@ -63,10 +63,14 @@ class AnalysisResult:
     assumptions: List[Any] = field(default_factory=list)
     adjustable_parameters: List[Dict[str, Any]] = field(default_factory=list)
     original_game_context: Optional[GameContext] = None
+    reading_edited: bool = False  # the user corrected the numbers read from the scenario
+    explanation_stale: bool = False  # explanation describes the numbers before that correction
 
 
 DISAMBIGUATION_THRESHOLD = 0.6
+TIE_BREAKER_MAX_CONFIDENCE = 0.7  # shown as "Moderate match" at most
 NOT_ENOUGH_DETAIL = "Not enough detail to analyze"
+CORRECTION_NOT_SOLVABLE = "The exact solver could not use the corrected numbers"
 
 
 def _has_quantitative_detail(context: GameContext) -> bool:
@@ -172,6 +176,9 @@ class Analyzer:
                 game_type, confidence, reasoning = await self.llm.disambiguate_classification(
                     context, candidates
                 )
+                # The tie-breaker picks between close candidates; its self-rated confidence must
+                # not turn that guess into a "High match" on the page
+                confidence = min(confidence, TIE_BREAKER_MAX_CONFIDENCE)
                 elapsed = (time.perf_counter() - disamb_start) * 1000
                 logger.info("[DISAMBIGUATE] completed in %.1fms", elapsed)
 
@@ -363,6 +370,88 @@ class Analyzer:
         except Exception as e:
             result.error_message = str(e)
 
+        result.total_time_ms = (time.perf_counter() - start_time) * 1000
+        return result
+
+    async def correct_reading(self, session_id: str, values: Dict[str, float]) -> AnalysisResult:
+        """
+        Apply the user's corrections to the numbers read from their scenario, then classify (rules
+        only), solve and verify again. No AI call: the explanation and assumptions are kept and
+        flagged as describing the numbers before the correction.
+        """
+        from backend.src.llm.service import _set_audited_value
+
+        start_time = time.perf_counter()
+        previous = self.session_store.get(session_id) if self.session_store is not None else None
+        if previous is None or previous.game_context is None or previous.classification is None:
+            result = AnalysisResult(session_id=session_id, success=False)
+            result.error_message = "Session not found or incomplete"
+            return result
+
+        context = previous.game_context.model_copy(deep=True)
+        unknown = [eid for eid, value in values.items() if not _set_audited_value(context, eid, float(value))]
+        if unknown:
+            result = AnalysisResult(session_id=session_id, success=False)
+            result.error_message = f"Unknown reading entries: {', '.join(sorted(unknown)[:5])}"
+            return result
+
+        result = AnalysisResult(session_id=session_id, success=False)
+        result.game_context = context
+        result.original_game_context = context.model_copy(deep=True)  # sliders start from the corrected numbers
+        result.explanation = previous.explanation
+        result.assumptions = previous.assumptions
+        result.adjustable_parameters = previous.adjustable_parameters
+        result.reading_edited = True
+        result.explanation_stale = True
+
+        cr = self._classify(context)
+        if cr.confidence >= DISAMBIGUATION_THRESHOLD:
+            result.classification = GameClassification(
+                primary_classification=cr.game_type.value,
+                confidence=cr.confidence,
+                reasoning=cr.reasoning,
+                alternative_classifications=[],
+                key_features=getattr(cr, "matched_features", []),
+            )
+            if cr.game_type.value != previous.classification.primary_classification:
+                result.warnings.append(
+                    f"With your corrected numbers this is a {cr.game_type.value.replace('_', ' ')} game "
+                    f"(it was read as {previous.classification.primary_classification.replace('_', ' ')})."
+                )
+        else:
+            result.classification = previous.classification
+        game_type = GameType(result.classification.primary_classification)
+
+        collector = WarningCollector()  # solver notes (e.g. filled cells) reach the user as in analyze()
+        token = warning_collector_var.set(collector)
+        try:
+            result.current_step = AnalysisStep.SOLVING
+            # Exact solver only: a correction must never trigger the AI fallback (or its cost)
+            from backend.src.solvers.base import SolverMetadata
+            from backend.src.solvers.validation_rules import is_valid_result
+
+            exact = getattr(self.solvers, "_deterministic", self.solvers)
+            _solve = exact.solve(context, game_type)
+            solver_result = (await _solve) if asyncio.iscoroutine(_solve) else _solve
+            if not is_valid_result(solver_result, game_type):
+                result.error_message = (
+                    f"{CORRECTION_NOT_SOLVABLE}: {solver_result.error_message or 'the corrected numbers are incomplete'}"
+                )
+                return result
+            solver_result.metadata = SolverMetadata(solver_type="deterministic", verified=True, confidence=1.0)
+            result.solution = solver_result
+            if getattr(solver_result, "warnings", None):
+                result.warnings = list(result.warnings) + list(solver_result.warnings)
+            result.current_step = AnalysisStep.VERIFICATION
+            result.verification = self._verify(solver_result, context)
+            if not result.verification.is_valid:
+                result.warnings.append(f"Verification warning: {result.verification.reason}")
+            result.success = True
+        except Exception as e:
+            result.error_message = str(e)
+        finally:
+            warning_collector_var.reset(token)
+        result.warnings = list(result.warnings) + collector.get_messages()
         result.total_time_ms = (time.perf_counter() - start_time) * 1000
         return result
 

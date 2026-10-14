@@ -9,6 +9,7 @@ import { RecommendationCard } from "@/components/results/recommendation-card";
 import { GameTypeBadge } from "@/components/results/game-type-badge";
 import { ExplanationPanel } from "@/components/results/explanation-panel";
 import { AssumptionSliders } from "@/components/results/assumption-sliders";
+import { ReadingPanel } from "@/components/results/reading-panel";
 import { InlineExportMenu } from "@/components/export/inline-export-menu";
 
 const VisualizationTabs = dynamic(
@@ -30,6 +31,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   getAnalysis,
   refineAnalysis,
+  correctReading,
   getCachedAnalysis,
   cacheAnalysis,
   invalidateCache,
@@ -160,6 +162,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
   const [refining, setRefining] = React.useState(false);
+  const [correcting, setCorrecting] = React.useState(false);
   const [vizCount, setVizCount] = React.useState<{ visible: number; total: number } | null>(null);
   const [highlightRecommendation, setHighlightRecommendation] = React.useState(false);
   const [highlightedEquilibrium, setHighlightedEquilibrium] = React.useState<EquilibriumResult | null>(null);
@@ -242,6 +245,36 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
       });
     } finally {
       setRefining(false);
+    }
+  };
+
+  const handleCorrectReading = async (values: Record<string, number>) => {
+    setCorrecting(true);
+    if (data?.solution.equilibrium) {
+      setPreviousEquilibrium(data.solution.equilibrium);
+    }
+    try {
+      const json = await correctReading(sessionId, values);
+      if (json.visualization && !Array.isArray(json.visualization)) {
+        json.visualization = [json.visualization];
+      }
+      invalidateCache(sessionId);
+      cacheAnalysis(json);
+      setData(json);
+      setHighlightRecommendation(true);
+      setTimeout(() => setHighlightRecommendation(false), 2000);
+      toast({
+        title: "Re-solved with your numbers",
+        description: "The recommendation and charts now use your corrected values.",
+      });
+    } catch (e) {
+      toast({
+        variant: "destructive",
+        title: "Couldn't re-solve",
+        description: e instanceof Error && e.message ? e.message : "Your previous results are still shown.",
+      });
+    } finally {
+      setCorrecting(false);
     }
   };
 
@@ -444,11 +477,22 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                       solverType={metadata.solver_type}
                       solverNote={metadata.solver_note}
                       equilibrium={solution.equilibrium}
-                      caveats={explanation.caveats}
+                      caveats={metadata.explanation_stale ? undefined : explanation.caveats}
                       playerLabels={playerLabels}
                       onEquilibriumHover={setHighlightedEquilibrium}
+                      otherEquilibria={solution.other_equilibria}
+                      equilibriumNote={solution.equilibrium_note}
                     />
                   </motion.div>
+                  {data.reading && data.reading.entries.length > 0 && (
+                    <ReadingPanel
+                      className="mt-4"
+                      reading={data.reading}
+                      onCorrect={handleCorrectReading}
+                      isCorrecting={correcting}
+                      edited={metadata.reading_edited}
+                    />
+                  )}
                 </div>
               </RevealSection>
 
@@ -482,6 +526,12 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                     <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>3</span>
                     Explanation
                   </h2>
+                  {metadata.explanation_stale && (
+                    <p className="mb-3 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">
+                      This explanation was written for the numbers before your correction. The
+                      recommendation and charts above use your corrected numbers.
+                    </p>
+                  )}
                   <ExplanationPanel
                     summary={explanation.summary}
                     action={explanation.action}

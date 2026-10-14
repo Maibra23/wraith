@@ -183,7 +183,9 @@ class TestLLMSolver:
         assert GameType.FIRST_PRICE_AUCTION in SUPPORTED_TYPES
         assert GameType.VOLUNTEER_DILEMMA in SUPPORTED_TYPES
         assert GameType.TRAGEDY_OF_COMMONS in SUPPORTED_TYPES
-        assert GameType.PRISONERS_DILEMMA not in SUPPORTED_TYPES
+        # Matrix games too: an incomplete payoff table is refused, never filled with textbook payoffs
+        assert GameType.PRISONERS_DILEMMA in SUPPORTED_TYPES
+        assert GameType.REPEATED_PRISONERS_DILEMMA in SUPPORTED_TYPES
 
     @pytest.mark.asyncio
     async def test_solve_bargaining(self):
@@ -301,14 +303,12 @@ class TestLLMSolver:
         """A type the deterministic solvers can refuse must be one the LLM solver accepts (else HTTP 500)."""
         from backend.src.solvers.factory import SolverFactory
 
-        refusable = {
-            t for solver in SolverFactory()._solvers for t in solver.supported_game_types
-        } - {
-            # Matrix games always solve: textbook payoffs when missing, mixed equilibria otherwise
-            GameType.PRISONERS_DILEMMA, GameType.COORDINATION, GameType.BATTLE_OF_SEXES,
-            GameType.CHICKEN, GameType.STAG_HUNT, GameType.MATCHING_PENNIES,
-            GameType.DEADLOCK, GameType.HARMONY,
-        }
+        # Every type, matrix games included: an incomplete payoff table is refused, never
+        # filled with textbook payoffs
+        from backend.src.solvers.factory import _FALLBACK_ROUTING
+
+        refusable = {t for solver in SolverFactory()._solvers for t in solver.supported_game_types}
+        refusable |= set(_FALLBACK_ROUTING)  # types routed to another solver can be refused too
         assert refusable <= SUPPORTED_TYPES, refusable - SUPPORTED_TYPES
 
     @pytest.mark.asyncio
@@ -329,13 +329,9 @@ class TestLLMSolver:
         assert result.equilibrium.payoffs["player_1"] == 25
 
     @pytest.mark.asyncio
-    async def test_solve_unsupported_type(self):
-        mock_provider = AsyncMock()
-        solver = LLMSolver(mock_provider)
-        ctx = _make_context()
-        result = await solver.solve(ctx, GameType.PRISONERS_DILEMMA)
-        assert result.success is False
-        assert "does not support" in result.error_message
+    async def test_every_game_type_has_a_fallback(self):
+        """No game type can end in 'LLM solver does not support' (an HTTP 500 for the user)."""
+        assert set(GameType) <= SUPPORTED_TYPES, set(GameType) - SUPPORTED_TYPES
 
     @pytest.mark.asyncio
     async def test_solve_provider_error(self):

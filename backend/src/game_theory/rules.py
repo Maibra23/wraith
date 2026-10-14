@@ -559,8 +559,10 @@ def _classify_2x2_matrix(u1: List[List[float]], u2: List[List[float]]) -> Option
     Asymmetric games: zero-sum without pure equilibrium -> matching pennies;
     two pure equilibria -> battle of the sexes (players disagree) or coordination.
 
+    Asymmetric games without a pure equilibrium that are not zero-sum -> "outguessing".
+
     Returns "pd", "chicken", "stag_hunt", "coordination", "harmony",
-    "battle_of_sexes", "matching_pennies", or None.
+    "battle_of_sexes", "matching_pennies", "outguessing", or None.
     """
     symmetric = all(u1[i][j] == u2[j][i] for i in range(2) for j in range(2))
     if symmetric:
@@ -593,6 +595,10 @@ def _classify_2x2_matrix(u1: List[List[float]], u2: List[List[float]]) -> Option
     sums = {u1[i][j] + u2[i][j] for i in range(2) for j in range(2)}
     if len(sums) == 1 and not pure_ne:
         return "matching_pennies"
+    if not pure_ne:
+        # No stable pure choice but not zero-sum: an inspection-style game (comply or not vs.
+        # check or not), solved by mixing like matching pennies
+        return "outguessing"
     if len(pure_ne) == 2:
         (i1, j1), (i2, j2) = pure_ne
         p1_prefers_first = u1[i1][j1] > u1[i2][j2]
@@ -611,6 +617,11 @@ _MATRIX_KIND_TO_TYPE = {
     "harmony": (GameType.HARMONY, 0.90, "Cooperating is dominant and mutual cooperation is best (no dilemma)"),
     "battle_of_sexes": (GameType.BATTLE_OF_SEXES, 0.88, "Two pure equilibria with conflicting preferences"),
     "matching_pennies": (GameType.MATCHING_PENNIES, 0.88, "Zero-sum with no pure equilibrium"),
+    "outguessing": (
+        GameType.MATCHING_PENNIES, 0.82,
+        "No stable single choice: each side does best by keeping the other guessing "
+        "(like an inspector deciding whether to check and someone deciding whether to comply)",
+    ),
 }
 
 

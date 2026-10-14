@@ -6,7 +6,8 @@ from natural language scenarios and the solutions computed.
 """
 
 import logging
-from typing import Any, Dict, List, Optional
+from itertools import product
+from typing import Any, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -111,6 +112,21 @@ class CountPayoff(BaseModel):
     value: float = Field(..., description="Payoff to this player")
 
 
+class GroupRuleAmounts(BaseModel):
+    """
+    A group payoff rule given as amounts; code works out every case (the model only reads numbers,
+    it doesn't add them up). A player's payoff, with `total` = how many players in all chose the
+    counted action (themselves included if they did):
+        own_amount (if they chose the counted action) + per_count_amount * total
+        + threshold_amount (if threshold is set and total >= threshold)
+    """
+
+    own_amount: float = Field(0.0, description="Added for choosing the counted action (a cost is negative)")
+    per_count_amount: float = Field(0.0, description="Added to everyone for each player choosing the counted action")
+    threshold: Optional[int] = Field(None, ge=0, description="At least this many must choose the counted action (0 = none)")
+    threshold_amount: float = Field(0.0, description="Added to everyone once the threshold is reached")
+
+
 class GroupPayoffRule(BaseModel):
     """
     Payoffs of a symmetric group game (public goods, volunteer, commons) as a rule:
@@ -121,6 +137,24 @@ class GroupPayoffRule(BaseModel):
 
     counted_action: str = Field(..., description="The action whose count matters (e.g. 'Contribute')")
     payoffs: List[CountPayoff] = Field(default_factory=list)
+    amounts: Optional[GroupRuleAmounts] = Field(
+        default=None, description="The rule as amounts; turned into `payoffs` by code when the parse is read"
+    )
+
+
+class PayoffComponent(BaseModel):
+    """
+    One amount from the scenario ("checking costs the city $10"), with the choices it depends on.
+    Code adds the amounts up for every combination of choices, so the model never does arithmetic.
+    """
+
+    player: str = Field(..., description="Player id who receives (or pays, if negative) the amount")
+    amount: float = Field(..., description="The amount; costs and fines are negative")
+    when: Dict[str, str] = Field(
+        default_factory=dict,
+        description="Player id -> action under which the amount applies; empty means always",
+    )
+    label: Optional[str] = Field(default=None, description="What the amount is, in the scenario's words")
 
 
 class PriceNegotiation(BaseModel):
@@ -155,6 +189,102 @@ class SignalingStructure(BaseModel):
     receiver: str = Field(..., description="Player id of the receiver")
     types: List[SignalType] = Field(default_factory=list)
     payoffs: List[SignalPayoff] = Field(default_factory=list)
+
+
+def _player_actions(data: Dict[str, Any]) -> Tuple[List[str], Dict[str, Dict[str, str]]]:
+    """Player ids in order, and per player a lower-case -> canonical action-name map."""
+    ids = [p.get("id") if isinstance(p, dict) else getattr(p, "id", None) for p in data.get("players") or []]
+    ids = [i for i in ids if i]
+    actions = data.get("actions") or {}
+    canon = {
+        pid: {" ".join(str(a).lower().split()): str(a) for a in (actions.get(pid) or [])}
+        for pid in ids
+    }
+    return ids, canon
+
+
+def _as_number(value: Any) -> Optional[float]:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if number == number and abs(number) != float("inf") else None
+
+
+def _apply_payoff_components(data: Dict[str, Any]) -> None:
+    components = data.get("payoff_components")
+    data["payoff_components"] = None  # consumed here; `payoffs` holds the result
+    if not isinstance(components, list) or not components:
+        return
+    # One choice each, made at the same time: in turn-based games amounts depend on the path
+    # (what was sent, which round), which a flat list of amounts can't express
+    if str(data.get("timing", "")).lower() != "simultaneous":
+        return
+    ids, canon = _player_actions(data)
+    if len(ids) not in (2, 3) or any(not canon[pid] for pid in ids):
+        return
+    valid = []
+    for c in components:
+        if not isinstance(c, dict) or c.get("player") not in canon:
+            continue
+        amount = _as_number(c.get("amount"))
+        when = c.get("when") or {}
+        if amount is None or not isinstance(when, dict):
+            continue
+        conditions = {}
+        for pid, action in when.items():
+            key = " ".join(str(action).lower().split())
+            if pid not in canon or key not in canon[pid]:
+                conditions = None
+                break
+            conditions[pid] = canon[pid][key]
+        if conditions is not None:
+            valid.append((c["player"], amount, conditions))
+    # Every player needs at least one amount, or the list is partial and the table would be wrong
+    if {pid for pid, _, _ in valid} != set(ids):
+        return
+    unit = next((p.get("unit") for p in data.get("payoffs") or [] if isinstance(p, dict) and p.get("unit")), None)
+    payoffs = []
+    for profile in product(*[list(canon[pid].values()) for pid in ids]):
+        chosen = dict(zip(ids, profile))
+        for pid in ids:
+            value = sum(a for who, a, cond in valid if who == pid and all(chosen[k] == v for k, v in cond.items()))
+            payoffs.append({"player": pid, "outcome": ", ".join(profile), "value": value, "unit": unit})
+    data["payoffs"] = payoffs
+
+
+def _apply_group_rule_amounts(data: Dict[str, Any]) -> None:
+    rule = data.get("group_payoff_rule")
+    if not isinstance(rule, dict) or not isinstance(rule.get("amounts"), dict):
+        return
+    amounts = rule.get("amounts") or {}
+    rule["amounts"] = None  # consumed here; `payoffs` holds the result
+    ids, canon = _player_actions(data)
+    n = len(ids)
+    counted_key = " ".join(str(rule.get("counted_action", "")).lower().split())
+    first = canon.get(ids[0], {}) if ids else {}
+    if n < 3 or len(first) != 2 or counted_key not in first:
+        return
+    counted = first[counted_key]
+    other = next(a for k, a in first.items() if k != counted_key)
+    own = _as_number(amounts.get("own_amount", 0)) or 0.0
+    per = _as_number(amounts.get("per_count_amount", 0)) or 0.0
+    bonus = _as_number(amounts.get("threshold_amount", 0)) or 0.0
+    threshold = amounts.get("threshold")
+    threshold = int(threshold) if _as_number(threshold) is not None else None
+    if threshold is not None and threshold <= 0:
+        threshold = None  # models write 0 for "no threshold"
+
+    def value(chose_counted: bool, total: int) -> float:
+        v = (own if chose_counted else 0.0) + per * total
+        if threshold is not None and total >= threshold:
+            v += bonus
+        return v
+
+    entries = [{"action": counted, "total": k, "value": value(True, k)} for k in range(1, n + 1)]
+    entries += [{"action": other, "total": k, "value": value(False, k)} for k in range(0, n)]
+    rule["counted_action"] = counted
+    rule["payoffs"] = entries
 
 
 class GameContext(BaseModel):
@@ -255,6 +385,10 @@ class GameContext(BaseModel):
     group_payoff_rule: Optional[GroupPayoffRule] = Field(
         default=None,
         description="Symmetric group games: payoff by own action and total number of players choosing the counted action"
+    )
+    payoff_components: Optional[List[PayoffComponent]] = Field(
+        default=None,
+        description="Separate amounts and the choices they depend on; code sums them into `payoffs`",
     )
     price_negotiation: Optional[PriceNegotiation] = Field(
         default=None,
@@ -398,6 +532,21 @@ class GameContext(BaseModel):
                     )
 
         data['coercion_warnings'] = warnings
+        return data
+
+    @model_validator(mode='before')
+    @classmethod
+    def build_payoffs_from_amounts(cls, data: Any) -> Any:
+        """
+        "LLM for language, code for math": when the parse lists the scenario's amounts
+        (payoff_components, or a group rule's amounts), the payoff table is computed here.
+        Hand-added totals were where misreadings happened (a cost applied to one outcome but
+        not another). A partial list is ignored rather than trusted.
+        """
+        if not isinstance(data, dict):
+            return data
+        _apply_payoff_components(data)
+        _apply_group_rule_amounts(data)
         return data
 
     @model_validator(mode='before')

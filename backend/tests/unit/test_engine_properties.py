@@ -143,7 +143,7 @@ def test_zero_sum_label_on_non_zero_sum_payoffs_still_solves():
     u1, u2 = _sym(3, 0, 5, 1)  # a PD the wording called zero-sum
     result = SolverFactory().solve(matrix_context(u1, u2), GameType.MATCHING_PENNIES)
     assert result.success
-    assert any("not zero-sum" in w for w in result.warnings)
+    assert result.equilibrium.strategies == {"player_1": "R1", "player_2": "C1"}  # mutual defection, the PD equilibrium
 
 
 @pytest.mark.parametrize("kind", sorted(ORDERINGS))

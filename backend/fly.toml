@@ -21,6 +21,7 @@ primary_region = "arn"  # Stockholm, Sweden
   HF_MODEL_ID = "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra"
   HF_MODEL_FALLBACKS = "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra,Qwen/Qwen3.5-9B:deepinfra"
   HF_TIMEOUT = "90"
+  HF_TOTAL_TIMEOUT = "120"  # one AI call, across the whole model chain
   HF_MAX_RETRIES = "3"
 
   # Rate Limiting
@@ -43,7 +44,7 @@ primary_region = "arn"  # Stockholm, Sweden
   force_https = true
   auto_stop_machines = true
   auto_start_machines = true
-  min_machines_running = 0
+  min_machines_running = 1  # first visitor never waits for a cold start
   processes = ["app"]
 
   [http_service.concurrency]

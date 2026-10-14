@@ -367,10 +367,13 @@ export function PayoffMatrix({
                     )}
                     {showDeviation && (
                       <span className="text-[9px] text-foreground-muted mt-0.5 block">
-                        Δ {[d1 !== null && d1 !== 0 ? `${d1 > 0 ? "+" : ""}${formatDisplayNumber(d1)}` : null, d2 !== null && d2 !== 0 ? `${d2 > 0 ? "+" : ""}${formatDisplayNumber(d2)}` : null]
+                        vs marked cell:{" "}
+                        {[
+                          d1 !== null && d1 !== 0 ? `${player1Label ?? "Row"} ${d1 > 0 ? "+" : ""}${formatDisplayNumber(d1)}` : null,
+                          d2 !== null && d2 !== 0 ? `${player2Label ?? "Column"} ${d2 > 0 ? "+" : ""}${formatDisplayNumber(d2)}` : null,
+                        ]
                           .filter(Boolean)
-                          .join(", ")}{" "}
-                        vs equilibrium
+                          .join(", ")}
                       </span>
                     )}
                   </div>

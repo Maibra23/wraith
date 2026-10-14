@@ -53,7 +53,7 @@ describe('RecommendationCard', () => {
       />
     )
     expect(screen.getByText('AI estimate, not verified')).toBeInTheDocument()
-    expect(screen.queryByText('Verified')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maths checked')).not.toBeInTheDocument()
   })
 
   it('shows low confidence for < 60%', () => {
@@ -61,9 +61,9 @@ describe('RecommendationCard', () => {
     expect(screen.getByText('Low confidence')).toBeInTheDocument()
   })
 
-  it('renders Verified badge when verified', () => {
+  it('renders the maths-checked badge when verified', () => {
     render(<RecommendationCard {...defaultProps} verificationStatus="verified" />)
-    expect(screen.getByText('Verified')).toBeInTheDocument()
+    expect(screen.getByText('Maths checked')).toBeInTheDocument()
   })
 
   it('renders Review needed badge when verification failed', () => {
@@ -85,7 +85,7 @@ describe('RecommendationCard', () => {
         verificationStatus="skipped"
       />
     )
-    expect(screen.queryByText('Verified')).not.toBeInTheDocument()
+    expect(screen.queryByText('Maths checked')).not.toBeInTheDocument()
     expect(screen.queryByText('Review needed')).not.toBeInTheDocument()
   })
 

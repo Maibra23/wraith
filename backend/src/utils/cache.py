@@ -10,6 +10,7 @@ from typing import Any, Optional
 # TTL in seconds
 TTL_ANALYSIS_RESULT = 60 * 60  # 1 hour
 TTL_LLM_RESPONSE = 60 * 10  # 10 minutes
+TTL_EXAMPLE_RESULT = 60 * 60 * 24 * 7  # 1 week; examples are fixed text with a fixed answer
 
 
 @dataclass

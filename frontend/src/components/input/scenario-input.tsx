@@ -21,9 +21,11 @@ interface ScenarioInputProps {
   showComplexityMeter?: boolean;
 }
 
-// Shorter, more focused placeholder
+// A realistic first-person example that shows the one essential ingredient: a value per outcome
 const DEFAULT_PLACEHOLDER =
-  "Example: Alice and Bob must decide whether to cooperate or compete. If both cooperate, each earns $50. If both compete, each earns $10. If one cooperates while the other competes, the competitor earns $80 and the cooperator earns $0.";
+  "Example: My roommate and I keep leaving the dishes. Each of us can clean now or wait for the other. " +
+  "If we both clean, we each rate it 6/10. If only one of us cleans, the cleaner gets 4 and the other gets 8. " +
+  "If neither cleans, we both get 0. Should I clean or wait?";
 
 // Validation thresholds
 const MIN_LENGTH = 10;
@@ -50,7 +52,7 @@ function detectElements(text: string): {
     /\b(and|vs\.?|versus)\b/i.test(text);
 
   // Actions: look for action-related words
-  const actionsDetected = /\b(choose|decide|can|option|strategy|action|cooperate|defect|accept|reject|bid|enter|stay|high|low)\b/i.test(text);
+  const actionsDetected = /\b(choose|decide|decides|whether|either|can|could|option|strategy|action|cooperate|defect|accept|reject|bid|offer|enter|stay|high|low|pay|go|wait|join|split|should)\b/i.test(text);
 
   // Payoffs: look for numeric values with context
   const payoffsDetected = /\$?\d+(\.\d+)?(%|k|m|points?|years?|dollars?)?/i.test(text) ||
@@ -74,7 +76,7 @@ function getValidationFeedback(value: string): {
   if (len === 0) {
     return {
       type: "empty",
-      message: "Start with: Who are the players? What can they do?",
+      message: "Start with: Who are the players? What can they do? What is each outcome worth?",
       icon: <Lightbulb className="h-3.5 w-3.5" />,
       color: "text-foreground-muted",
     };
@@ -92,7 +94,7 @@ function getValidationFeedback(value: string): {
   if (len < SHORT_LENGTH) {
     return {
       type: "short",
-      message: "Add more detail: payoffs, timing, alternatives",
+      message: "Add what each outcome is worth to each side (money, points or a 0-10 rating)",
       icon: <Info className="h-3.5 w-3.5" />,
       color: "text-foreground-muted",
     };
@@ -101,9 +103,9 @@ function getValidationFeedback(value: string): {
   if (!hasNumbers(value)) {
     return {
       type: "no-numbers",
-      message: "Tip: Numeric payoffs improve analysis accuracy",
-      icon: <Lightbulb className="h-3.5 w-3.5" />,
-      color: "text-blue-400",
+      message: "Add numbers: the answer is computed from what each outcome is worth (rough 0-10 ratings are fine)",
+      icon: <AlertCircle className="h-3.5 w-3.5" />,
+      color: "text-amber-400",
     };
   }
 
@@ -151,7 +153,6 @@ export function ScenarioInput({
 
   const feedback = getValidationFeedback(value);
   const elements = detectElements(value);
-  const elementCount = [elements.playersDetected, elements.actionsDetected, elements.payoffsDetected, elements.timingDetected].filter(Boolean).length;
   // Show complexity meter from first character for early guidance
   const showComplexityMeterUI = showComplexityMeterProp && value.trim().length >= 1;
 
@@ -229,9 +230,9 @@ export function ScenarioInput({
               ? "text-emerald-400 border-emerald-500/30 bg-emerald-500/5"
               : "text-foreground-muted/50 border-zinc-700/30"
           )}>
-            {elements.timingDetected ? "✓" : "○"} Timing
+            {elements.timingDetected ? "✓" : "○"} Timing (optional)
           </span>
-          {elementCount === 4 && (
+          {elements.playersDetected && elements.actionsDetected && elements.payoffsDetected && (
             <span className="text-[10px] text-emerald-400 ml-1">Complete!</span>
           )}
         </div>

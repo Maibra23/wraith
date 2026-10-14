@@ -30,7 +30,7 @@ from backend.src.models.game import (
 from backend.src.models.responses import Visualization
 from backend.src.models.responses import VisualizationPriority
 from backend.src.solvers.base import SolverResult
-from backend.src.solvers.payoff_matrix import PayoffMatrix, build_canonical_matrix
+from backend.src.solvers.payoff_matrix import PayoffMatrix
 
 if TYPE_CHECKING:
     from backend.src.llm.payoff_extractor import LLMPayoffExtractor
@@ -66,16 +66,15 @@ def _get_payoff_matrix_for_viz(
     context: GameContext,
 ) -> Optional[PayoffMatrix]:
     """
-    Build the same PayoffMatrix the solver uses: from_game_context first,
-    then canonical fallback. Use this to populate matrix visualization cells
-    so they match the solver and work when context.payoffs is empty or descriptive.
+    Build the same PayoffMatrix the solver uses, from the parsed payoffs only. Textbook
+    payoffs are never drawn: a chart must show the user's numbers or nothing.
     """
     if len(context.players) != 2:
         return None
     try:
         return PayoffMatrix.from_game_context(context)
     except ValueError:
-        return build_canonical_matrix(classification_name, context)
+        return None
 
 
 def _game_type_from_str(name: str) -> Optional[GameType]:

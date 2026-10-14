@@ -48,7 +48,8 @@
 **Step 1 — Parse (LLM):**
 - `LLMService.parse_scenario(scenario)` → `LocalLLMProvider.complete_json()` with `ParsePrompt`
 - Output: JSON matching `GameContext` (players, actions, payoffs, timing, information, outside_options, etc.)
-- Optional structures the solvers prefer when present: `group_payoff_rule` (3+ player games: payoff by own action and TOTAL number choosing the counted action), `price_negotiation` (buyer max / seller min), `signaling` (sender types, priors, payoff per type x message x response). Incomplete ones are dropped, never fatal.
+- Optional structures the solvers prefer when present: `group_payoff_rule` (3-10 player games: payoff by own action and TOTAL number choosing the counted action, or given as `amounts` that code expands), `payoff_components` (2-3 player simultaneous games: each fixed amount once, with the choices it depends on; code sums them into the table), `price_negotiation` (buyer max / seller min), `signaling` (sender types, priors, payoff per type x message x response). Incomplete ones are dropped, never fatal. Payoffs written as symbols ("x") are dropped with a warning.
+- The amounts instructions are left out of the prompt for "split a shared cost/gain" scenarios (they pulled those away from coalition values in live tests).
 - Optional payoff check against the text (`WRAITH_PAYOFF_AUDIT=off|warn|fix`, default off: measured unreliable at auto-fixing)
 - No numbers at all and no rule match -> HTTP 422 "Not enough detail" instead of a guessed game
 - PipelineContext records: num_players, num_payoffs
@@ -63,7 +64,7 @@
 - `SolverFactory.solve(context, game_type)` in `backend/src/solvers/factory.py`
 - Factory routes by GameType to: ZeroSumSolver, MatrixGameSolver, BargainingSolver (incl. ultimatum), ExtensiveFormSolver, CooperativeSolver, AuctionSolver, NPlayerGameSolver (public goods, commons, volunteer, minority)
 - Fallbacks: repeated games → matrix (stage game + folk-theorem cooperation threshold); signaling → extensive
-- Solvers never invent payoffs: when the parsed context lacks what a correct answer needs they fail with a reason, and HybridSolverFactory falls back to the LLM solver (marked unverified)
+- Solvers never invent payoffs (no textbook payoffs for incomplete tables): when the parsed context lacks what a correct answer needs they fail with a reason, and HybridSolverFactory falls back to the LLM solver (marked unverified). Every game type has an LLM fallback.
 - Returns `SolverResult` with equilibrium or bargaining_solution
 - PipelineContext records: solver_name
 
@@ -112,6 +113,8 @@
 2. **Visualizations** — VisualizationTabs: primary/secondary/advanced tabs; each tab routes by `type` to PayoffMatrix, LazyPayoffChart, GameTree, ParetoFrontier, StrategyTimeline, StrategySimplex, ShapleyBreakdown, BidStrategyChart
 3. **Explanation** — ExplanationPanel: 6 collapsible sections (Situation Summary, Recommended Action, Opponent's Perspective, Expected Outcome, Key Insights, Important Caveats) + Assumptions list
 4. **What-if Explorer** — AssumptionSliders: sliders from interactive_params; on change, calls refine → POST `/analyze/{id}/refine` → updates data and cache
+
+**Check our reading:** below the recommendation, every number read from the scenario (a table for two-player games). Editing one calls POST `/analyze/{id}/reading`, which re-solves with no AI call; the explanation is then flagged as written for the original numbers.
 
 **Warnings:** Shown in a separate card when `response.warnings` is non-empty (e.g., BATNA coercion, verification skipped).
 

@@ -12,8 +12,10 @@ import {
   cacheAnalysis,
   getCachedAnalysis,
   invalidateCache,
+  isUneditedExample,
   ApiError,
 } from '../api'
+import { SCENARIO_EXAMPLES } from '../scenario-examples'
 
 // Mock fetch globally
 const mockFetch = jest.fn()
@@ -78,9 +80,26 @@ describe('API Functions', () => {
         expect.objectContaining({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ scenario: validScenario }),
+          body: JSON.stringify({ scenario: validScenario, example: false }),
         })
       )
+    })
+
+    it('marks an unedited site example so the backend can reuse its result', async () => {
+      mockFetch.mockResolvedValueOnce({ ok: true, json: async () => mockResponse })
+      const text = SCENARIO_EXAMPLES[0].scenario
+
+      await analyzeScenario(`  ${text}
+`)
+
+      const body = JSON.parse(mockFetch.mock.calls[0][1].body)
+      expect(body).toEqual({ scenario: text.trim(), example: true })
+    })
+
+    it("treats an edited example as the user's own scenario", () => {
+      const text = SCENARIO_EXAMPLES[0].scenario
+      expect(isUneditedExample(text.replace(/\s+/g, '  '))).toBe(true)
+      expect(isUneditedExample(text + ' They also have a third option.')).toBe(false)
     })
 
     it('should return analysis result on success', async () => {

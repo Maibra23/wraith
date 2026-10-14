@@ -35,12 +35,24 @@ const CATEGORY_ICONS: Record<ScenarioCategory, LucideIcon> = {
   cooperative: Briefcase,
 };
 
+/** One line under each card title saying what kind of situation it is (not a repeat of the title). */
+const CATEGORY_DESCRIPTIONS: Record<ScenarioCategory, string> = {
+  classic_2x2: "Two sides choose at the same time",
+  bargaining: "Negotiating a price or a split",
+  sequential: "One side moves, the other responds",
+  repeated: "The same choice, again and again",
+  multiplayer: "A group choice where some may free-ride",
+  signaling: "One side knows something the other doesn't",
+  auction: "Bidding against others for one prize",
+  cooperative: "Sharing a cost or a gain fairly",
+};
+
 function toExampleScenario(e: ScenarioExample): ExampleScenario {
   return {
     id: e.id,
     title: e.label,
     icon: CATEGORY_ICONS[e.category],
-    description: e.label,
+    description: CATEGORY_DESCRIPTIONS[e.category],
     fullScenario: e.scenario,
   };
 }

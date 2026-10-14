@@ -106,8 +106,7 @@ def build_payoff_table(
         if rule_complete:
             # A complete rule is the parser's direct statement of the game; profile lists
             # are long and error-prone, so the rule wins where they disagree
-            f = dict(rule)
-            warnings.append("Payoffs taken from the group payoff rule (own choice × how many others choose each action).")
+            f = dict(rule)  # (no user-facing note: "Check our reading" shows the rule itself)
         else:
             for k, v in rule.items():
                 f.setdefault(k, v)
@@ -120,6 +119,8 @@ def build_payoff_table(
             + f" ({len(missing)} situation(s) undescribed)."
         )
     table = {prof: [f[key(prof, i)] for i in range(n)] for prof in all_profiles}
+    if rule_complete:
+        return pids, actions, table, []  # nothing was filled in: the rule gives every situation
     return pids, actions, table, warnings or [
         "Symmetric game: payoffs for unlisted orderings of the same choices were filled "
         "in from the listed ones."
@@ -308,13 +309,26 @@ class NPlayerGameSolver(SolverBase):
                 error_message="No equilibrium found.",
             )
 
-        # Primary: the best symmetric pure equilibrium (everyone does the same thing),
-        # else the symmetric mixed one (asymmetric pure equilibria need players to agree
-        # in advance on who does what), else the best pure equilibrium.
+        # Primary: the best symmetric pure equilibrium (everyone does the same thing), else the
+        # best pure one that needs the group to agree who does what ("exactly 3 of 5 go"): that
+        # is advice people can act on, unlike "go with probability 79%", which stays listed as
+        # an alternative for groups that can't coordinate.
         sym_pure = [e for e in equilibria if e.is_pure_strategy and len(set(e.strategies.values())) == 1]
+        pure_eqs = [e for e in equilibria if e.is_pure_strategy]  # best total payoff first
         sym_mixed = [e for e in equilibria if not e.is_pure_strategy]
-        primary = (sym_pure or sym_mixed or equilibria)[0]
-        others = [e for e in equilibria if e is not primary]
+        primary = (sym_pure or pure_eqs or sym_mixed or equilibria)[0]
+        # ...unless everyone doing the same is worse for the group than a coordinated outcome
+        # (streetlights: all staying home pays 0, three going pays the group 440)
+        if sym_pure and pure_eqs and sum(pure_eqs[0].payoffs.values()) > sum(sym_pure[0].payoffs.values()) + 1e-9:
+            primary = pure_eqs[0]
+        if primary.is_pure_strategy and len(set(primary.strategies.values())) > 1:
+            counts = Counter(primary.strategies.values())
+            primary = primary.model_copy(update={"stability_explanation": (
+                "Stable once the group agrees in advance who does what ("
+                + ", ".join(f"{c} of {n} choose '{a}'" for a, c in counts.most_common())
+                + "): no one gains by switching alone."
+            )})
+        others = [e for e in equilibria if e.strategies != primary.strategies or e.payoffs != primary.payoffs]
         summary = f"{len(pure)} pure-strategy equilibri{'um' if len(pure) == 1 else 'a'}"
         if mixed:
             summary += f" and {len(mixed)} symmetric mixed equilibri{'um' if len(mixed) == 1 else 'a'}"

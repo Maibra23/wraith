@@ -94,10 +94,15 @@ def test_repeated_examples_report_cooperation_threshold():
 def test_volunteer_dilemma_mixed_and_pure_equilibria():
     _, _, result = _run("classmates-volunteer")
     assert result.success
-    # Volunteer pays 40 for sure; waiting pays 60 unless nobody volunteers:
-    # 40 = 60 * (1 - (1-p)^2)  ->  p = 1 - sqrt(1/3)
-    assert "42%" in result.equilibrium.strategies["player_1"]
-    assert result.equilibrium.payoffs["player_1"] == pytest.approx(40.0)
+    # Lead with the actionable answer: agree that exactly one of the three volunteers
+    lead = result.equilibrium
+    assert lead.is_pure_strategy and list(lead.strategies.values()).count("Volunteer") == 1
+    assert "agrees in advance" in lead.stability_explanation and "1 of 3 choose 'Volunteer'" in lead.stability_explanation
+    # The symmetric mixed one stays listed. Volunteer pays 40 for sure; waiting pays 60 unless
+    # nobody volunteers: 40 = 60 * (1 - (1-p)^2)  ->  p = 1 - sqrt(1/3)
+    mixed = next(e for e in result.all_equilibria if not e.is_pure_strategy)
+    assert "42%" in mixed.strategies["player_1"]
+    assert mixed.payoffs["player_1"] == pytest.approx(40.0)
     pure = [e for e in result.all_equilibria if e.is_pure_strategy]
     assert len(pure) == 3  # exactly one volunteer, any of the three
     assert all(list(e.strategies.values()).count("Volunteer") == 1 for e in pure)

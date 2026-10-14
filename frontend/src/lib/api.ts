@@ -1,5 +1,6 @@
 import { API_URL } from "@/lib/constants";
 import type { AnalysisResult } from "@/types/analysis";
+import { SCENARIO_EXAMPLES } from "@/lib/scenario-examples";
 
 export class ApiError extends Error {
   constructor(
@@ -90,13 +91,22 @@ async function handleResponse<T>(res: Response, parse: (res: Response) => Promis
   throw new ApiError(res.status, message, isRetryable(res.status), code);
 }
 
+const normalize = (text: string) => text.trim().split(/\s+/).join(" ");
+const EXAMPLE_TEXTS = new Set(SCENARIO_EXAMPLES.map((e) => normalize(e.scenario)));
+
+/** True when the text is one of the site's examples, unedited (the backend can reuse its result). */
+export function isUneditedExample(scenario: string): boolean {
+  return EXAMPLE_TEXTS.has(normalize(scenario));
+}
+
 export async function analyzeScenario(scenario: string): Promise<AnalysisResult> {
+  const trimmed = scenario.trim();
   const res = await fetchWithRetry(
     `${API_URL}/analyze/`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ scenario: scenario.trim() }),
+      body: JSON.stringify({ scenario: trimmed, example: isUneditedExample(trimmed) }),
     },
     1,
     TIMEOUTS.analyze
@@ -170,6 +180,24 @@ export async function getAnalysis(sessionId: string): Promise<AnalysisResult> {
     }
     throw err;
   }
+}
+
+/** Correct numbers misread from the scenario; the backend re-solves without an AI call. */
+export async function correctReading(
+  sessionId: string,
+  values: Record<string, number>
+): Promise<AnalysisResult> {
+  const res = await fetchWithRetry(
+    `${API_URL}/analyze/${sessionId}/reading`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ values }),
+    },
+    0,
+    TIMEOUTS.get
+  );
+  return handleResponse(res, (r) => r.json());
 }
 
 export async function refineAnalysis(

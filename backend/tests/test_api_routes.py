@@ -65,8 +65,10 @@ def client() -> Generator[TestClient, None, None]:
             new_callable=AsyncMock,
             return_value=mock_provider,
         ),
+        # main.py loads the developer's .env; API keys there would turn every route into a 401.
+        patch("backend.src.api.middleware.auth.VALID_API_KEYS", set()),
     ]
-    with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5]:
+    with patches[0], patches[1], patches[2], patches[3], patches[4], patches[5], patches[6]:
         with TestClient(app, raise_server_exceptions=False) as c:
             yield c
 
@@ -1064,3 +1066,60 @@ class TestIntegrationScenarios:
         for path in paths:
             response = client.options(path)
             assert response.status_code == 200, f"OPTIONS failed for {path}"
+
+
+class TestExampleResultCache:
+    """Suggestion 2: an unedited site example is analysed once and then shared."""
+
+    @pytest.fixture
+    def counting_setup(self, mock_analysis_result: AnalysisResult):
+        from backend.src.api.dependencies import get_provider, get_session_store
+        from backend.src.utils.cache import SimpleCache, get_analysis_cache
+        from backend.src.api.middleware import limiter
+
+        limiter.reset()  # earlier tests in this module use up the 10/minute analyze limit
+
+        calls = {"analyze": 0}
+
+        async def _analyze(_scenario: str):
+            calls["analyze"] += 1
+            return mock_analysis_result
+
+        analyzer = MagicMock()
+        analyzer.analyze = _analyze
+        store = MagicMock()
+        cache = SimpleCache()
+
+        async def _get_analyzer():
+            return analyzer
+
+        app.dependency_overrides[get_analyzer] = _get_analyzer
+        app.dependency_overrides[get_session_store] = lambda: store
+        app.dependency_overrides[get_analysis_cache] = lambda: cache
+        app.dependency_overrides[get_provider] = create_mock_provider
+        yield calls, store
+        for dep in (get_analyzer, get_session_store, get_analysis_cache, get_provider):
+            app.dependency_overrides.pop(dep, None)
+
+    def test_example_is_analysed_once_with_a_new_session_each_time(
+        self, client: TestClient, valid_scenario: str, counting_setup
+    ):
+        calls, store = counting_setup
+        first = client.post("/analyze/", json={"scenario": valid_scenario, "example": True})
+        second = client.post("/analyze/", json={"scenario": "  " + valid_scenario + "  ", "example": True})
+        assert first.status_code == second.status_code == 200
+        assert calls["analyze"] == 1
+        ids = {first.json()["analysis_id"], second.json()["analysis_id"]}
+        assert len(ids) == 2  # each visitor can correct the reading independently
+        saved_ids = {c.args[0].session_id for c in store.save.call_args_list}
+        assert ids <= saved_ids
+        assert {k: v for k, v in first.json().items() if k != "analysis_id"} == \
+               {k: v for k, v in second.json().items() if k != "analysis_id"}
+
+    def test_own_scenarios_are_never_shared(
+        self, client: TestClient, valid_scenario: str, counting_setup
+    ):
+        calls, _ = counting_setup
+        for _ in range(2):
+            assert client.post("/analyze/", json={"scenario": valid_scenario}).status_code == 200
+        assert calls["analyze"] == 2

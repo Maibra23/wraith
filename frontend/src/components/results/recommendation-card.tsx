@@ -38,6 +38,10 @@ interface RecommendationCardProps {
   onEquilibriumHover?: (equilibrium: EquilibriumResult | null) => void;
   /** When true, use print-optimized (white background) styling. */
   printMode?: boolean;
+  /** Other stable outcomes the solver found, best first */
+  otherEquilibria?: EquilibriumResult[];
+  /** Why the recommended outcome is stable, in plain words */
+  equilibriumNote?: string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -193,11 +197,6 @@ function formatExpectedOutcome(
       const entries = Object.entries(parsed);
       if (entries.length === 0) return outcome;
 
-      const values = entries.map(([, v]) => v);
-      const maxVal = Math.max(...values);
-      const minVal = Math.min(...values);
-      const allEqual = maxVal === minVal;
-
       return (
         <div className="space-y-2">
           <div className="flex flex-wrap gap-2">
@@ -212,12 +211,6 @@ function formatExpectedOutcome(
               </span>
             ))}
           </div>
-          {entries.length === 2 && !allEqual && (
-            <p className={cn("text-xs", !printMode && "text-foreground-muted")} style={mutedStyle}>
-              {formatPlayerName(entries.find(([, v]) => v === maxVal)?.[0] ?? "", playerLabels)} comes out ahead by{" "}
-              <span className="font-medium tabular-nums" style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{formatDisplayNumber(maxVal - minVal)}</span>
-            </p>
-          )}
         </div>
       );
     } catch {
@@ -307,6 +300,63 @@ function EquilibriumRow({ eq, playerLabels, printMode }: { eq: EquilibriumResult
 }
 
 /* ------------------------------------------------------------------ */
+/*  Other stable outcomes                                              */
+/* ------------------------------------------------------------------ */
+
+/** One line per outcome; group games are summarized by head count ("3 choose 'Go', 2 choose 'Stay'"). */
+export function summarizeOutcome(eq: EquilibriumResult, playerLabels?: Record<string, string>): string {
+  const entries = Object.entries(eq.strategies ?? {});
+  if (entries.length >= 3) {
+    const counts = new Map<string, number>();
+    for (const [, a] of entries) counts.set(a, (counts.get(a) ?? 0) + 1);
+    if (counts.size === 1) return `Everyone: ${entries[0][1]}`;
+    return [...counts.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .map(([a, c]) => `${c} choose '${a}'`)
+      .join(", ");
+  }
+  return entries.map(([p, a]) => `${formatPlayerName(p, playerLabels)}: ${a}`).join(" · ");
+}
+
+function OtherOutcomes({
+  outcomes,
+  playerLabels,
+  printMode,
+}: {
+  outcomes: EquilibriumResult[];
+  playerLabels?: Record<string, string>;
+  printMode?: boolean;
+}) {
+  // Group games list the same head count once ("2 choose 'Go'..." for every pair of people)
+  const seen = new Map<string, number>();
+  for (const eq of outcomes) {
+    const line = summarizeOutcome(eq, playerLabels);
+    seen.set(line, (seen.get(line) ?? 0) + 1);
+  }
+  const lines = [...seen.entries()].slice(0, 4);
+  const muted = printMode ? { color: PRINT_COLORS.text.muted } : undefined;
+  return (
+    <div>
+      <p className={cn("text-xs font-medium uppercase tracking-wider mb-1.5", !printMode && "text-foreground-muted")} style={muted}>
+        Other stable outcomes
+      </p>
+      <ul className="space-y-1">
+        {lines.map(([line, n]) => (
+          <li key={line} className={cn("text-sm", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
+            {line}
+            {n > 1 && (
+              <span className={cn("ml-1 text-xs", !printMode && "text-foreground-muted")} style={muted}>
+                ({n} ways, depending on who)
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ */
 /*  Verification badge                                                 */
 /* ------------------------------------------------------------------ */
 
@@ -320,10 +370,14 @@ function VerificationBadge({ status, scope, printMode }: { status?: Verification
         transition={{ duration: 0.3, delay: 0.2 }}
         className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium", !printMode && "border-success/50 bg-success/10 text-success")}
         style={printMode ? { borderColor: PRINT_COLORS.accent.success, backgroundColor: "#d1fae5", color: PRINT_COLORS.accent.success } : undefined}
-        title={scope ? `Scope: ${scope.replace(/_/g, " ")}` : undefined}
+        title={
+          "The answer was checked mathematically against the numbers in \"Check our reading\". " +
+          "That checks the maths, not how your text was read, so glance at those numbers too." +
+          (scope ? ` (Check: ${scope.replace(/_/g, " ")})` : "")
+        }
       >
         <CheckCircle2 className="h-3.5 w-3.5" />
-        Verified
+        Maths checked
       </motion.span>
     );
   }
@@ -404,6 +458,8 @@ export function RecommendationCard({
   playerLabels,
   onEquilibriumHover,
   printMode = false,
+  otherEquilibria,
+  equilibriumNote,
 }: RecommendationCardProps) {
   const confidencePct = Math.round(confidence * 100);
   const band = getConfidenceBand(confidence);
@@ -455,7 +511,7 @@ export function RecommendationCard({
           return (
             <div>
               <p className={cn("text-xs font-medium uppercase tracking-wider mb-1.5", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
-                Rationale
+                Recommended move
               </p>
               {splitBadges}
             </div>
@@ -464,7 +520,7 @@ export function RecommendationCard({
         return (
           <div>
             <p className={cn("text-xs font-medium uppercase tracking-wider mb-1.5", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
-              Rationale
+              Recommended move
             </p>
             <p className={cn("text-sm leading-relaxed", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
               {remainingText}
@@ -480,7 +536,17 @@ export function RecommendationCard({
             Equilibrium
           </p>
           <EquilibriumRow eq={equilibrium} playerLabels={playerLabels} printMode={printMode} />
+          {equilibriumNote && (
+            <p className={cn("mt-2 text-xs leading-relaxed", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
+              {equilibriumNote}
+            </p>
+          )}
         </div>
+      )}
+
+      {/* Other stable outcomes (e.g. a different person volunteers, or the mixed version) */}
+      {otherEquilibria && otherEquilibria.length > 0 && (
+        <OtherOutcomes outcomes={otherEquilibria} playerLabels={playerLabels} printMode={printMode} />
       )}
 
       {/* Expected outcome with player payoff badges (3c) */}

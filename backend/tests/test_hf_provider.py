@@ -198,7 +198,7 @@ class TestThinkingControls:
         provider = HFServerlessProvider(config=config)
         payloads = []
 
-        def _post(url, json):
+        def _post(url, json, **kwargs):
             payloads.append(json)
             resp = MagicMock()
             if json["model"] != chain[2]:
@@ -242,3 +242,120 @@ def test_model_chain_is_deepinfra_only(monkeypatch):
         main = re.search(r'^\s*HF_MODEL_ID\s*=\s*"?([^"\n]+)"?', text, re.M).group(1).strip()
         backups = re.search(r'^\s*HF_MODEL_FALLBACKS\s*=\s*"?([^"\n]+)"?', text, re.M).group(1).strip()
         assert [main, *backups.split(",")] == expected, rel
+
+
+def _cfg(**overrides) -> HFConfig:
+    base = dict(
+        token="hf_test",
+        token_fallback="",
+        model_id="Qwen/A:deepinfra",
+        fallback_ids=["Qwen/B:deepinfra", "Qwen/C:deepinfra"],
+        model_suffix="",
+        base_url="https://router.huggingface.co",
+        timeout_seconds=90.0,
+        max_retries=2,
+    )
+    base.update(overrides)
+    return HFConfig(**base)
+
+
+def _ok_response(text: str = "ok") -> MagicMock:
+    resp = MagicMock()
+    resp.raise_for_status = MagicMock()
+    resp.json.return_value = {"choices": [{"message": {"content": text}}]}
+    return resp
+
+
+def _fake_clock(*values: float):
+    """Stand-in for the provider's `time` module: returns the given readings, then the last one."""
+    readings = list(values)
+    fake = MagicMock()
+    fake.monotonic.side_effect = lambda: readings.pop(0) if len(readings) > 1 else readings[0]
+    return patch("backend.src.llm.hf_serverless_provider.time", fake)
+
+
+def _status_error(code: int) -> httpx.HTTPStatusError:
+    request = httpx.Request("POST", "https://router.huggingface.co/v1/chat/completions")
+    return httpx.HTTPStatusError(f"{code}", request=request, response=httpx.Response(code, request=request))
+
+
+class TestTotalTimeBudget:
+    """Suggestion 6: one call can't spend 3 x 90s walking the model chain."""
+
+    def test_config_reads_budget_from_env(self, monkeypatch):
+        monkeypatch.setenv("HF_TOTAL_TIMEOUT", "45")
+        assert HFConfig.from_env().total_timeout_seconds == 45.0
+        monkeypatch.delenv("HF_TOTAL_TIMEOUT")
+        assert HFConfig.from_env().total_timeout_seconds == 120.0
+
+    def test_each_model_gets_only_the_time_left(self):
+        provider = HFServerlessProvider(config=_cfg(total_timeout_seconds=100.0))
+        client = MagicMock()
+        client.post = AsyncMock(side_effect=[httpx.ReadTimeout("slow"), _ok_response("hi")])
+        with patch.object(provider, "_ensure_client", new_callable=AsyncMock, return_value=client), \
+             _fake_clock(0.0, 0.0, 70.0):  # deadline set, model A starts, model B starts
+            assert _run(provider.complete("x")) == "hi"
+        timeouts = [c.kwargs["timeout"] for c in client.post.call_args_list]
+        assert timeouts == [90.0, 30.0]
+
+    def test_chain_stops_when_budget_is_spent(self):
+        provider = HFServerlessProvider(config=_cfg(total_timeout_seconds=100.0))
+        client = MagicMock()
+        client.post = AsyncMock(side_effect=httpx.ReadTimeout("slow"))
+        with patch.object(provider, "_ensure_client", new_callable=AsyncMock, return_value=client), \
+             _fake_clock(0.0, 0.0, 99.5):
+            with pytest.raises(httpx.TimeoutException):
+                _run(provider.complete("x"))
+        assert client.post.call_count == 1  # models B and C never tried
+
+
+class TestHealthReflectsRealCalls:
+    """Suggestion 4: /health must notice an outage instead of remembering the first success."""
+
+    def _provider_with(self, side_effect) -> tuple:
+        provider = HFServerlessProvider(config=_cfg(fallback_ids=[]))
+        client = MagicMock()
+        client.post = AsyncMock(side_effect=side_effect)
+        return provider, client
+
+    def test_failure_after_success_turns_unhealthy(self):
+        provider, client = self._provider_with([_ok_response(), _status_error(402)])
+        with patch.object(provider, "_ensure_client", new_callable=AsyncMock, return_value=client):
+            _run(provider.complete("x"))
+            assert _run(provider.health_check()) is True
+            with pytest.raises(httpx.HTTPStatusError):
+                _run(provider.complete("x"))
+            assert _run(provider.health_check()) is False
+        assert "402" in provider.get_status()["last_error"]
+        assert client.post.call_count == 2  # health used the real calls, no probe
+
+    def test_recovery_clears_the_failure(self):
+        provider, client = self._provider_with([_status_error(503), _ok_response()])
+        with patch.object(provider, "_ensure_client", new_callable=AsyncMock, return_value=client):
+            with pytest.raises(httpx.HTTPStatusError):
+                _run(provider.complete("x"))
+            _run(provider.complete("x"))
+            assert _run(provider.health_check()) is True
+        assert provider.get_status()["last_error"] is None
+
+    def test_probes_when_nothing_recent_and_caches_the_answer(self):
+        provider, client = self._provider_with([_ok_response()])
+        with patch.object(provider, "_ensure_client", new_callable=AsyncMock, return_value=client):
+            assert _run(provider.health_check()) is True
+            assert _run(provider.health_check()) is True
+        assert client.post.call_count == 1
+
+    def test_stale_success_is_rechecked(self):
+        provider, client = self._provider_with([_ok_response(), _status_error(402)])
+        with patch.object(provider, "_ensure_client", new_callable=AsyncMock, return_value=client):
+            assert _run(provider.health_check()) is True
+            provider._last_success_at -= 10_000  # long ago
+            assert _run(provider.health_check()) is False
+        assert client.post.call_count == 2
+
+    def test_no_token_is_unhealthy_without_a_call(self):
+        provider, client = self._provider_with([_ok_response()])
+        provider._config = _cfg(token="")
+        with patch.object(provider, "_ensure_client", new_callable=AsyncMock, return_value=client):
+            assert _run(provider.health_check()) is False
+        client.post.assert_not_called()

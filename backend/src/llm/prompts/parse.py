@@ -3,11 +3,30 @@
 from __future__ import annotations
 
 import json
+import re
 from typing import Any, Dict, List
 
 from .base import PromptTemplate
 from .schemas import GAME_CONTEXT_SCHEMA
 from ...utils.sanitize import wrap_user_input
+
+
+# The "amounts" instructions (group rule amounts, payoff_components) fix misread costs in choice
+# games, but measured live they pull "split a shared cost fairly" scenarios toward join-or-not choice
+# games instead of the coalition values those need. They are left out for such scenarios.
+_AMOUNTS_BLOCK = re.compile(r"\[AMOUNTS\]\n(.*?)\[/AMOUNTS\]\n", re.DOTALL)
+_COST_SHARING = re.compile(
+    # the money is what gets split: "split the cost", "share the $50 bill", "splitting the cost of a couch"
+    r"\b(split|splitting|share|sharing|divide|dividing|allocate|allocating)\s+(?:(?:the|a|an|our|their|this|"
+    r"that|its|total|shared|joint|monthly|yearly)\s+)*(?:\$|(?:cost|costs|bill|bills|price|fee|fees|"
+    r"subscription|rent|profit|profits|surplus|savings|gains?)\b)"
+    r"|\bfair(ly)?\s+(split|share|divide|allocat)|\bcoalitions?\b|\bjoint venture\b|\bshapley\b",
+    re.IGNORECASE,
+)
+
+
+def _is_cost_sharing(scenario: str) -> bool:
+    return bool(_COST_SHARING.search(scenario or ""))
 
 
 class ParsePrompt(PromptTemplate):
@@ -105,7 +124,7 @@ Extract into JSON with these fields:
    - When a large group of identical people decide (more than 10, e.g. "100 people", "every farmer"),
      list only 3 representative players ("Person 1", "Person 2", "Person 3"), state the real group size
      and its payoff rule in constraints, and set group_payoff_rule (field 12) to null. Never list more
-     than 10 players.
+     than 10 players. Groups of 10 or fewer list every member (five neighbors = player_1 ... player_5).
 
 3. actions: Object mapping player IDs to their available actions. REQUIRED for every player.
    - For simultaneous games: each player's list of strategies (e.g. High/Low, Cooperate/Defect).
@@ -131,6 +150,10 @@ Extract into JSON with these fields:
      combination of actions has a payoff.
    - For VOTING games: list every group of players as a coalition identifier with value 1 if that group
      has enough votes to win on its own and 0 if it does not (e.g. 50%+30% passes a majority vote -> 1).
+   - SPLITTING A SHARED COST OR GAIN FAIRLY (towns sharing a plant, friends sharing a subscription,
+     firms in a joint venture) is a coalition game, NOT a choice game: never use actions like "Join" /
+     "Build alone" for it. Use the coalition format in the next point, with what each group would pay
+     or earn on its own (a cost is negative).
    - For COALITION / COST-SHARING / VOTING games: include payoffs where outcome is the COALITION IDENTIFIER and value is the coalition value v(S). Use player IDs or labels: e.g. "player_1", "player_2", "player_1,player_2" for v({{1}}), v({{2}}), v({{1,2}}). Example: {{"player": "player_1", "outcome": "player_1,player_2", "value": 100, "unit": "USD"}} for the full coalition value. This allows Shapley value and power index calculations.
    Leave as empty array [] if no payoffs are explicitly stated.
 
@@ -161,6 +184,14 @@ Extract into JSON with these fields:
     Example: with 4 farmers, "with three contributors yields are $200" and contributing costs $100 gives
     Contribute total 3 = 200 - 100 = 100 and Skip total 3 = 200 (the skipper is not one of the three,
     pays nothing and still gets the yield). Work out every value from the scenario's rules this way.
+[AMOUNTS]
+    PREFERRED when the rule fits: give "amounts" instead of listing payoffs, and code works out every case:
+    {{"counted_action": "Volunteer", "payoffs": [], "amounts": {{"own_amount": -10, "per_count_amount": 0,
+      "threshold": 1, "threshold_amount": 30}}}}
+    own_amount = added for choosing the counted action (a cost is negative); per_count_amount = added
+    to EVERY player for each player who chooses the counted action; threshold / threshold_amount = added
+    to every player once at least that many choose it (e.g. "fixed only if at least 3 attend").
+[/AMOUNTS]
     Set to null for other games, and ALWAYS null when the group has more than 10 people (e.g. 100 people
     going to a bar): the list would be too long, so write the rule in constraints instead.
 
@@ -180,6 +211,20 @@ Extract into JSON with these fields:
     Messages are the sender's actions and responses the receiver's actions from field 3. If the prior is
     not stated, split it equally. If payoffs are only described in words, use the 0-10 scale. Set to null otherwise.
 
+[AMOUNTS]
+15. payoff_components: ONLY for 2 or 3 players who each make ONE choice at the same time, when the
+    scenario gives separate FIXED amounts (a fee, a cost, a fine, a reward) instead of what each side
+    ends up with. If it states the outcome totals ("if both advertise they each make $3,000"), copy
+    those totals into payoffs and set this to null; never split a stated total into parts. Otherwise do
+    not add the amounts up yourself: leave "payoffs" empty and list each amount once; code adds them up
+    for every combination of choices.
+    {{"player": "player_2", "amount": -10, "when": {{"player_2": "Inspect"}}, "label": "cost of inspecting"}}
+    "when" = the choices the amount depends on (leave out players whose choice doesn't matter; {{}} =
+    always, e.g. money a player starts with). Costs and fines are negative. Every player needs at least
+    one amount. Set to null for turn-based games, amounts that depend on other amounts ("returns half of
+    what was sent"), cost-sharing, coalitions, votes and auctions.
+
+[/AMOUNTS]
 Every "value" must be a plain number you have already worked out (write 20000, never 30000 - 10000).
 If the scenario gives no number for an outcome (e.g. it depends on an offer the user has not chosen yet),
 leave that payoff out; never write a letter or formula such as "x" or "1000 - x" as a value.
@@ -375,14 +420,8 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
                 "ambiguities": [],
                 "group_payoff_rule": {
                     "counted_action": "Call",
-                    "payoffs": [
-                        {"action": "Call", "total": 1, "value": 20},
-                        {"action": "Call", "total": 2, "value": 20},
-                        {"action": "Call", "total": 3, "value": 20},
-                        {"action": "Wait", "total": 0, "value": 0},
-                        {"action": "Wait", "total": 1, "value": 30},
-                        {"action": "Wait", "total": 2, "value": 30},
-                    ],
+                    "payoffs": [],
+                    "amounts": {"own_amount": -10, "per_count_amount": 0, "threshold": 1, "threshold_amount": 30},
                 },
             },
         },
@@ -517,7 +556,10 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
         scenario = kwargs.get("scenario", "")
         # Wrap user input in XML tags for prompt injection protection
         wrapped_scenario = wrap_user_input(scenario, sanitize=True)
-        return self.USER_PROMPT_TEMPLATE.format(scenario=wrapped_scenario)
+        template = _AMOUNTS_BLOCK.sub(
+            "" if _is_cost_sharing(scenario) else r"\1", self.USER_PROMPT_TEMPLATE
+        )
+        return template.format(scenario=wrapped_scenario)
 
     @property
     def output_schema(self) -> Dict[str, Any]:

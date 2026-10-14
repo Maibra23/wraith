@@ -63,11 +63,33 @@ GAME_CONTEXT_SCHEMA: Dict[str, Any] = {
         "constraints": {"type": "array", "items": {"type": "string"}},
         "confidence": {"type": "number", "minimum": 0, "maximum": 1},
         "ambiguities": {"type": "array", "items": {"type": "string"}},
+        "payoff_components": {
+            "type": ["array", "null"],
+            "items": {
+                "type": "object",
+                "required": ["player", "amount"],
+                "properties": {
+                    "player": {"type": "string"},
+                    "amount": {"type": "number"},
+                    "when": {"type": "object", "additionalProperties": {"type": "string"}},
+                    "label": {"type": "string"},
+                },
+            },
+        },
         "group_payoff_rule": {
             "type": ["object", "null"],
-            "required": ["counted_action", "payoffs"],
+            "required": ["counted_action"],
             "properties": {
                 "counted_action": {"type": "string"},
+                "amounts": {
+                    "type": ["object", "null"],
+                    "properties": {
+                        "own_amount": {"type": "number"},
+                        "per_count_amount": {"type": "number"},
+                        "threshold": {"type": ["integer", "null"], "minimum": 0},
+                        "threshold_amount": {"type": "number"},
+                    },
+                },
                 "payoffs": {
                     "type": "array",
                     "items": {

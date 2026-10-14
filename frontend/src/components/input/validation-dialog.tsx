@@ -26,28 +26,22 @@ interface ValidationDialogProps {
 
 const VALIDATION_ITEMS = [
   {
+    key: "payoffsDetected" as const,
+    label: "What each outcome is worth",
+    description: "Numbers the answer is computed from",
+    suggestion: "Give money, points or a 0-10 rating for each outcome, e.g. 'If we both clean, we each rate it 6; if only I clean, I get 4 and they get 8.'",
+  },
+  {
     key: "playersDetected" as const,
-    label: "Players identified",
-    description: "Who is making decisions?",
-    suggestion: "Add names like 'Alice and Bob' or 'Company A and Company B'",
+    label: "Who is deciding",
+    description: "The people or organisations involved",
+    suggestion: "Name the sides, e.g. 'my roommate and I' or 'our firm and a competitor'",
   },
   {
     key: "actionsDetected" as const,
-    label: "Actions mentioned",
-    description: "What can each player do?",
-    suggestion: "Add choices like 'cooperate or defect' or 'high price or low price'",
-  },
-  {
-    key: "payoffsDetected" as const,
-    label: "Numeric payoffs",
-    description: "What does each outcome yield?",
-    suggestion: "Add values like '$50 each' or 'Player 1 gets 10, Player 2 gets 5'",
-  },
-  {
-    key: "timingDetected" as const,
-    label: "Timing specified",
-    description: "When do players decide?",
-    suggestion: "Add 'simultaneously', 'one after another', or 'repeated'",
+    label: "The choices",
+    description: "What each side can do",
+    suggestion: "Say what each side can choose, e.g. 'clean now or wait'",
   },
 ];
 
@@ -82,7 +76,7 @@ export function ValidationDialog({
                 allPassed ? "text-emerald-400" : "text-amber-400"
               )} />
               <h2 className="text-lg font-semibold text-foreground">
-                Pre-analysis Check
+                Add what each outcome is worth
               </h2>
             </div>
             <button
@@ -117,7 +111,7 @@ export function ValidationDialog({
                       "text-sm font-medium",
                       passed ? "text-emerald-400" : "text-amber-400"
                     )}>
-                      {passed ? item.label : `${item.label} - could improve`}
+                      {passed ? item.label : `${item.label}: missing`}
                     </p>
                     {!passed && (
                       <p className="text-xs text-foreground-muted mt-0.5">
@@ -136,14 +130,11 @@ export function ValidationDialog({
               <p className="text-emerald-400">
                 Your scenario looks complete. Ready to analyze!
               </p>
-            ) : hasWarnings ? (
-              <p>
-                {passedCount} of 4 elements detected. You can continue anyway, but adding
-                missing details may improve analysis accuracy.
-              </p>
             ) : (
-              <p className="text-amber-400">
-                Your scenario may be too brief. Consider adding more details.
+              <p>
+                The answer is computed from numbers, so a scenario without any usually comes back
+                asking for them. Rough values are fine: a 0-10 rating per outcome works.
+                {hasWarnings && passedCount < VALIDATION_ITEMS.length - 1 && " Naming the sides and their choices helps too."}
               </p>
             )}
           </div>
@@ -199,7 +190,7 @@ export function validateScenario(text: string): ValidationResult {
   const playersDetected = /\b(player|firm|company|bidder|party|alice|bob|buyer|seller|you|opponent|i |we )\b/i.test(text) ||
     /\b(and|vs\.?|versus)\b/i.test(text);
 
-  const actionsDetected = /\b(choose|decide|can|option|strategy|action|cooperate|defect|accept|reject|bid|enter|stay|high|low)\b/i.test(text);
+  const actionsDetected = /\b(choose|decide|decides|whether|either|can|could|option|strategy|action|cooperate|defect|accept|reject|bid|offer|enter|stay|high|low|pay|go|wait|join|split|should)\b/i.test(text);
 
   const payoffsDetected = /\$?\d+(\.\d+)?(%|k|m|points?|years?|dollars?)?/i.test(text) ||
     /\b(earns?|gets?|receives?|wins?|loses?|payoff|profit|cost|value)\b.*\d/i.test(text);
