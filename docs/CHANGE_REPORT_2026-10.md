@@ -413,4 +413,6 @@ On 14 Oct the Hugging Face account ran out of inference credits, and every analy
 - [x] Deploy Fixes 7 and 8 to Fly (`a683fcb`); the frontend deploys from `master`
 - [x] Confirm `/health` shows `last_error` and the machine stays running (`min_machines_running = 1`)
 - [x] Re-run the 24 examples against the live site: 24/24 returned the expected type, all solved exactly (none by the AI fallback), 12–25s each (19s average, down from ~40s)
-- [ ] Measure Fix 9 live on large-group scenarios (repeated runs), refresh the bar case in the live-parse fixtures, then deploy Fix 9
+- [x] Deploy Fix 9 (`b700ef9`, 14 Oct). It only changes the prompt for scenarios with 11+ people; before, those got "not enough detail" or an AI estimate
+- [ ] Measure Fix 9 live on large-group scenarios (repeated runs) and refresh the bar case in the live-parse fixtures
+- [ ] Point 3: show the answer before the explanation (option B: two steps, then streaming)
