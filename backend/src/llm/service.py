@@ -166,7 +166,7 @@ class LLMService:
         from backend.src.models.game import GameContext
 
         prompt = self.parse_prompt.format_with_examples(scenario)
-        schema = self.parse_prompt.output_schema
+        schema = self.parse_prompt.schema_for(scenario)
         provider = await self._get_provider()
         try:
             raw = await provider.complete_json(

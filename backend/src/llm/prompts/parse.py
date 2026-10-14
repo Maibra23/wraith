@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 from typing import Any, Dict, List
@@ -27,6 +28,72 @@ _COST_SHARING = re.compile(
 
 def _is_cost_sharing(scenario: str) -> bool:
     return bool(_COST_SHARING.search(scenario or ""))
+
+
+# Large groups (a town, 100 bar regulars) get their own instructions and schema fields: the whole
+# group as group_size plus a rule as amounts, solved by head-count. Only scenarios that mention
+# such a group see them, so every other prompt stays exactly as it was measured live.
+LARGE_GROUP_MIN = 11
+_GROUP_NOUNS = (
+    r"people|persons|individuals|residents|townspeople|villagers|citizens|neighbou?rs|homeowners|"
+    r"households|families|tenants|parents|students|players|members|regulars|patrons|fans|attendees|"
+    r"participants|volunteers|voters|farmers|fishers|fishermen|drivers|commuters|employees|workers|"
+    r"users|customers|shoppers|investors|firms|companies|shops|stores|countries|nations"
+)
+_LARGE_GROUP_COUNT = re.compile(
+    r"(?<![$\u20ac\u00a3\d.,])\b(\d{1,3}(?:,\d{3})+|\d+)\s+(?:[a-z][a-z-]*\s+){0,2}?(?:" + _GROUP_NOUNS + r")\b",
+    re.IGNORECASE,
+)
+_LARGE_GROUP_WORDS = re.compile(
+    r"\b(?:hundreds|thousands|millions) of\b|\beveryone in (?:the )?(?:town|city|village|country)\b",
+    re.IGNORECASE,
+)
+
+
+_YEAR_WORDS = {"in", "since", "by", "until", "before", "after", "during"}
+
+
+def _is_large_group(scenario: str) -> bool:
+    text = scenario or ""
+    if _LARGE_GROUP_WORDS.search(text):
+        return True
+    for m in _LARGE_GROUP_COUNT.finditer(text):
+        count = int(m.group(1).replace(",", ""))
+        previous = text[: m.start()].lower().split()[-1:]
+        if 1900 <= count <= 2100 and previous and previous[0] in _YEAR_WORDS:
+            continue  # a year: "in 2026 students ..."
+        if count >= LARGE_GROUP_MIN:
+            return True
+    return False
+
+
+# (instruction for groups of up to 10, its replacement for large groups)
+_LARGE_GROUP_PROMPT = (
+    (
+        """state the real group size
+     and its payoff rule in constraints, and set group_payoff_rule (field 12) to null.""",
+        """and describe the WHOLE
+     group in group_payoff_rule (field 12): its real size as group_size and its rule as amounts.""",
+    ),
+    (
+        """    Set to null for other games, and ALWAYS null when the group has more than 10 people (e.g. 100 people
+    going to a bar): the list would be too long, so write the rule in constraints instead.
+""",
+        """    LARGE GROUP (more than 10 people): still list only the 3 representative players, but fill
+    group_payoff_rule for the WHOLE group: "group_size" = everyone in it (e.g. 100), "payoffs" = [] and
+    the rule as "amounts"; code works out every head-count:
+    {{"counted_action": "Go", "group_size": 100, "payoffs": [], "amounts": {{"own_amount": 10,
+      "per_count_amount": 0, "threshold": null, "threshold_amount": 0, "crowd_limit": 60, "crowd_amount": -20}}}}
+    own_amount = added for choosing the counted action (a cost is negative); per_count_amount = added
+    to EVERY person for each person who chooses the counted action; threshold / threshold_amount =
+    added to every person once at least that many choose it; crowd_limit / crowd_amount = added to each
+    person who chose the counted action when MORE than crowd_limit chose it (a full bar, a jammed road).
+    Example: "going is fun (+10) unless more than 60 of the 100 go, then it is worse than staying home
+    (-10)" gives own_amount 10, crowd_limit 60, crowd_amount -20 (10 - 20 = -10); staying home is 0.
+    Use the exact action names from field 3. Set to null for games that are not one shared two-way choice.
+""",
+    ),
+)
 
 
 class ParsePrompt(PromptTemplate):
@@ -559,11 +626,27 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
         template = _AMOUNTS_BLOCK.sub(
             "" if _is_cost_sharing(scenario) else r"\1", self.USER_PROMPT_TEMPLATE
         )
+        if _is_large_group(scenario):
+            for small, large in _LARGE_GROUP_PROMPT:
+                assert small in template, small[:60]
+                template = template.replace(small, large)
         return template.format(scenario=wrapped_scenario)
 
     @property
     def output_schema(self) -> Dict[str, Any]:
         return GAME_CONTEXT_SCHEMA
+
+    def schema_for(self, scenario: str) -> Dict[str, Any]:
+        """The output schema, with the large-group fields only when the scenario has such a group."""
+        if not _is_large_group(scenario):
+            return GAME_CONTEXT_SCHEMA
+        schema = copy.deepcopy(GAME_CONTEXT_SCHEMA)
+        rule = schema["properties"]["group_payoff_rule"]["properties"]
+        rule["group_size"] = {"type": ["integer", "null"], "minimum": 3}
+        amounts = rule["amounts"]["properties"]
+        amounts["crowd_limit"] = {"type": ["integer", "null"], "minimum": 0}
+        amounts["crowd_amount"] = {"type": "number"}
+        return schema
 
     def format_with_examples(self, scenario: str) -> str:
         """Format user prompt with few-shot examples, then the target scenario."""

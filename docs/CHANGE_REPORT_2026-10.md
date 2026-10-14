@@ -244,6 +244,25 @@ A live test with three new scenarios (tenant, parking, streetlights) found a blo
 
 **Tests:** backend 845 → 900 (the 45 route tests now run, plus 10 new tests), frontend 107 → 109.
 
+## Fix 9 — Large groups (suggestion 11, 14 Oct)
+
+Before, a scenario with more than 10 people (a 100-person bar, a town) was parsed as 3 stand-in players with the rule written only as text. The exact solver couldn't use it: the bar scenario got "not enough detail", and others went to the AI fallback.
+
+| Part | Change |
+| --- | --- |
+| Parse | The 3 stand-in players stay, but `group_payoff_rule` now describes the whole group: `group_size` (e.g. 100) and the rule as amounts. A new amount covers crowding: `crowd_limit` / `crowd_amount` apply to those who chose the counted action when more than the limit did (a full bar, a jammed road). Code expands the amounts into every head-count. An unusable size (2, "many", over 10,000) is ignored, not fatal. |
+| Prompt gate | Only scenarios that mention a group of 11 or more ("100 people", "5,000 residents", "hundreds of commuters"; years like "in 2026 students" excluded) get the new instructions and schema fields. Checked against a saved copy: the prompt and schema for all 24 examples and the rest of the corpus are unchanged, character for character; only the bar scenario's changes. |
+| Solver | Solved by head-count rather than by listing every combination (2^100 for the bar). "k of N choose X" is stable when neither group gains by switching alone. The symmetric mixed answer is solved over a binomial distribution of the others. A town of 10,000 solves in under half a second. The headline follows the same rule as small groups: everyone doing the same thing, unless an agreed split is better for the group. |
+| Verification | Rebuilds the head-count payoffs from the parse and checks both switches (pure) or equal average payoffs (mixed). |
+| Classification | The rule's shape is judged for the whole group, so the bar is a minority game and a 50-neighbour repair is a volunteer's dilemma. |
+| Results page | Leads with the plan ("Agree in advance who does what: 60 of 100 choose 'Go', 40 of 100 choose 'Stay home'"). Payoffs are shown per group ("60 of 100": 10). The incentive chart shows at most 21 head-counts, always including the two around the answer. A note says the listed players stand in for the group. |
+
+Example: 100 people; going pays +10 unless more than 60 go, then −10; staying home pays 0. Answer: 60 go, 40 stay home. A goer would drop from 10 to 0 by staying home. A stay-at-home who switched would make 61 goers and get −10. Without coordination, each goes 60% of the time.
+
+**Not yet measured live.** Whether the model fills `group_size` and the amounts reliably needs repeated billed runs on large-group scenarios. Until then, the bar case in the live-parse fixtures still holds the old parse (it asks for detail).
+
+**Tests:** backend 900 → 927 (27 new in `test_large_groups.py`).
+
 ## How the system works, start to end
 
 ```mermaid
@@ -369,7 +388,7 @@ Nothing blocks the deploy; these changes would make the site faster and more rel
 | 8 | Let the parser describe rules, not long outcome lists | 2 of 3 volunteer parses and 2 of 3 internet-bill parses left out some outcomes, so the exact solver had to hand off to the AI. For group games, one rule ("pay-off by own choice and how many others contribute") is short and complete. For price negotiations, add explicit buyer-maximum and seller-minimum fields. | Medium (parse prompt and schema; regenerate test fixtures) | **Done** (Fix 5) |
 | 9 | Add private types to the parse for signaling games | Cheap talk and job signaling always go to the AI because the parse has no types (good or bad mood, high or low ability) or their odds. With them, an exact solver is possible, as for every other family. | Medium–large | **Done** (Fix 5): exact perfect Bayesian solver |
 | 10 | Show when the AI computed the answer | When the AI fallback answers, the results page shows no badge, which looks the same as a skipped check. The backend knows (`solver_type = llm_fallback`) but doesn't send it. | Small (one API field, one badge) | **Done** (Fix 5), including the PDF export |
-| 11 | Represent large groups, not 5 named players | A 100-person "bar attendance" scenario is cut to 5 players by the parse schema, so its payoff rule doesn't fit and the AI fallback answers | Medium: a "population size" field and the same payoff-rule solver | Later |
+| 11 | Represent large groups, not 5 named players | A 100-person "bar attendance" scenario is cut to 5 players by the parse schema, so its payoff rule doesn't fit and the AI fallback answers | Medium: a "population size" field and the same payoff-rule solver | **Built** (Fix 9); live parse check pending |
 | 12 | Multi-stage trees (centipede, multi-round offers) | The tree solver handles one move each; a 4-stage take-or-pass game goes to the AI fallback | Medium | Later |
 | 13 | Refresh the live-parse fixtures with every prompt or model change | `test_live_parse_classification.py` pins classification on real parses from 14 Oct; a new prompt or model makes them stale | Small (rerun the live script, commit the JSON) | With each parser change |
 
@@ -391,6 +410,7 @@ On 14 Oct the Hugging Face account ran out of inference credits, and every analy
 
 - [x] Live test of each DeepInfra model, the 62-scenario corpus and the 24 examples through a local server
 - [x] Deploy Fix 6 to Fly; `/health` lists Qwen3-Next-80B on DeepInfra first
-- [ ] Deploy Fixes 7 and 8 to Fly (`cd backend; flyctl deploy --dockerfile Dockerfile.flyio --remote-only`); the frontend deploys from `master`
-- [ ] Confirm `/health` shows `last_error` and the machine stays running
-- [ ] Re-run the 24 examples against the live site (each is then stored, so a second pass costs no AI calls)
+- [x] Deploy Fixes 7 and 8 to Fly (`a683fcb`); the frontend deploys from `master`
+- [x] Confirm `/health` shows `last_error` and the machine stays running (`min_machines_running = 1`)
+- [x] Re-run the 24 examples against the live site: 24/24 returned the expected type, all solved exactly (none by the AI fallback), 12–25s each (19s average, down from ~40s)
+- [ ] Measure Fix 9 live on large-group scenarios (repeated runs), refresh the bar case in the live-parse fixtures, then deploy Fix 9

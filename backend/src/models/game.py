@@ -112,6 +112,10 @@ class CountPayoff(BaseModel):
     value: float = Field(..., description="Payoff to this player")
 
 
+# Large groups (a town, 100 bar regulars) are solved by head-count, not by listing every person
+MAX_GROUP_SIZE = 10_000
+
+
 class GroupRuleAmounts(BaseModel):
     """
     A group payoff rule given as amounts; code works out every case (the model only reads numbers,
@@ -119,12 +123,19 @@ class GroupRuleAmounts(BaseModel):
     counted action (themselves included if they did):
         own_amount (if they chose the counted action) + per_count_amount * total
         + threshold_amount (if threshold is set and total >= threshold)
+        + crowd_amount (if they chose the counted action, crowd_limit is set and total > crowd_limit)
     """
 
     own_amount: float = Field(0.0, description="Added for choosing the counted action (a cost is negative)")
     per_count_amount: float = Field(0.0, description="Added to everyone for each player choosing the counted action")
     threshold: Optional[int] = Field(None, ge=0, description="At least this many must choose the counted action (0 = none)")
     threshold_amount: float = Field(0.0, description="Added to everyone once the threshold is reached")
+    crowd_limit: Optional[int] = Field(
+        None, ge=0, description="More than this many choosing the counted action makes it crowded (0 = no limit)"
+    )
+    crowd_amount: float = Field(
+        0.0, description="Added to each player who chose the counted action when it is crowded (usually negative)"
+    )
 
 
 class GroupPayoffRule(BaseModel):
@@ -137,6 +148,17 @@ class GroupPayoffRule(BaseModel):
 
     counted_action: str = Field(..., description="The action whose count matters (e.g. 'Contribute')")
     payoffs: List[CountPayoff] = Field(default_factory=list)
+    group_size: Optional[int] = Field(
+        default=None,
+        description="Everyone in the group, when it is larger than the representative players listed",
+    )
+
+    @field_validator("group_size", mode="before")
+    @classmethod
+    def usable_group_size(cls, v: Any) -> Optional[int]:
+        """A size that can't be a group (2, -5, 'many', beyond MAX_GROUP_SIZE) is ignored, not fatal."""
+        size = _as_number(v)
+        return int(size) if size is not None and 3 <= size <= MAX_GROUP_SIZE else None
     amounts: Optional[GroupRuleAmounts] = Field(
         default=None, description="The rule as amounts; turned into `payoffs` by code when the parse is read"
     )
@@ -253,17 +275,29 @@ def _apply_payoff_components(data: Dict[str, Any]) -> None:
     data["payoffs"] = payoffs
 
 
+def _group_size(rule: Dict[str, Any], listed: int) -> int:
+    """Players the rule covers: the stated group size when it exceeds the representatives listed."""
+    size = _as_number(rule.get("group_size"))
+    if size is None or size <= listed or size > MAX_GROUP_SIZE:
+        rule["group_size"] = None  # a size no bigger than the listed players adds nothing
+        return listed
+    rule["group_size"] = int(size)
+    return int(size)
+
+
 def _apply_group_rule_amounts(data: Dict[str, Any]) -> None:
     rule = data.get("group_payoff_rule")
+    if isinstance(rule, dict) and "group_size" in rule:
+        _group_size(rule, len(_player_actions(data)[0]))  # an unusable size is cleared, not fatal
     if not isinstance(rule, dict) or not isinstance(rule.get("amounts"), dict):
         return
     amounts = rule.get("amounts") or {}
     rule["amounts"] = None  # consumed here; `payoffs` holds the result
     ids, canon = _player_actions(data)
-    n = len(ids)
+    n = _group_size(rule, len(ids))
     counted_key = " ".join(str(rule.get("counted_action", "")).lower().split())
     first = canon.get(ids[0], {}) if ids else {}
-    if n < 3 or len(first) != 2 or counted_key not in first:
+    if len(ids) < 3 or n < 3 or len(first) != 2 or counted_key not in first:
         return
     counted = first[counted_key]
     other = next(a for k, a in first.items() if k != counted_key)
@@ -274,11 +308,16 @@ def _apply_group_rule_amounts(data: Dict[str, Any]) -> None:
     threshold = int(threshold) if _as_number(threshold) is not None else None
     if threshold is not None and threshold <= 0:
         threshold = None  # models write 0 for "no threshold"
+    crowd = amounts.get("crowd_limit")
+    crowd = int(crowd) if _as_number(crowd) is not None and _as_number(crowd) > 0 else None
+    crowd_amount = _as_number(amounts.get("crowd_amount", 0)) or 0.0
 
     def value(chose_counted: bool, total: int) -> float:
         v = (own if chose_counted else 0.0) + per * total
         if threshold is not None and total >= threshold:
             v += bonus
+        if chose_counted and crowd is not None and total > crowd:
+            v += crowd_amount
         return v
 
     entries = [{"action": counted, "total": k, "value": value(True, k)} for k in range(1, n + 1)]
@@ -728,6 +767,14 @@ class EquilibriumResult(BaseModel):
     mixed_strategy: Optional[Dict[str, Dict[str, float]]] = Field(
         default=None,
         description="For mixed equilibria: exact probability per action for each player (the strategy strings are rounded for display)."
+    )
+    group_counts: Optional[Dict[str, int]] = Field(
+        default=None,
+        description="Large-group games: how many of the whole group choose each action (strategies then name groups, not players)."
+    )
+    group_plan: Optional[str] = Field(
+        default=None,
+        description="Large-group games: the advice as a plan for the group (e.g. 'Agree in advance: 60 of 100 go')."
     )
 
 

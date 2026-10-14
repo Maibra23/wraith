@@ -1757,6 +1757,8 @@ def _group_rule_kind(context: dict) -> Optional[str]:
     rule = context.get("group_payoff_rule")
     players = context.get("players") or []
     n = len(players)
+    if isinstance(rule, dict) and isinstance(rule.get("group_size"), int) and rule["group_size"] > n:
+        n = rule["group_size"]  # a large group: the listed players only stand in for its members
     if not isinstance(rule, dict) or n < 3:
         return None
     counted = (rule.get("counted_action") or "").strip().lower()

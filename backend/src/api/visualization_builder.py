@@ -292,8 +292,14 @@ def _build_group_viz(
     players choosing action A, compare a player's payoff from choosing A versus B. Where the
     bars cross is what drives the equilibrium (free riding, volunteering, crowding out).
     """
-    from backend.src.solvers.nplayer import build_payoff_table
+    from backend.src.solvers.nplayer import build_payoff_table, population_game
 
+    try:
+        population = population_game(context)
+    except ValueError:
+        return Visualization(type="none", data={})
+    if population is not None:
+        return _build_population_viz(population, solution)
     try:
         pids, actions, table, _ = build_payoff_table(context)
     except ValueError:
@@ -321,6 +327,43 @@ def _build_group_viz(
             "series": [
                 {"name": f"You choose '{a}'", "values": with_a},
                 {"name": f"You choose '{b}'", "values": with_b},
+            ],
+            "value_label": "Payoff",
+        },
+    )
+
+
+MAX_GROUP_CHART_BARS = 21
+
+
+def _build_population_viz(g: Any, solution: Optional[SolverResult]) -> Visualization:
+    """
+    The incentive chart for a large group, by head-count. A group of 100 would need 100 bar
+    pairs, so at most 21 evenly spaced head-counts are shown, always including the ones in
+    the answer (where the bars cross).
+    """
+    n, a, b = g.size, g.counted, g.other
+    others = set(round(i * (n - 1) / (MAX_GROUP_CHART_BARS - 1)) for i in range(MAX_GROUP_CHART_BARS))
+    others = {j for j in others if 0 <= j <= n - 1}
+    eq = solution.equilibrium if solution else None
+    k = (getattr(eq, "group_counts", None) or {}).get(a)
+    if k is not None:  # both sides of the answer's head-count: what a switcher would face
+        others |= {j for j in (k - 1, k) if 0 <= j <= n - 1}
+    ks = sorted(others)
+    return Visualization(
+        type="bar",
+        title="Your payoff by what the others do",
+        description=(
+            f"For a number of the other {n - 1} people choosing '{a}', the two bars compare your payoff "
+            f"from choosing '{a}' versus '{b}'"
+            + (" (a sample of head-counts; the group is too large to show each one)" if len(ks) < n else "")
+            + ". Wherever one bar is taller, that choice pays more in that situation."
+        ),
+        data={
+            "labels": [f"{j} of {n - 1} others: {a}" for j in ks],
+            "series": [
+                {"name": f"You choose '{a}'", "values": [g.with_counted[j] for j in ks]},
+                {"name": f"You choose '{b}'", "values": [g.without[j] for j in ks]},
             ],
             "value_label": "Payoff",
         },
@@ -1040,7 +1083,8 @@ def build_visualizations(
 
     # --- Group games: incentives by what the others do, equilibrium payoffs ---
     elif gt in _MULTI_PLAYER:
-        if len(context.players) == 2:
+        large_group = bool(context.group_payoff_rule and context.group_payoff_rule.group_size)
+        if len(context.players) == 2 and not large_group:
             vizs.append(_with_priority(_build_matrix_viz(context, solution, classification_name), "primary"))
         else:
             vizs.append(_with_priority(_build_group_viz(context, solution), "primary"))

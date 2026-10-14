@@ -277,7 +277,8 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
             )
             solution_response_strategy = _readable_strategies(eq).get(first_id, "")
             first_actions = (result.game_context.actions or {}).get(first_id) if result.game_context else None
-            group_plan = _group_plan(eq, first_actions)
+            # Large groups carry their plan ("60 of 100 choose 'Go'"); listed players get one built here
+            group_plan = getattr(eq, "group_plan", None) or _group_plan(eq, first_actions)
             if group_plan:
                 solution_response_strategy = group_plan
             # Auction results carry bids in `payoffs` (the bid chart reads them there)

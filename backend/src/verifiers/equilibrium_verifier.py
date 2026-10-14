@@ -68,6 +68,10 @@ class EquilibriumVerifier:
                 status=VerificationStatus.SKIPPED,
                 scope="not_applicable",
             )
+        if context.group_payoff_rule is not None and context.group_payoff_rule.group_size:
+            population = self._verify_population(equilibrium, context)
+            if population is not None:
+                return population
         if len(context.players) > 2:
             return self._verify_n_player(equilibrium, context)
         try:
@@ -149,6 +153,61 @@ class EquilibriumVerifier:
             reason=reason,
             status=VerificationStatus.VERIFIED if ok else VerificationStatus.FAILED,
             scope="perfect_bayesian",
+        )
+
+    def _verify_population(
+        self, equilibrium: EquilibriumResult, context: GameContext
+    ):
+        """
+        Large group solved by head-count: rebuild the head-count payoffs from the parse and check
+        that neither group gains by switching (pure) or that both choices pay the same (mixed).
+        """
+        from backend.src.solvers.nplayer import population_game
+
+        try:
+            g = population_game(context)
+        except ValueError as e:
+            return VerificationResult(
+                is_valid=True, reason=f"Group payoff rule incomplete; skip verification ({e})",
+                status=VerificationStatus.SKIPPED, scope="not_applicable",
+            )
+        if g is None:
+            return None
+        n, tol = g.size, 1e-6 * max(1.0, max(abs(v) for v in g.with_counted + g.without))
+        counts = equilibrium.group_counts or {}
+        if equilibrium.is_pure_strategy and g.counted in counts:
+            k = counts[g.counted]
+            gains = []
+            if k > 0:  # someone choosing the counted action switches: k-1 others still choose it
+                gains.append((g.counted, g.without[k - 1] - g.with_counted[k - 1]))
+            if k < n:  # someone choosing the other action switches: k others choose the counted one
+                gains.append((g.other, g.with_counted[k] - g.without[k]))
+            worst = max(gains, key=lambda x: x[1]) if gains else (None, 0.0)
+            ok = worst[1] <= tol
+            return VerificationResult(
+                is_valid=ok,
+                reason=(f"No one gains by switching alone ({k} of {n} choose '{g.counted}')." if ok else
+                        f"Someone choosing '{worst[0]}' gains {worst[1]:g} by switching"),
+                deviations_checked=len(gains),
+                status=VerificationStatus.VERIFIED if ok else VerificationStatus.FAILED,
+                scope="pure_nash_head_count",
+                max_deviation_gain=0.0 if ok else worst[1],
+            )
+        mix = next(iter((equilibrium.mixed_strategy or {}).values()), None)
+        if mix and g.counted in mix and 0.0 < mix[g.counted] < 1.0:
+            with_c, without = g.expected(mix[g.counted])
+            ok = abs(with_c - without) <= tol
+            return VerificationResult(
+                is_valid=ok,
+                reason=(f"Both choices pay the same on average ({with_c:g} vs {without:g})." if ok else
+                        f"Choices don't pay the same on average ({with_c:g} vs {without:g})"),
+                deviations_checked=1,
+                status=VerificationStatus.VERIFIED if ok else VerificationStatus.FAILED,
+                scope="mixed_nash_head_count",
+            )
+        return VerificationResult(
+            is_valid=True, reason="Answer is not a head-count profile; skip verification",
+            status=VerificationStatus.SKIPPED, scope="not_applicable",
         )
 
     def _verify_n_player(
