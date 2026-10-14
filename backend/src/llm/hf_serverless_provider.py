@@ -17,6 +17,19 @@ logger = logging.getLogger(__name__)
 HF_ROUTER_CHAT_URL = "/v1/chat/completions"
 
 
+# Qwen 3.5 and later think by default and ignore the "/no_think" text switch that Qwen3
+# honors; thinking must be turned off through the chat template instead, or every call
+# pays (in time and tokens) for a hidden reasoning trace.
+_THINK_BY_DEFAULT = re.compile(r"qwen/qwen3\.[5-9]", re.IGNORECASE)
+
+
+def _thinking_controls(model_id: str) -> Dict[str, Any]:
+    """Extra request fields that switch off default thinking for models that need it."""
+    if _THINK_BY_DEFAULT.search(model_id or ""):
+        return {"chat_template_kwargs": {"enable_thinking": False}}
+    return {}
+
+
 def _strip_think_tags(text: str) -> str:
     """Remove Qwen3 <think>...</think> reasoning traces from output."""
     if not text:
@@ -223,6 +236,7 @@ class HFServerlessProvider(LLMBase):
                 "temperature": temperature,
                 "max_tokens": max_tokens,
                 "stream": False,
+                **_thinking_controls(self._current_model_id()),
             }
             try:
                 self._cloud_request_count += 1
@@ -396,6 +410,7 @@ class HFServerlessProvider(LLMBase):
             "temperature": temperature,
             "max_tokens": 4096,
             "stream": True,
+            **_thinking_controls(self._current_model_id()),
         }
         async for chunk in self._stream_response(client, payload):
             yield chunk

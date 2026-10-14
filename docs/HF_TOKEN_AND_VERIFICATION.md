@@ -37,13 +37,13 @@ After changing `HF_TOKEN` (or `HUGGINGFACE_TOKEN`) in `.env`, **restart the back
 
 Defaults in the app:
 
-- **Main model:** `Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway` (Qwen3-235B-Instruct-2507 on **Scaleway**)
-- **Fallback models:** `Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra`, `meta-llama/Llama-3.3-70B-Instruct:together` (Qwen3-Next-80B on **DeepInfra**; Llama-3.3-70B on Together as last resort)
+- **Main model:** `Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra` (Qwen3-Next-80B-Instruct on **DeepInfra**)
+- **Fallback models:** `Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra`, `Qwen/Qwen3.5-9B:deepinfra` (both on **DeepInfra**; Scaleway is not used because of its price)
 
 Set these in `.env` (include the `:provider` suffix so each model uses the right inference provider):
 
 ```
-HF_MODEL_ID=Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway
+HF_MODEL_ID=Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra
 HF_MODEL_FALLBACKS=Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra
 ```
 
@@ -57,7 +57,7 @@ The app talks to HuggingFace’s **OpenAI-compatible** inference API:
 
 - **Endpoint:** `https://router.huggingface.co/v1/chat/completions`
 - **Auth:** `Authorization: Bearer <HF_TOKEN>`
-- **Model ID:** e.g. `Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway` (repo + `:provider`)
+- **Model ID:** e.g. `Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra` (repo + `:provider`)
 
 So it is a **direct** call to the HF inference stack; the router routes to the right backend (e.g. DeepInfra) based on the model id (including the `:deepinfra` suffix). We use `httpx` to POST to the same OpenAI-compatible endpoint that `InferenceClient.chat.completions.create()` uses; the request/response format is the same. So the behaviour is equivalent to:
 
@@ -65,20 +65,20 @@ So it is a **direct** call to the HF inference stack; the router routes to the r
 from huggingface_hub import InferenceClient
 client = InferenceClient(api_key=os.environ["HF_TOKEN"])
 completion = client.chat.completions.create(
-    model="Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway",
+    model="Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra",
     messages=[{"role": "user", "content": "..."}],
     ...
 )
 ```
 
-We use async HTTP (httpx) instead of the InferenceClient so the rest of the app stays async. The request body and URL are the same as curl and the OpenAI client; model IDs with `:deepinfra`, `:scaleway`, etc. work the same way.
+We use async HTTP (httpx) instead of the InferenceClient so the rest of the app stays async. The request body and URL are the same as curl and the OpenAI client; model IDs with `:deepinfra`, `:together`, etc. work the same way.
 
 **Test with curl (after setting HF_TOKEN in shell):**
 ```bash
 curl https://router.huggingface.co/v1/chat/completions \
   -H "Authorization: Bearer $HF_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"model":"Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway","messages":[{"role":"user","content":"What is the capital of France?"}],"stream":false,"max_tokens":50}'
+  -d '{"model":"Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra","messages":[{"role":"user","content":"What is the capital of France?"}],"stream":false,"max_tokens":50}'
 ```
 
 **Compatibility:** The Wraith backend (`backend/src/llm/hf_serverless_provider.py`) sends the same request: `POST https://router.huggingface.co/v1/chat/completions` with `Authorization: Bearer <HF_TOKEN>` and JSON body `{ "model": "<model_id>", "messages": [...], "stream": false, ... }`. So if any verify script or curl works, the backend will use the same format successfully.
@@ -132,7 +132,7 @@ Then:
 
 - **Overall health:**  
   `curl http://localhost:8000/health`  
-  You should see `"status": "healthy"` and under `llm` something like `"active_model": "Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway"`.
+  You should see `"status": "healthy"` and under `llm` something like `"active_model": "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra"`.
 
 - **LLM status only:**  
   `curl http://localhost:8000/health/llm`  
@@ -142,7 +142,7 @@ If `HF_TOKEN` is set and you didn’t set `WRAITH_LLM_PROVIDER=local`, the app u
 
 ### 3. One full analysis (recommended)
 
-Send a real scenario to the analyze endpoint (e.g. from the frontend or with curl). In the response, check `metadata.model_used`: it should be the HF model id (e.g. `Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway`). That confirms end-to-end use of the HF model.
+Send a real scenario to the analyze endpoint (e.g. from the frontend or with curl). In the response, check `metadata.model_used`: it should be the HF model id (e.g. `Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra`). That confirms end-to-end use of the HF model.
 
 ---
 
@@ -174,14 +174,14 @@ Use any of these from the **repo root** (with `HF_TOKEN` set in `.env`).
 
 | # | Method | Command | Notes |
 |---|--------|---------|--------|
-| 1 | **Curl-style script** | `python3 scripts/verify_hf_curl.py` | No extra deps. Same request as backend. Uses `HF_MODEL_ID` from `.env` (default `Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway`). |
+| 1 | **Curl-style script** | `python3 scripts/verify_hf_curl.py` | No extra deps. Same request as backend. Uses `HF_MODEL_ID` from `.env` (default `Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra`). |
 | 2 | **OpenAI client script** | `pip install openai` then `python3.11 scripts/verify_hf_openai.py` (or `python3` if it has openai) | Same API as backend. Use the Python that has `openai` installed. |
 | 3 | **Main verify script** | `python3 scripts/verify_hf_token.py` | Tries whoami (optional), then curl-style, then OpenAI client. Success if either [1] or [2] works. |
 | 4 | **curl (shell)** | Export `HF_TOKEN` from `.env`, then run the curl command from the "Test with curl" section above. | One-line test. Expect JSON with `choices[0].message.content` on success; `{"error":"..."}` on failure. |
 | 5 | **Backend health** | Start API, then `curl http://localhost:8000/health` and `curl http://localhost:8000/health/llm` | Confirms HF provider is loaded and `active_model` is your HF model id. |
 | 6 | **Full analysis** | Run one analyze (frontend or API). Check response `metadata.model_used`. | Confirms end-to-end: token, model, and provider work for real requests. |
 
-**Success:** Scripts print "OK" or "Token works with inference API". Curl returns JSON with a `choices` array. Health shows `llm.loaded: true` and `active_model` like `Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway`.
+**Success:** Scripts print "OK" or "Token works with inference API". Curl returns JSON with a `choices` array. Health shows `llm.loaded: true` and `active_model` like `Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra`.
 
 **Failure:** Scripts print "FAIL" and often an error message (e.g. `model_not_supported` = wrong provider for that model; `Invalid username or password` = token not set or wrong in that shell).
 

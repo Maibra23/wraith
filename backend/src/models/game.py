@@ -402,6 +402,35 @@ class GameContext(BaseModel):
 
     @model_validator(mode='before')
     @classmethod
+    def drop_symbolic_payoffs(cls, data: Any) -> Any:
+        """
+        When the scenario gives no number for an outcome (an unknown offer "x"), some models write
+        a symbol or formula ("x", "1000 - x") as the value. Such a payoff is dropped with a warning,
+        so one unknown amount neither fails the whole parse nor turns into an invented number.
+        """
+        if not isinstance(data, dict) or not isinstance(data.get('payoffs'), list):
+            return data
+        kept, dropped = [], []
+        for p in data['payoffs']:
+            value = p.get('value') if isinstance(p, dict) else None
+            if isinstance(value, str):
+                try:
+                    float(value)
+                except ValueError:
+                    dropped.append(p)
+                    continue
+            kept.append(p)
+        if dropped:
+            examples = ", ".join(f"'{p['value']}'" for p in dropped[:3])
+            msg = (f"Ignored {len(dropped)} payoff(s) that were not numbers ({examples}); "
+                   "state amounts as numbers for a full analysis")
+            logger.info(msg)
+            data['payoffs'] = kept
+            data['coercion_warnings'] = list(data.get('coercion_warnings', [])) + [msg]
+        return data
+
+    @model_validator(mode='before')
+    @classmethod
     def drop_incomplete_structures(cls, data: Any) -> Any:
         """
         The optional structures (group payoff rule, price limits, signaling types) are extras

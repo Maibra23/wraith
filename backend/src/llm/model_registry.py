@@ -39,48 +39,32 @@ class ModelConfig:
     max_output_tokens: int = 4096
 
 
-# Fallback chain (one provider each, so a single provider outage can't take down the chain):
-# Qwen3-235B-Instruct-2507 (Scaleway) -> Qwen3-Next-80B-Instruct (DeepInfra) -> Llama 3.3 70B (Together)
+# Fallback chain, all on DeepInfra (Scaleway is not used: about 8x DeepInfra's input price):
+# Qwen3-Next-80B-Instruct -> Qwen3-235B-Instruct-2507 -> Qwen3.5-9B
 MODEL_REGISTRY: List[ModelConfig] = [
-    # PRIMARY: Qwen 3 235B Instruct 2507 - non-thinking, fastest in benchmarks (HF_MODEL_ID=...:scaleway)
-    ModelConfig(
-        model_id="Qwen/Qwen3-235B-A22B-Instruct-2507",
-        tier=ModelTier.PRIMARY,
-        context_length=32768,
-        avg_latency_ms=1200,
-        max_output_tokens=4096,
-    ),
-    # FALLBACK 1: Qwen 3 Next 80B Instruct (served via DeepInfra)
+    # PRIMARY: Qwen 3 Next 80B Instruct - non-thinking, fastest of the three on DeepInfra
     ModelConfig(
         model_id="Qwen/Qwen3-Next-80B-A3B-Instruct",
-        tier=ModelTier.FALLBACK,
+        tier=ModelTier.PRIMARY,
         context_length=32768,
         avg_latency_ms=2000,
         max_output_tokens=4096,
     ),
-    # FALLBACK 2: Qwen 2.5 72B
+    # FALLBACK 1: Qwen 3 235B Instruct 2507 - strongest, but slow on DeepInfra
     ModelConfig(
-        model_id="Qwen/Qwen2.5-72B-Instruct",
+        model_id="Qwen/Qwen3-235B-A22B-Instruct-2507",
         tier=ModelTier.FALLBACK,
         context_length=32768,
-        avg_latency_ms=900,
-        max_output_tokens=8192,
-    ),
-    # FALLBACK 3: Llama 3.3 70B
-    ModelConfig(
-        model_id="meta-llama/Llama-3.3-70B-Instruct",
-        tier=ModelTier.FALLBACK,
-        context_length=128000,
-        avg_latency_ms=300,
+        avg_latency_ms=6000,
         max_output_tokens=4096,
     ),
-    # EMERGENCY: Llama 3 8B
+    # FALLBACK 2: Qwen 3.5 9B - cheapest; thinks by default, switched off via chat_template_kwargs
     ModelConfig(
-        model_id="meta-llama/Meta-Llama-3-8B-Instruct",
+        model_id="Qwen/Qwen3.5-9B",
         tier=ModelTier.EMERGENCY,
-        context_length=8192,
-        avg_latency_ms=700,
-        max_output_tokens=2048,
+        context_length=32768,
+        avg_latency_ms=1500,
+        max_output_tokens=4096,
     ),
 ]
 

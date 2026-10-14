@@ -280,3 +280,34 @@ async def test_analyzer_skips_payoff_check_by_default(monkeypatch):
     monkeypatch.setenv("WRAITH_PAYOFF_AUDIT", "warn")
     warned = await analyzer._audit_payoffs(ctx)
     assert warned.payoffs[0].value == -200 and warned.parse_corrections
+
+
+class TestSymbolicPayoffs:
+    """An unknown amount written as a symbol ("x", "1000 - x") is dropped, never fatal, never invented."""
+
+    @staticmethod
+    def _ultimatum(values):
+        return {
+            "raw_scenario": "Take-it-or-leave-it split of a $1,000 bonus.",
+            "players": [{"id": "player_1", "label": "You"}, {"id": "player_2", "label": "Colleague"}],
+            "actions": {"player_1": ["Offer x"], "player_2": ["Accept", "Reject"]},
+            "payoffs": [
+                {"player": "player_1", "outcome": "Offer x, Accept", "value": values[0]},
+                {"player": "player_2", "outcome": "Offer x, Accept", "value": values[1]},
+                {"player": "player_1", "outcome": "Offer x, Reject", "value": 0},
+                {"player": "player_2", "outcome": "Offer x, Reject", "value": "0"},
+            ],
+            "timing": "sequential",
+            "information": "complete",
+            "confidence": 0.9,
+        }
+
+    def test_symbolic_values_are_dropped_with_a_warning(self):
+        ctx = GameContext.model_validate(self._ultimatum(["x", "1000 - x"]))
+        assert [(p.outcome, p.value) for p in ctx.payoffs] == [("Offer x, Reject", 0.0), ("Offer x, Reject", 0.0)]
+        assert any("not numbers" in w and "'x'" in w for w in ctx.coercion_warnings)
+
+    def test_numeric_values_and_numeric_strings_are_kept(self):
+        ctx = GameContext.model_validate(self._ultimatum([600, "400"]))
+        assert [p.value for p in ctx.payoffs] == [600.0, 400.0, 0.0, 0.0]
+        assert not any("not numbers" in w for w in ctx.coercion_warnings)

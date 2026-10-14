@@ -97,7 +97,7 @@ def main():
     load_dotenv()
     primary = (os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN") or "").strip()
     fallback = (os.getenv("HF_TOKEN_FALLBACK") or "").strip()
-    model = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway").strip()
+    model = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra").strip()
 
     print("Hugging Face token verification (primary + fallback)")
     print("=" * 55)

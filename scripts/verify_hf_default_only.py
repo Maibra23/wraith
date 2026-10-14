@@ -145,7 +145,7 @@ def test_huggingface_hub_base_url(token: str, model: str) -> tuple[bool, str]:
 def main():
     load_dotenv()
     token = (os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN") or "").strip()
-    model = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway").strip()
+    model = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra").strip()
 
     print("HF_TOKEN (default only) verification - all approaches")
     print("=" * 55)

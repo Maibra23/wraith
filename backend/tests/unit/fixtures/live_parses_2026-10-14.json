@@ -9,64 +9,48 @@
     {
      "id": "player_1",
      "label": "NexGen",
-     "role": "Firm valuing grant at $100,000"
+     "role": "Firm competing for government grant"
     },
     {
      "id": "player_2",
      "label": "Omega Corp",
-     "role": "Firm valuing grant at $90,000"
+     "role": "Firm competing for government grant"
     },
     {
      "id": "player_3",
      "label": "Delta Labs",
-     "role": "Firm valuing grant at $80,000"
+     "role": "Firm competing for government grant"
     }
    ],
    "actions": {
     "player_1": [
-     "Bid amount"
+     "Bid any non-negative amount"
     ],
     "player_2": [
-     "Bid amount"
+     "Bid any non-negative amount"
     ],
     "player_3": [
-     "Bid amount"
+     "Bid any non-negative amount"
     ]
    },
-   "payoffs": [
-    {
-     "player": "player_1",
-     "outcome": "Bid amount, Bid amount, Bid amount",
-     "value": 100000.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Bid amount, Bid amount, Bid amount",
-     "value": 90000.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_3",
-     "outcome": "Bid amount, Bid amount, Bid amount",
-     "value": 80000.0,
-     "unit": "USD"
-    }
-   ],
+   "payoffs": [],
    "timing": "simultaneous",
    "information": "complete",
-   "outside_options": null,
-   "power_dynamics": "NexGen has highest valuation for the grant",
+   "outside_options": {
+    "player_1": 100000.0,
+    "player_2": 90000.0,
+    "player_3": 80000.0
+   },
+   "power_dynamics": "NexGen has the highest valuation, giving it potential advantage in bidding",
    "constraints": [
-    "All-pay contest: all bids are paid regardless of outcome",
+    "All-pay contest: all bidders pay their bid regardless of outcome",
     "Only highest bidder wins the grant",
-    "Bids are submitted simultaneously"
+    "Predictable bids can be exploited"
    ],
    "confidence": 0.9,
    "ambiguities": [
-    "Exact bid amounts not specified",
-    "Tie-breaking rule not specified",
-    "Budget constraints on bids not stated"
+    "Exact bid space is continuous, not discrete",
+    "No information on competitors' bidding strategies or distributions"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -85,49 +69,46 @@
     {
      "id": "player_1",
      "label": "Lobbying Firm 1",
-     "role": "Competing for government contract"
+     "role": "Firm spending to win government contract"
     },
     {
      "id": "player_2",
      "label": "Lobbying Firm 2",
-     "role": "Competing for government contract"
+     "role": "Firm spending to win government contract"
     },
     {
      "id": "player_3",
      "label": "Lobbying Firm 3",
-     "role": "Competing for government contract"
+     "role": "Firm spending to win government contract"
     }
    ],
    "actions": {
     "player_1": [
-     "Low spending",
-     "Medium spending",
-     "High spending"
+     "Spend high",
+     "Spend low"
     ],
     "player_2": [
-     "Low spending",
-     "Medium spending",
-     "High spending"
+     "Spend high",
+     "Spend low"
     ],
     "player_3": [
-     "Low spending",
-     "Medium spending",
-     "High spending"
+     "Spend high",
+     "Spend low"
     ]
    },
    "payoffs": [],
    "timing": "simultaneous",
    "information": "complete",
    "outside_options": null,
-   "power_dynamics": null,
+   "power_dynamics": "Firm with highest spending wins contract",
    "constraints": [
-    "All spending is lost regardless of outcome",
-    "Winner determined by highest expenditure"
+    "Only one contract worth $5M available",
+    "All spending is lost regardless of outcome"
    ],
-   "confidence": 0.85,
+   "confidence": 0.9,
    "ambiguities": [
     "Exact spending levels not specified",
-    "Tie-breaking rule not defined"
+    "Tie-breaking rule for equal spending not stated"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -146,8 +127,8 @@
    "players": [
     {
      "id": "player_1",
-     "label": "You (tenant)",
-     "role": "Prospective tenant with alternative option"
+     "label": "You (buyer)",
+     "role": "Tenant negotiating rent"
     },
     {
      "id": "player_2",
@@ -157,14 +138,14 @@
    ],
    "actions": {
     "player_1": [
-     "Offer",
-     "Counter-offer",
+     "Offer $1,800",
+     "Offer less than $1,800",
      "Walk away"
     ],
     "player_2": [
-     "Accept",
-     "Counter-offer",
-     "Re-rent"
+     "Accept offer",
+     "Counter with higher rent",
+     "Refuse and re-rent"
     ]
    },
    "payoffs": [],
@@ -174,14 +155,14 @@
     "player_1": 1800.0,
     "player_2": 1700.0
    },
-   "power_dynamics": "Landlord has slight advantage due to property control, but tenant has alternative option",
+   "power_dynamics": "Tenant has alternative option at $1,800; landlord faces vacancy cost",
    "constraints": [
-    "Landlord loses a month of rent if re-renting"
+    "Landlord loses one month's rent if unit remains vacant"
    ],
-   "confidence": 0.85,
+   "confidence": 0.9,
    "ambiguities": [
-    "Exact cost of re-renting process not specified",
-    "Duration and cost of vacant month not quantified"
+    "Landlord's true reservation rent is unclear",
+    "Exact counter-offer dynamics not specified"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -204,13 +185,13 @@
    "players": [
     {
      "id": "player_1",
-     "label": "You",
-     "role": "Prefers concert"
+     "label": "Me",
+     "role": "One partner choosing where to go"
     },
     {
      "id": "player_2",
      "label": "Partner",
-     "role": "Prefers theater"
+     "role": "Other partner choosing where to go"
     }
    ],
    "actions": {
@@ -238,30 +219,6 @@
     },
     {
      "player": "player_1",
-     "outcome": "Concert, Theater",
-     "value": 0.0,
-     "unit": "utility"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Concert, Theater",
-     "value": 0.0,
-     "unit": "utility"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Theater, Concert",
-     "value": 0.0,
-     "unit": "utility"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Theater, Concert",
-     "value": 0.0,
-     "unit": "utility"
-    },
-    {
-     "player": "player_1",
      "outcome": "Theater, Theater",
      "value": 2.0,
      "unit": "utility"
@@ -270,6 +227,30 @@
      "player": "player_2",
      "outcome": "Theater, Theater",
      "value": 3.0,
+     "unit": "utility"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Concert, Theater",
+     "value": 0.0,
+     "unit": "utility"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Concert, Theater",
+     "value": 0.0,
+     "unit": "utility"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Theater, Concert",
+     "value": 0.0,
+     "unit": "utility"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Theater, Concert",
+     "value": 0.0,
      "unit": "utility"
     }
    ],
@@ -297,21 +278,21 @@
     {
      "id": "player_1",
      "label": "Player 1",
-     "role": "First mover in alternating game"
+     "role": "First mover in turn-based game"
     },
     {
      "id": "player_2",
      "label": "Player 2",
-     "role": "Second mover in alternating game"
+     "role": "Second mover in turn-based game"
     }
    ],
    "actions": {
     "player_1": [
-     "Take",
+     "Take pot",
      "Pass"
     ],
     "player_2": [
-     "Take",
+     "Take pot",
      "Pass"
     ]
    },
@@ -319,17 +300,17 @@
    "timing": "sequential",
    "information": "complete",
    "outside_options": null,
-   "power_dynamics": "Player 1 has first-mover advantage",
+   "power_dynamics": "Player 1 moves first and may end the game early",
    "constraints": [
-    "Game ends after four passes",
-    "Pot doubles when passed",
-    "Taking gives 75% to taker, 25% to other",
-    "After four passes, pot is split equally"
+    "Pot starts at $2",
+    "Take pot: 75% to taker, 25% to other",
+    "Pass: pot doubles",
+    "Game ends after four passes; pot split equally"
    ],
-   "confidence": 0.9,
+   "confidence": 0.95,
    "ambiguities": [
-    "Exact sequence of turns beyond first move not fully specified",
-    "Payoffs depend on path and number of passes, not explicitly calculated for all outcomes"
+    "Exact sequence of moves beyond four passes is unspecified",
+    "Whether players can observe prior pot values is assumed but not stated"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -347,13 +328,13 @@
    "players": [
     {
      "id": "player_1",
-     "label": "You",
-     "role": "Friend who knows the restaurant quality"
+     "label": "Me",
+     "role": "Informed party who knows restaurant quality"
     },
     {
      "id": "player_2",
      "label": "Friend",
-     "role": "Deciding whether to go to the restaurant"
+     "role": "Uninformed party deciding whether to go"
     }
    ],
    "actions": {
@@ -363,23 +344,19 @@
     ],
     "player_2": [
      "Go",
-     "Stay"
+     "Don't go"
     ]
    },
    "payoffs": [],
    "timing": "sequential",
    "information": "asymmetric",
    "outside_options": null,
-   "power_dynamics": "You have information advantage",
+   "power_dynamics": "Player 1 has private information; Player 2 must trust the signal",
    "constraints": [
-    "Telling the truth costs nothing",
-    "Friend only wants to go if it's good"
+    "Truth-telling is costless"
    ],
-   "confidence": 0.9,
-   "ambiguities": [
-    "Exact payoffs not specified",
-    "Friend's belief formation mechanism unclear"
-   ],
+   "confidence": 0.95,
+   "ambiguities": [],
    "coercion_warnings": [],
    "group_payoff_rule": null,
    "price_negotiation": null,
@@ -388,70 +365,70 @@
     "receiver": "player_2",
     "types": [
      {
-      "name": "Good restaurant",
+      "name": "Good",
       "prior": 0.5
      },
      {
-      "name": "Bad restaurant",
+      "name": "Bad",
       "prior": 0.5
      }
     ],
     "payoffs": [
      {
-      "type": "Good restaurant",
+      "type": "Good",
       "message": "Say good",
       "response": "Go",
       "sender": 10.0,
       "receiver": 10.0
      },
      {
-      "type": "Good restaurant",
+      "type": "Good",
       "message": "Say good",
-      "response": "Stay",
+      "response": "Don't go",
       "sender": 0.0,
       "receiver": 0.0
      },
      {
-      "type": "Good restaurant",
+      "type": "Good",
       "message": "Say bad",
       "response": "Go",
       "sender": 0.0,
       "receiver": 10.0
      },
      {
-      "type": "Good restaurant",
+      "type": "Good",
       "message": "Say bad",
-      "response": "Stay",
-      "sender": 10.0,
+      "response": "Don't go",
+      "sender": 0.0,
       "receiver": 0.0
      },
      {
-      "type": "Bad restaurant",
+      "type": "Bad",
       "message": "Say good",
       "response": "Go",
       "sender": 0.0,
       "receiver": 0.0
      },
      {
-      "type": "Bad restaurant",
+      "type": "Bad",
       "message": "Say good",
-      "response": "Stay",
+      "response": "Don't go",
       "sender": 10.0,
-      "receiver": 0.0
+      "receiver": 10.0
      },
      {
-      "type": "Bad restaurant",
+      "type": "Bad",
       "message": "Say bad",
       "response": "Go",
       "sender": 0.0,
       "receiver": 0.0
      },
      {
-      "type": "Bad restaurant",
+      "type": "Bad",
       "message": "Say bad",
-      "response": "Stay",
+      "response": "Don't go",
       "sender": 10.0,
-      "receiver": 0.0
+      "receiver": 10.0
      }
     ]
    },
@@ -468,34 +445,35 @@
     {
      "id": "player_1",
      "label": "Sam",
-     "role": "Person with private mood information"
+     "role": "Private knowledge of mood, sends message"
     },
     {
      "id": "player_2",
      "label": "Jordan",
-     "role": "Person deciding based on Sam's message"
+     "role": "Receives message and chooses action"
     }
    ],
    "actions": {
     "player_1": [
-     "Say up for it",
-     "Say skip"
+     "Up for it",
+     "Would rather skip"
     ],
     "player_2": [
-     "Suggest party",
-     "Suggest stay in"
+     "Go to the party",
+     "Stay in"
     ]
    },
    "payoffs": [],
    "timing": "sequential",
    "information": "asymmetric",
    "outside_options": null,
-   "power_dynamics": null,
-   "constraints": [],
-   "confidence": 0.9,
+   "power_dynamics": "Sam has private information; Jordan must infer truth from message",
+   "constraints": [
+    "No cost to sending messages (cheap talk)"
+   ],
+   "confidence": 0.95,
    "ambiguities": [
-    "Exact payoff magnitudes not specified",
-    "Probability distribution over Sam's mood not given"
+    "Exact payoff values for matching/mismatching moods are not quantified"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -516,59 +494,59 @@
     "payoffs": [
      {
       "type": "Good mood",
-      "message": "Say up for it",
-      "response": "Suggest party",
+      "message": "Up for it",
+      "response": "Go to the party",
       "sender": 10.0,
       "receiver": 10.0
      },
      {
       "type": "Good mood",
-      "message": "Say up for it",
-      "response": "Suggest stay in",
-      "sender": 0.0,
-      "receiver": 0.0
+      "message": "Up for it",
+      "response": "Stay in",
+      "sender": 1.0,
+      "receiver": 1.0
      },
      {
       "type": "Good mood",
-      "message": "Say skip",
-      "response": "Suggest party",
-      "sender": 0.0,
-      "receiver": 0.0
+      "message": "Would rather skip",
+      "response": "Go to the party",
+      "sender": 1.0,
+      "receiver": 1.0
      },
      {
       "type": "Good mood",
-      "message": "Say skip",
-      "response": "Suggest stay in",
+      "message": "Would rather skip",
+      "response": "Stay in",
       "sender": 10.0,
       "receiver": 10.0
      },
      {
       "type": "Bad mood",
-      "message": "Say up for it",
-      "response": "Suggest party",
-      "sender": 0.0,
-      "receiver": 0.0
+      "message": "Up for it",
+      "response": "Go to the party",
+      "sender": 1.0,
+      "receiver": 1.0
      },
      {
       "type": "Bad mood",
-      "message": "Say up for it",
-      "response": "Suggest stay in",
+      "message": "Up for it",
+      "response": "Stay in",
       "sender": 10.0,
       "receiver": 10.0
      },
      {
       "type": "Bad mood",
-      "message": "Say skip",
-      "response": "Suggest party",
-      "sender": 0.0,
-      "receiver": 0.0
+      "message": "Would rather skip",
+      "response": "Go to the party",
+      "sender": 10.0,
+      "receiver": 10.0
      },
      {
       "type": "Bad mood",
-      "message": "Say skip",
-      "response": "Suggest stay in",
-      "sender": 10.0,
-      "receiver": 10.0
+      "message": "Would rather skip",
+      "response": "Stay in",
+      "sender": 1.0,
+      "receiver": 1.0
      }
     ]
    },
@@ -585,12 +563,12 @@
     {
      "id": "player_1",
      "label": "Driver 1",
-     "role": "Driver in a game of chicken"
+     "role": "Driver on a one-lane road"
     },
     {
      "id": "player_2",
      "label": "Driver 2",
-     "role": "Driver in a game of chicken"
+     "role": "Driver on a one-lane road"
     }
    ],
    "actions": {
@@ -678,63 +656,78 @@
     {
      "id": "player_1",
      "label": "Priya",
-     "role": "Group member valuing tool at $35"
+     "role": "Group member with $35 valuation"
     },
     {
      "id": "player_2",
      "label": "Marcus",
-     "role": "Group member valuing tool at $30"
+     "role": "Group member with $30 valuation"
     },
     {
      "id": "player_3",
      "label": "Jordan",
-     "role": "Group member valuing tool at $25"
+     "role": "Group member with $25 valuation"
     }
    ],
    "actions": {
     "player_1": [
-     "Join coalition",
-     "Form smaller group",
-     "Go alone"
+     "Join full group",
+     "Form pair with Marcus",
+     "Form pair with Jordan",
+     "Stay independent"
     ],
     "player_2": [
-     "Join coalition",
-     "Form smaller group",
-     "Go alone"
+     "Join full group",
+     "Form pair with Priya",
+     "Form pair with Jordan",
+     "Stay independent"
     ],
     "player_3": [
-     "Join coalition",
-     "Form smaller group",
-     "Go alone"
+     "Join full group",
+     "Form pair with Priya",
+     "Form pair with Marcus",
+     "Stay independent"
     ]
    },
    "payoffs": [
     {
      "player": "player_1",
      "outcome": "player_1",
-     "value": 35.0,
+     "value": 0.0,
      "unit": "USD"
     },
     {
      "player": "player_2",
      "outcome": "player_2",
-     "value": 30.0,
+     "value": 0.0,
      "unit": "USD"
     },
     {
      "player": "player_3",
      "outcome": "player_3",
-     "value": 25.0,
+     "value": 0.0,
      "unit": "USD"
     },
     {
      "player": "player_1",
      "outcome": "player_1,player_2",
-     "value": 65.0,
+     "value": 80.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_1,player_2",
+     "value": 80.0,
      "unit": "USD"
     },
     {
      "player": "player_1",
+     "outcome": "player_1,player_3",
+     "value": 60.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
      "outcome": "player_1,player_3",
      "value": 60.0,
      "unit": "USD"
@@ -746,7 +739,25 @@
      "unit": "USD"
     },
     {
+     "player": "player_3",
+     "outcome": "player_2,player_3",
+     "value": 55.0,
+     "unit": "USD"
+    },
+    {
      "player": "player_1",
+     "outcome": "player_1,player_2,player_3",
+     "value": 90.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_1,player_2,player_3",
+     "value": 90.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
      "outcome": "player_1,player_2,player_3",
      "value": 90.0,
      "unit": "USD"
@@ -759,15 +770,16 @@
     "player_2": 30.0,
     "player_3": 25.0
    },
-   "power_dynamics": "Priya has highest individual value, giving more bargaining power",
+   "power_dynamics": "Priya has the highest individual valuation, giving her stronger bargaining position",
    "constraints": [
-    "Total cost is $50",
-    "Any pair can form a smaller group"
+    "Tool subscription cost is $50",
+    "Any pair can form a subgroup",
+    "Total group value is $90"
    ],
-   "confidence": 0.9,
+   "confidence": 0.95,
    "ambiguities": [
-    "Exact willingness to pay for coalition membership not specified",
-    "No details on how smaller groups would split costs"
+    "Exact cost-sharing method is not specified",
+    "Whether pairs must split cost equally is unclear"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -784,83 +796,83 @@
    "trust_game"
   ],
   "context": {
-   "raw_scenario": "Two classmates, Priya and Marcus, have a group project due Friday. Priya decides first whether to handle the hard part or leave it. Marcus then sees what Priya did and decides whether to pick up the slack or just do his own share. If Priya does the hard work and Marcus helps, both get 85%. If Priya skips but Marcus covers, Priya gets 90% while Marcus gets only 70%. If Priya works but Marcus slacks, Priya gets 75% and Marcus gets 90%. If both slack, the project fails and both get 40%. What will happen?",
+   "raw_scenario": "Two classmates, Priya and Marcus, have a group project due Friday. Priya decides first whether to handle the hard part or leave it. Marcus then sees what Priya did and decides whether to pick up the slack or just do his own share. If Priya does the hard work and Marcus helps, both get 85%. If Priya skips but Marcus covers, Priya gets 90% while Marcus gets only 70%. If Priya works but Marcus slacks, Priya gets 75% and Marcus gets 90%. If both slack, the project fails and both get 40%.",
    "players": [
     {
      "id": "player_1",
      "label": "Priya",
-     "role": "First mover, decides on hard work"
+     "role": "First mover in group project, decides whether to handle hard part"
     },
     {
      "id": "player_2",
      "label": "Marcus",
-     "role": "Second mover, observes and responds"
+     "role": "Second mover, observes Priya's action and responds"
     }
    ],
    "actions": {
     "player_1": [
-     "Handle hard part",
+     "Handle the hard part",
      "Leave it"
     ],
     "player_2": [
-     "Pick up slack",
-     "Do own share"
+     "Pick up the slack",
+     "Just do his own share"
     ]
    },
    "payoffs": [
     {
      "player": "player_1",
-     "outcome": "Handle hard part, Pick up slack",
+     "outcome": "Handle the hard part, Pick up the slack",
      "value": 85.0,
-     "unit": "percent"
+     "unit": "%"
     },
     {
      "player": "player_2",
-     "outcome": "Handle hard part, Pick up slack",
+     "outcome": "Handle the hard part, Pick up the slack",
      "value": 85.0,
-     "unit": "percent"
+     "unit": "%"
     },
     {
      "player": "player_1",
-     "outcome": "Leave it, Pick up slack",
+     "outcome": "Leave it, Pick up the slack",
      "value": 90.0,
-     "unit": "percent"
+     "unit": "%"
     },
     {
      "player": "player_2",
-     "outcome": "Leave it, Pick up slack",
+     "outcome": "Leave it, Pick up the slack",
      "value": 70.0,
-     "unit": "percent"
+     "unit": "%"
     },
     {
      "player": "player_1",
-     "outcome": "Handle hard part, Do own share",
+     "outcome": "Handle the hard part, Just do his own share",
      "value": 75.0,
-     "unit": "percent"
+     "unit": "%"
     },
     {
      "player": "player_2",
-     "outcome": "Handle hard part, Do own share",
+     "outcome": "Handle the hard part, Just do his own share",
      "value": 90.0,
-     "unit": "percent"
+     "unit": "%"
     },
     {
      "player": "player_1",
-     "outcome": "Leave it, Do own share",
+     "outcome": "Leave it, Just do his own share",
      "value": 40.0,
-     "unit": "percent"
+     "unit": "%"
     },
     {
      "player": "player_2",
-     "outcome": "Leave it, Do own share",
+     "outcome": "Leave it, Just do his own share",
      "value": 40.0,
-     "unit": "percent"
+     "unit": "%"
     }
    ],
    "timing": "sequential",
    "information": "complete",
    "outside_options": null,
-   "power_dynamics": "Priya has first-mover advantage",
+   "power_dynamics": "Priya moves first and influences Marcus's decision",
    "constraints": [],
    "confidence": 0.95,
    "ambiguities": [],
@@ -881,17 +893,17 @@
     {
      "id": "player_1",
      "label": "Morgan",
-     "role": "Classmate in group project"
+     "role": "Classmate deciding whether to submit report"
     },
     {
      "id": "player_2",
      "label": "Riley",
-     "role": "Classmate in group project"
+     "role": "Classmate deciding whether to submit report"
     },
     {
      "id": "player_3",
      "label": "Quinn",
-     "role": "Classmate in group project"
+     "role": "Classmate deciding whether to submit report"
     }
    ],
    "actions": {
@@ -908,16 +920,165 @@
      "Wait"
     ]
    },
-   "payoffs": [],
+   "payoffs": [
+    {
+     "player": "player_1",
+     "outcome": "Volunteer, Wait, Wait",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Volunteer, Wait, Wait",
+     "value": 60.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Volunteer, Wait, Wait",
+     "value": 60.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Wait, Volunteer, Wait",
+     "value": 60.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Wait, Volunteer, Wait",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Wait, Volunteer, Wait",
+     "value": 60.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Wait, Wait, Volunteer",
+     "value": 60.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Wait, Wait, Volunteer",
+     "value": 60.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Wait, Wait, Volunteer",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Volunteer, Volunteer, Wait",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Volunteer, Volunteer, Wait",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Volunteer, Volunteer, Wait",
+     "value": 60.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Volunteer, Wait, Volunteer",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Volunteer, Wait, Volunteer",
+     "value": 60.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Volunteer, Wait, Volunteer",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Wait, Volunteer, Volunteer",
+     "value": 60.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Wait, Volunteer, Volunteer",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Wait, Volunteer, Volunteer",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Volunteer, Volunteer, Volunteer",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Volunteer, Volunteer, Volunteer",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Volunteer, Volunteer, Volunteer",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Wait, Wait, Wait",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Wait, Wait, Wait",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Wait, Wait, Wait",
+     "value": 0.0,
+     "unit": "USD"
+    }
+   ],
    "timing": "simultaneous",
    "information": "complete",
    "outside_options": null,
    "power_dynamics": null,
-   "constraints": [],
-   "confidence": 0.9,
+   "constraints": [
+    "Submission deadline: 5pm",
+    "Cost of volunteering: $20",
+    "Grade value: $60",
+    "Work is split if multiple volunteers"
+   ],
+   "confidence": 0.95,
    "ambiguities": [
-    "Exact cost reduction when multiple people volunteer is not quantified",
-    "How exactly the work is split among volunteers is unspecified"
+    "Exact cost reduction when multiple people volunteer is unspecified"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": {
@@ -931,12 +1092,12 @@
      {
       "action": "Volunteer",
       "total": 2,
-      "value": 50.0
+      "value": 40.0
      },
      {
       "action": "Volunteer",
       "total": 3,
-      "value": 53.33
+      "value": 40.0
      },
      {
       "action": "Wait",
@@ -951,6 +1112,11 @@
      {
       "action": "Wait",
       "total": 2,
+      "value": 60.0
+     },
+     {
+      "action": "Wait",
+      "total": 3,
       "value": 60.0
      }
     ]
@@ -970,30 +1136,33 @@
     {
      "id": "player_1",
      "label": "Startup A",
-     "role": "Startup worth $2M alone"
+     "role": "Startup with standalone value of $2M"
     },
     {
      "id": "player_2",
      "label": "Startup B",
-     "role": "Startup worth $3M alone"
+     "role": "Startup with standalone value of $3M"
     },
     {
      "id": "player_3",
      "label": "Startup C",
-     "role": "Startup worth $5M alone"
+     "role": "Startup with standalone value of $5M"
     }
    ],
    "actions": {
     "player_1": [
-     "Join coalition",
+     "Join full coalition",
+     "Form partial coalition",
      "Stay independent"
     ],
     "player_2": [
-     "Join coalition",
+     "Join full coalition",
+     "Form partial coalition",
      "Stay independent"
     ],
     "player_3": [
-     "Join coalition",
+     "Join full coalition",
+     "Form partial coalition",
      "Stay independent"
     ]
    },
@@ -1029,7 +1198,7 @@
      "unit": "USD"
     },
     {
-     "player": "player_1",
+     "player": "player_2",
      "outcome": "player_2,player_3",
      "value": 10000000.0,
      "unit": "USD"
@@ -1048,7 +1217,7 @@
     "player_2": 3000000.0,
     "player_3": 5000000.0
    },
-   "power_dynamics": "Startup C has the highest standalone value and thus more bargaining power",
+   "power_dynamics": "Startup C has the highest standalone value and highest marginal contribution",
    "constraints": [],
    "confidence": 0.95,
    "ambiguities": [],
@@ -1069,17 +1238,17 @@
     {
      "id": "player_1",
      "label": "TechCorp",
-     "role": "Potential coalition member"
+     "role": "Company in data-sharing alliance"
     },
     {
      "id": "player_2",
      "label": "DataFlow",
-     "role": "Potential coalition member"
+     "role": "Company in data-sharing alliance"
     },
     {
      "id": "player_3",
      "label": "CloudNine",
-     "role": "Potential coalition member"
+     "role": "Company in data-sharing alliance"
     }
    ],
    "actions": {
@@ -1103,57 +1272,90 @@
     {
      "player": "player_1",
      "outcome": "player_1",
-     "value": 10000000.0,
-     "unit": "USD"
+     "value": 10.0,
+     "unit": "M USD"
     },
     {
      "player": "player_2",
      "outcome": "player_2",
-     "value": 8000000.0,
-     "unit": "USD"
+     "value": 8.0,
+     "unit": "M USD"
     },
     {
      "player": "player_3",
      "outcome": "player_3",
-     "value": 6000000.0,
-     "unit": "USD"
+     "value": 6.0,
+     "unit": "M USD"
     },
     {
      "player": "player_1",
      "outcome": "player_1,player_2",
-     "value": 25000000.0,
-     "unit": "USD"
+     "value": 25.0,
+     "unit": "M USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_1,player_2",
+     "value": 25.0,
+     "unit": "M USD"
     },
     {
      "player": "player_1",
      "outcome": "player_1,player_3",
-     "value": 20000000.0,
-     "unit": "USD"
+     "value": 20.0,
+     "unit": "M USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_1,player_3",
+     "value": 20.0,
+     "unit": "M USD"
     },
     {
      "player": "player_2",
      "outcome": "player_2,player_3",
-     "value": 18000000.0,
-     "unit": "USD"
+     "value": 18.0,
+     "unit": "M USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_2,player_3",
+     "value": 18.0,
+     "unit": "M USD"
     },
     {
      "player": "player_1",
      "outcome": "player_1,player_2,player_3",
-     "value": 40000000.0,
-     "unit": "USD"
+     "value": 40.0,
+     "unit": "M USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_1,player_2,player_3",
+     "value": 40.0,
+     "unit": "M USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_1,player_2,player_3",
+     "value": 40.0,
+     "unit": "M USD"
     }
    ],
    "timing": "simultaneous",
    "information": "complete",
    "outside_options": {
-    "player_1": 10000000.0,
-    "player_2": 8000000.0,
-    "player_3": 6000000.0
+    "player_1": 10.0,
+    "player_2": 8.0,
+    "player_3": 6.0
    },
-   "power_dynamics": "TechCorp has highest standalone value",
+   "power_dynamics": "TechCorp has the highest standalone value and contributes most to coalition gains",
    "constraints": [],
    "confidence": 0.95,
-   "ambiguities": [],
+   "ambiguities": [
+    "Exact division method not specified",
+    "Costs of forming alliance not stated"
+   ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
    "price_negotiation": null,
@@ -1170,40 +1372,56 @@
    "players": [
     {
      "id": "player_1",
-     "label": "You",
-     "role": "Oil company with $40M estimate"
+     "label": "Player 1",
+     "role": "Oil company with geological estimate"
     },
     {
      "id": "player_2",
-     "label": "Other oil companies",
-     "role": "Competing bidders with private estimates"
+     "label": "Player 2",
+     "role": "Oil company with geological estimate"
+    },
+    {
+     "id": "player_3",
+     "label": "Player 3",
+     "role": "Oil company with geological estimate"
     }
    ],
    "actions": {
     "player_1": [
-     "Bid high",
-     "Bid low",
-     "Bid at estimate"
+     "Bid up to estimate",
+     "Bid below estimate",
+     "Do not bid"
     ],
     "player_2": [
-     "Bid high",
-     "Bid low",
-     "Bid at estimate"
+     "Bid up to estimate",
+     "Bid below estimate",
+     "Do not bid"
+    ],
+    "player_3": [
+     "Bid up to estimate",
+     "Bid below estimate",
+     "Do not bid"
     ]
    },
    "payoffs": [],
    "timing": "simultaneous",
-   "information": "incomplete",
-   "outside_options": null,
-   "power_dynamics": null,
+   "information": "asymmetric",
+   "outside_options": {
+    "player_1": 40000000.0,
+    "player_2": 0.0,
+    "player_3": 0.0
+   },
+   "power_dynamics": "Each bidder has private information about oil value",
    "constraints": [
-    "Winner's curse risk"
+    "Multiple bidders (more than 3)",
+    "Oil value is identical across bidders",
+    "Winner's curse risk present"
    ],
-   "confidence": 0.8,
+   "confidence": 0.9,
    "ambiguities": [
-    "Exact number of bidders unclear",
-    "Valuation distribution not specified",
-    "Bid increments not defined"
+    "Exact number of bidders unknown",
+    "Other bidders' estimates not specified",
+    "Bid format (sealed-bid, ascending, etc.) not stated"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -1223,22 +1441,22 @@
     {
      "id": "player_1",
      "label": "Fisherman 1",
-     "role": "Fisherman sharing the lake"
+     "role": "Fisherman deciding fishing effort"
     },
     {
      "id": "player_2",
      "label": "Fisherman 2",
-     "role": "Fisherman sharing the lake"
+     "role": "Fisherman deciding fishing effort"
     },
     {
      "id": "player_3",
      "label": "Fisherman 3",
-     "role": "Fisherman sharing the lake"
+     "role": "Fisherman deciding fishing effort"
     },
     {
      "id": "player_4",
      "label": "Fisherman 4",
-     "role": "Fisherman sharing the lake"
+     "role": "Fisherman deciding fishing effort"
     }
    ],
    "actions": {
@@ -1264,11 +1482,12 @@
    "information": "complete",
    "outside_options": null,
    "power_dynamics": null,
-   "constraints": [],
-   "confidence": 0.9,
-   "ambiguities": [
-    "Exact payoff values not specified for all combinations, only rules provided"
+   "constraints": [
+    "Each heavy fisher reduces everyone's catch by $5k",
+    "Four fishermen total"
    ],
+   "confidence": 0.95,
+   "ambiguities": [],
    "coercion_warnings": [],
    "group_payoff_rule": {
     "counted_action": "Fish a lot",
@@ -1276,47 +1495,47 @@
      {
       "action": "Fish a little",
       "total": 0,
-      "value": 30000.0
-     },
-     {
-      "action": "Fish a lot",
-      "total": 1,
-      "value": 35000.0
+      "value": 30.0
      },
      {
       "action": "Fish a little",
       "total": 1,
-      "value": 25000.0
-     },
-     {
-      "action": "Fish a lot",
-      "total": 2,
-      "value": 30000.0
+      "value": 25.0
      },
      {
       "action": "Fish a little",
       "total": 2,
-      "value": 20000.0
-     },
-     {
-      "action": "Fish a lot",
-      "total": 3,
-      "value": 25000.0
+      "value": 20.0
      },
      {
       "action": "Fish a little",
       "total": 3,
-      "value": 15000.0
-     },
-     {
-      "action": "Fish a lot",
-      "total": 4,
-      "value": 20000.0
+      "value": 15.0
      },
      {
       "action": "Fish a little",
       "total": 4,
-      "value": 10000.0
+      "value": 10.0
+     },
+     {
+      "action": "Fish a lot",
+      "total": 1,
+      "value": 35.0
+     },
+     {
+      "action": "Fish a lot",
+      "total": 2,
+      "value": 30.0
+     },
+     {
+      "action": "Fish a lot",
+      "total": 3,
+      "value": 25.0
+     },
+     {
+      "action": "Fish a lot",
+      "total": 4,
+      "value": 20.0
      }
     ]
    },
@@ -1335,12 +1554,12 @@
     {
      "id": "player_1",
      "label": "Department 1",
-     "role": "Hospital department choosing software"
+     "role": "Hospital department choosing scheduling software"
     },
     {
      "id": "player_2",
      "label": "Department 2",
-     "role": "Hospital department choosing software"
+     "role": "Hospital department choosing scheduling software"
     }
    ],
    "actions": {
@@ -1368,6 +1587,18 @@
     },
     {
      "player": "player_1",
+     "outcome": "Cerner, Cerner",
+     "value": 40000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Cerner, Cerner",
+     "value": 40000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
      "outcome": "Epic, Cerner",
      "value": -10000.0,
      "unit": "USD"
@@ -1388,18 +1619,6 @@
      "player": "player_2",
      "outcome": "Cerner, Epic",
      "value": -10000.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Cerner, Cerner",
-     "value": 40000.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Cerner, Cerner",
-     "value": 40000.0,
      "unit": "USD"
     }
    ],
@@ -1468,48 +1687,212 @@
     {
      "player": "player_1",
      "outcome": "player_1",
-     "value": 5000000.0,
+     "value": -5000000.0,
      "unit": "USD"
     },
     {
      "player": "player_2",
      "outcome": "player_2",
-     "value": 4000000.0,
+     "value": -4000000.0,
      "unit": "USD"
     },
     {
      "player": "player_3",
      "outcome": "player_3",
-     "value": 4000000.0,
+     "value": -4000000.0,
      "unit": "USD"
     },
     {
      "player": "player_4",
      "outcome": "player_4",
-     "value": 3000000.0,
+     "value": -3000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "player_1,player_2",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_1,player_2",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "player_1,player_3",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_1,player_3",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_2,player_3",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_2,player_3",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "player_1,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "player_1,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_2,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "player_2,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_3,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "player_3,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "player_1,player_2,player_3",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_1,player_2,player_3",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_1,player_2,player_3",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "player_1,player_2,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_1,player_2,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "player_1,player_2,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "player_1,player_3,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_1,player_3,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "player_1,player_3,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_2,player_3,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_2,player_3,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "player_2,player_3,player_4",
+     "value": -12000000.0,
      "unit": "USD"
     },
     {
      "player": "player_1",
      "outcome": "player_1,player_2,player_3,player_4",
-     "value": 12000000.0,
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_1,player_2,player_3,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_1,player_2,player_3,player_4",
+     "value": -12000000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "player_1,player_2,player_3,player_4",
+     "value": -12000000.0,
      "unit": "USD"
     }
    ],
    "timing": "simultaneous",
    "information": "complete",
    "outside_options": {
-    "player_1": 5000000.0,
-    "player_2": 4000000.0,
-    "player_3": 4000000.0,
-    "player_4": 3000000.0
+    "player_1": -5000000.0,
+    "player_2": -4000000.0,
+    "player_3": -4000000.0,
+    "player_4": -3000000.0
    },
-   "power_dynamics": "Towns with higher standalone costs have more leverage",
-   "constraints": [],
-   "confidence": 0.9,
+   "power_dynamics": null,
+   "constraints": [
+    "Shared plant costs $12M",
+    "Individual plant costs: $5M, $4M, $4M, $3M"
+   ],
+   "confidence": 0.95,
    "ambiguities": [
-    "Exact cost-sharing mechanism not specified",
-    "No information on willingness to cooperate"
+    "Fair splitting method not specified (e.g., Shapley, Nash, equal)"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -1616,55 +1999,92 @@
    "nash_bargaining"
   ],
   "context": {
-   "raw_scenario": "Jordan and Taylor have a $200 gift card expiring this month. Jordan prefers dining at Bistro Max (values dining at $180, streaming at $50). Taylor prefers a year of StreamPlus (values streaming at $180, dining at $50). If they can't agree, the card expires worthless (BATNA = $0 each). They negotiate back and forth. What's a fair division?",
+   "raw_scenario": "Jordan and Taylor have a $200 gift card expiring this month. Jordan prefers dining at Bistro Max (values dining at $180, streaming at $50). Taylor prefers a year of StreamPlus (values streaming at $180, dining at $50). If they can't agree, the card expires worthless (BATNA = $0 each). They can split the $200 any way: all dining, all streaming, or some mix. They negotiate back and forth. What's a fair division?",
    "players": [
     {
      "id": "player_1",
      "label": "Jordan",
-     "role": "Prefers dining"
+     "role": "Prefers dining at Bistro Max"
     },
     {
      "id": "player_2",
      "label": "Taylor",
-     "role": "Prefers streaming"
+     "role": "Prefers streaming on StreamPlus"
     }
    ],
    "actions": {
     "player_1": [
-     "Propose dining",
-     "Propose streaming",
-     "Propose split"
+     "All dining",
+     "All streaming",
+     "Mixed"
     ],
     "player_2": [
-     "Accept proposal",
-     "Counter proposal",
-     "Reject"
+     "All dining",
+     "All streaming",
+     "Mixed"
     ]
    },
-   "payoffs": [],
+   "payoffs": [
+    {
+     "player": "player_1",
+     "outcome": "All dining, All dining",
+     "value": 180.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "All dining, All dining",
+     "value": 50.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "All streaming, All streaming",
+     "value": 50.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "All streaming, All streaming",
+     "value": 180.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Mixed, Mixed",
+     "value": 180.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Mixed, Mixed",
+     "value": 180.0,
+     "unit": "USD"
+    }
+   ],
    "timing": "sequential",
    "information": "complete",
    "outside_options": {
     "player_1": 0.0,
     "player_2": 0.0
    },
-   "power_dynamics": null,
+   "power_dynamics": "Both have equal bargaining power; preferences are symmetric in value but opposed in preference",
    "constraints": [
     "Gift card expires this month",
-    "Total value is $200",
-    "Cannot monetize unused portion"
+    "Total value to spend is $200",
+    "Cannot exceed $200 total allocation"
    ],
-   "confidence": 0.85,
+   "confidence": 0.95,
    "ambiguities": [
-    "Exact split options not specified",
-    "Definition of 'fair division' is subjective"
+    "Definition of 'Mixed' is not quantified",
+    "Negotiation process details (e.g., who moves first) are unspecified"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
    "price_negotiation": {
     "buyer": "player_1",
     "seller": "player_2",
-    "buyer_max": 180.0,
+    "buyer_max": 200.0,
     "seller_min": 0.0
    },
    "signaling": null,
@@ -1682,310 +2102,135 @@
     {
      "id": "player_1",
      "label": "Sibling 1",
-     "role": "Claiming a portion of the gift"
+     "role": "Claims share of $50 gift"
     },
     {
      "id": "player_2",
      "label": "Sibling 2",
-     "role": "Claiming a portion of the gift"
+     "role": "Claims share of $50 gift"
     }
    ],
    "actions": {
     "player_1": [
-     "Claim $0",
-     "Claim $10",
-     "Claim $20",
-     "Claim $30",
-     "Claim $40",
-     "Claim $50"
+     "Claim 0",
+     "Claim 1",
+     "Claim 2",
+     "Claim 3",
+     "Claim 4",
+     "Claim 5",
+     "Claim 6",
+     "Claim 7",
+     "Claim 8",
+     "Claim 9",
+     "Claim 10",
+     "Claim 11",
+     "Claim 12",
+     "Claim 13",
+     "Claim 14",
+     "Claim 15",
+     "Claim 16",
+     "Claim 17",
+     "Claim 18",
+     "Claim 19",
+     "Claim 20",
+     "Claim 21",
+     "Claim 22",
+     "Claim 23",
+     "Claim 24",
+     "Claim 25",
+     "Claim 26",
+     "Claim 27",
+     "Claim 28",
+     "Claim 29",
+     "Claim 30",
+     "Claim 31",
+     "Claim 32",
+     "Claim 33",
+     "Claim 34",
+     "Claim 35",
+     "Claim 36",
+     "Claim 37",
+     "Claim 38",
+     "Claim 39",
+     "Claim 40",
+     "Claim 41",
+     "Claim 42",
+     "Claim 43",
+     "Claim 44",
+     "Claim 45",
+     "Claim 46",
+     "Claim 47",
+     "Claim 48",
+     "Claim 49",
+     "Claim 50"
     ],
     "player_2": [
-     "Claim $0",
-     "Claim $10",
-     "Claim $20",
-     "Claim $30",
-     "Claim $40",
-     "Claim $50"
+     "Claim 0",
+     "Claim 1",
+     "Claim 2",
+     "Claim 3",
+     "Claim 4",
+     "Claim 5",
+     "Claim 6",
+     "Claim 7",
+     "Claim 8",
+     "Claim 9",
+     "Claim 10",
+     "Claim 11",
+     "Claim 12",
+     "Claim 13",
+     "Claim 14",
+     "Claim 15",
+     "Claim 16",
+     "Claim 17",
+     "Claim 18",
+     "Claim 19",
+     "Claim 20",
+     "Claim 21",
+     "Claim 22",
+     "Claim 23",
+     "Claim 24",
+     "Claim 25",
+     "Claim 26",
+     "Claim 27",
+     "Claim 28",
+     "Claim 29",
+     "Claim 30",
+     "Claim 31",
+     "Claim 32",
+     "Claim 33",
+     "Claim 34",
+     "Claim 35",
+     "Claim 36",
+     "Claim 37",
+     "Claim 38",
+     "Claim 39",
+     "Claim 40",
+     "Claim 41",
+     "Claim 42",
+     "Claim 43",
+     "Claim 44",
+     "Claim 45",
+     "Claim 46",
+     "Claim 47",
+     "Claim 48",
+     "Claim 49",
+     "Claim 50"
     ]
    },
-   "payoffs": [
-    {
-     "player": "player_1",
-     "outcome": "Claim $0, Claim $0",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $0, Claim $0",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $0, Claim $10",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $0, Claim $10",
-     "value": 10.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $0, Claim $20",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $0, Claim $20",
-     "value": 20.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $0, Claim $30",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $0, Claim $30",
-     "value": 30.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $0, Claim $40",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $0, Claim $40",
-     "value": 40.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $0, Claim $50",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $0, Claim $50",
-     "value": 50.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $10, Claim $0",
-     "value": 10.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $10, Claim $0",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $10, Claim $10",
-     "value": 10.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $10, Claim $10",
-     "value": 10.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $10, Claim $20",
-     "value": 10.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $10, Claim $20",
-     "value": 20.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $10, Claim $30",
-     "value": 10.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $10, Claim $30",
-     "value": 30.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $10, Claim $40",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $10, Claim $40",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $10, Claim $50",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $10, Claim $50",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $20, Claim $0",
-     "value": 20.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $20, Claim $0",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $20, Claim $10",
-     "value": 20.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $20, Claim $10",
-     "value": 10.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $20, Claim $20",
-     "value": 20.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $20, Claim $20",
-     "value": 20.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $20, Claim $30",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $20, Claim $30",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $30, Claim $0",
-     "value": 30.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $30, Claim $0",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $30, Claim $10",
-     "value": 30.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $30, Claim $10",
-     "value": 10.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $30, Claim $20",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $30, Claim $20",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $40, Claim $0",
-     "value": 40.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $40, Claim $0",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $40, Claim $10",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $40, Claim $10",
-     "value": 0.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Claim $50, Claim $0",
-     "value": 50.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Claim $50, Claim $0",
-     "value": 0.0,
-     "unit": "USD"
-    }
-   ],
+   "payoffs": [],
    "timing": "simultaneous",
    "information": "complete",
    "outside_options": null,
    "power_dynamics": null,
    "constraints": [
-    "Claims are made secretly",
-    "Total claim must be $50 or less to receive anything"
+    "Total claims must not exceed $50",
+    "Gift amount is fixed at $50"
    ],
-   "confidence": 0.9,
+   "confidence": 0.95,
    "ambiguities": [
-    "Exact claim amounts not specified beyond $50 limit",
-    "Continuous range of possible claims not fully captured"
+    "Exact claim options are discrete but not specified; assumed integer dollars",
+    "No explicit payoff values given for outcomes"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -2004,12 +2249,12 @@
     {
      "id": "player_1",
      "label": "FlowTech",
-     "role": "Startup deciding whether to enter the market"
+     "role": "Startup considering market entry"
     },
     {
      "id": "player_2",
      "label": "MegaTel",
-     "role": "Incumbent firm responding to entry"
+     "role": "Dominant incumbent provider"
     }
    ],
    "actions": {
@@ -2095,13 +2340,13 @@
    "players": [
     {
      "id": "player_1",
-     "label": "Coffee Chain",
-     "role": "Market entrant deciding whether to enter"
+     "label": "Big Coffee Chain",
+     "role": "Decides whether to enter market"
     },
     {
      "id": "player_2",
      "label": "Local Cafe",
-     "role": "Incumbent business responding to entry"
+     "role": "Responds to entry by adjusting prices"
     }
    ],
    "actions": {
@@ -2118,56 +2363,59 @@
     {
      "player": "player_1",
      "outcome": "Enter, Cut prices",
-     "value": -2000.0,
-     "unit": "USD"
+     "value": -2.0,
+     "unit": "k USD"
     },
     {
      "player": "player_2",
      "outcome": "Enter, Cut prices",
-     "value": 1000.0,
-     "unit": "USD"
+     "value": 1.0,
+     "unit": "k USD"
     },
     {
      "player": "player_1",
      "outcome": "Enter, Keep prices",
-     "value": 5000.0,
-     "unit": "USD"
+     "value": 5.0,
+     "unit": "k USD"
     },
     {
      "player": "player_2",
      "outcome": "Enter, Keep prices",
-     "value": 4000.0,
-     "unit": "USD"
+     "value": 4.0,
+     "unit": "k USD"
     },
     {
      "player": "player_1",
      "outcome": "Stay out, Cut prices",
      "value": 0.0,
-     "unit": "USD"
+     "unit": "k USD"
     },
     {
      "player": "player_2",
      "outcome": "Stay out, Cut prices",
-     "value": 8000.0,
-     "unit": "USD"
+     "value": 8.0,
+     "unit": "k USD"
     },
     {
      "player": "player_1",
      "outcome": "Stay out, Keep prices",
      "value": 0.0,
-     "unit": "USD"
+     "unit": "k USD"
     },
     {
      "player": "player_2",
      "outcome": "Stay out, Keep prices",
-     "value": 8000.0,
-     "unit": "USD"
+     "value": 8.0,
+     "unit": "k USD"
     }
    ],
    "timing": "sequential",
    "information": "complete",
-   "outside_options": null,
-   "power_dynamics": "Chain has first-mover advantage, cafe has local presence",
+   "outside_options": {
+    "player_1": 0.0,
+    "player_2": 8.0
+   },
+   "power_dynamics": "Big coffee chain has market power to enter; cafe responds after chain's move",
    "constraints": [],
    "confidence": 0.95,
    "ambiguities": [],
@@ -2189,22 +2437,22 @@
     {
      "id": "player_1",
      "label": "Garcia",
-     "role": "Farmer deciding whether to contribute"
+     "role": "Farmer contributing to irrigation canal"
     },
     {
      "id": "player_2",
      "label": "Chen",
-     "role": "Farmer deciding whether to contribute"
+     "role": "Farmer contributing to irrigation canal"
     },
     {
      "id": "player_3",
      "label": "O'Brien",
-     "role": "Farmer deciding whether to contribute"
+     "role": "Farmer contributing to irrigation canal"
     },
     {
      "id": "player_4",
      "label": "Patel",
-     "role": "Farmer deciding whether to contribute"
+     "role": "Farmer contributing to irrigation canal"
     }
    ],
    "actions": {
@@ -2225,12 +2473,401 @@
      "Skip"
     ]
    },
-   "payoffs": [],
+   "payoffs": [
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Contribute, Contribute, Contribute",
+     "value": 200.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Contribute, Contribute, Contribute",
+     "value": 200.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Contribute, Contribute, Contribute",
+     "value": 200.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Contribute, Contribute, Contribute",
+     "value": 200.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Contribute, Contribute, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Contribute, Contribute, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Contribute, Contribute, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Contribute, Contribute, Skip",
+     "value": 200.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Contribute, Skip, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Contribute, Skip, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Contribute, Skip, Contribute",
+     "value": 200.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Contribute, Skip, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Skip, Contribute, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Skip, Contribute, Contribute",
+     "value": 200.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Skip, Contribute, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Skip, Contribute, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Contribute, Contribute, Contribute",
+     "value": 200.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Contribute, Contribute, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Contribute, Contribute, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Contribute, Contribute, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Contribute, Skip, Skip",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Contribute, Skip, Skip",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Contribute, Skip, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Contribute, Skip, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Skip, Contribute, Skip",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Skip, Contribute, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Skip, Contribute, Skip",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Skip, Contribute, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Skip, Skip, Contribute",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Skip, Skip, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Skip, Skip, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Skip, Skip, Contribute",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Contribute, Contribute, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Contribute, Contribute, Skip",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Contribute, Contribute, Skip",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Contribute, Contribute, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Contribute, Skip, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Contribute, Skip, Contribute",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Contribute, Skip, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Contribute, Skip, Contribute",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Skip, Contribute, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Skip, Contribute, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Skip, Contribute, Contribute",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Skip, Contribute, Contribute",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Skip, Skip, Skip",
+     "value": -300.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Skip, Skip, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Skip, Skip, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Skip, Skip, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Contribute, Skip, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Contribute, Skip, Skip",
+     "value": -300.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Contribute, Skip, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Contribute, Skip, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Skip, Contribute, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Skip, Contribute, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Skip, Contribute, Skip",
+     "value": -300.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Skip, Contribute, Skip",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Skip, Skip, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Skip, Skip, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Skip, Skip, Contribute",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Skip, Skip, Contribute",
+     "value": -300.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Skip, Skip, Skip",
+     "value": -200.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Skip, Skip, Skip",
+     "value": -200.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Skip, Skip, Skip",
+     "value": -200.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Skip, Skip, Skip",
+     "value": -200.0,
+     "unit": "USD"
+    }
+   ],
    "timing": "simultaneous",
    "information": "complete",
    "outside_options": null,
    "power_dynamics": null,
-   "constraints": [],
+   "constraints": [
+    "Canal requires $400 for full operation",
+    "Each farmer pays $100 to contribute",
+    "Yields depend on number of contributors"
+   ],
    "confidence": 0.95,
    "ambiguities": [],
    "coercion_warnings": [],
@@ -2243,19 +2880,9 @@
       "value": 200.0
      },
      {
-      "action": "Skip",
-      "total": 4,
-      "value": 300.0
-     },
-     {
       "action": "Contribute",
       "total": 3,
       "value": 100.0
-     },
-     {
-      "action": "Skip",
-      "total": 3,
-      "value": 200.0
      },
      {
       "action": "Contribute",
@@ -2263,29 +2890,29 @@
       "value": 0.0
      },
      {
+      "action": "Contribute",
+      "total": 1,
+      "value": -300.0
+     },
+     {
+      "action": "Skip",
+      "total": 4,
+      "value": -200.0
+     },
+     {
+      "action": "Skip",
+      "total": 3,
+      "value": 200.0
+     },
+     {
       "action": "Skip",
       "total": 2,
       "value": 100.0
      },
      {
-      "action": "Contribute",
-      "total": 1,
-      "value": -300.0
-     },
-     {
       "action": "Skip",
       "total": 1,
-      "value": -200.0
-     },
-     {
-      "action": "Contribute",
-      "total": 0,
-      "value": -300.0
-     },
-     {
-      "action": "Skip",
-      "total": 0,
-      "value": -200.0
+      "value": 100.0
      }
     ]
    },
@@ -2303,8 +2930,8 @@
    "players": [
     {
      "id": "player_1",
-     "label": "You (bidder)",
-     "role": "Firm bidding on contract"
+     "label": "My Firm",
+     "role": "Bidder in first-price sealed-bid auction"
     },
     {
      "id": "player_2",
@@ -2329,25 +2956,25 @@
    ],
    "actions": {
     "player_1": [
-     "Bid amount"
+     "Bid any amount between $0 and $500,000"
     ],
     "player_2": [
-     "Bid amount"
+     "Bid any amount between $0 and unknown upper bound"
     ],
     "player_3": [
-     "Bid amount"
+     "Bid any amount between $0 and unknown upper bound"
     ],
     "player_4": [
-     "Bid amount"
+     "Bid any amount between $0 and unknown upper bound"
     ],
     "player_5": [
-     "Bid amount"
+     "Bid any amount between $0 and unknown upper bound"
     ]
    },
    "payoffs": [
     {
      "player": "player_1",
-     "outcome": "Bid amount",
+     "outcome": "Bid any amount between $0 and $500,000, Bid any amount between $0 and unknown upper bound, Bid any amount between $0 and unknown upper bound, Bid any amount between $0 and unknown upper bound, Bid any amount between $0 and unknown upper bound",
      "value": 500000.0,
      "unit": "USD"
     }
@@ -2355,19 +2982,20 @@
    "timing": "simultaneous",
    "information": "incomplete",
    "outside_options": {
-    "player_1": 0.0
+    "player_1": 500000.0
    },
-   "power_dynamics": null,
+   "power_dynamics": "My firm has known valuation; others' valuations are private",
    "constraints": [
     "First-price sealed-bid auction",
-    "Five bidders total",
-    "Winner pays their bid"
+    "5 bidders total",
+    "Winning bid pays the bid amount",
+    "Cost to complete work is $300,000"
    ],
    "confidence": 0.9,
    "ambiguities": [
-    "Other bidders' valuations unknown",
-    "Number of bidders beyond the five is unclear",
-    "Exact cost structure for other bidders not specified"
+    "Other bidders' valuations are unknown",
+    "Distribution of other bidders' bids is unspecified",
+    "Exact bidding strategy space is continuous, not discrete"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -2386,57 +3014,53 @@
     {
      "id": "player_1",
      "label": "You",
-     "role": "Bidder with known valuation"
+     "role": "Bidder with valuation of $8,000"
     },
     {
      "id": "player_2",
      "label": "Bidder 2",
-     "role": "Other bidder with unknown valuation"
+     "role": "Unknown valuation bidder"
     },
     {
      "id": "player_3",
      "label": "Bidder 3",
-     "role": "Other bidder with unknown valuation"
+     "role": "Unknown valuation bidder"
     },
     {
      "id": "player_4",
      "label": "Bidder 4",
-     "role": "Other bidder with unknown valuation"
+     "role": "Unknown valuation bidder"
     }
    ],
    "actions": {
     "player_1": [
-     "Bid amount"
+     "Bid any amount"
     ],
     "player_2": [
-     "Bid amount"
+     "Bid any amount"
     ],
     "player_3": [
-     "Bid amount"
+     "Bid any amount"
     ],
     "player_4": [
-     "Bid amount"
+     "Bid any amount"
     ]
    },
-   "payoffs": [
-    {
-     "player": "player_1",
-     "outcome": "Bid amount",
-     "value": 8000.0,
-     "unit": "USD"
-    }
-   ],
+   "payoffs": [],
    "timing": "simultaneous",
    "information": "incomplete",
    "outside_options": {
     "player_1": 8000.0
    },
    "power_dynamics": null,
-   "constraints": [],
+   "constraints": [
+    "Sealed-bid format",
+    "Highest bid wins and pays their bid"
+   ],
    "confidence": 0.9,
    "ambiguities": [
-    "Other bidders' valuations unknown",
-    "Exact bidding range not specified"
+    "Bidders' valuations are unknown",
+    "Number of bidders beyond the stated four is unspecified"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -2455,12 +3079,12 @@
     {
      "id": "player_1",
      "label": "Alex",
-     "role": "Friend deciding whether to help move"
+     "role": "Friend deciding whether to help with move"
     },
     {
      "id": "player_2",
      "label": "Sam",
-     "role": "Friend deciding whether to help move"
+     "role": "Friend deciding whether to help with move"
     }
    ],
    "actions": {
@@ -2550,12 +3174,12 @@
     {
      "id": "player_1",
      "label": "Jordan",
-     "role": "Friend deciding whether to show up or bail"
+     "role": "Friend deciding whether to attend movies or bail"
     },
     {
      "id": "player_2",
      "label": "Casey",
-     "role": "Friend deciding whether to show up or bail"
+     "role": "Friend deciding whether to attend movies or bail"
     }
    ],
    "actions": {
@@ -2623,7 +3247,7 @@
    "outside_options": null,
    "power_dynamics": null,
    "constraints": [
-    "Ongoing weekly interaction",
+    "Weekly repeated interaction",
     "No end in sight"
    ],
    "confidence": 0.95,
@@ -2658,60 +3282,60 @@
    ],
    "actions": {
     "player_1": [
-     "Price high",
-     "Price low"
+     "High",
+     "Low"
     ],
     "player_2": [
-     "Price high",
-     "Price low"
+     "High",
+     "Low"
     ]
    },
    "payoffs": [
     {
      "player": "player_1",
-     "outcome": "Price high, Price high",
+     "outcome": "High, High",
      "value": 5200.0,
      "unit": "USD"
     },
     {
      "player": "player_2",
-     "outcome": "Price high, Price high",
+     "outcome": "High, High",
      "value": 5200.0,
      "unit": "USD"
     },
     {
      "player": "player_1",
-     "outcome": "Price high, Price low",
-     "value": 1000.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Price high, Price low",
-     "value": 8400.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Price low, Price high",
+     "outcome": "Low, High",
      "value": 8400.0,
      "unit": "USD"
     },
     {
      "player": "player_2",
-     "outcome": "Price low, Price high",
+     "outcome": "Low, High",
      "value": 1000.0,
      "unit": "USD"
     },
     {
      "player": "player_1",
-     "outcome": "Price low, Price low",
+     "outcome": "High, Low",
+     "value": 1000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "High, Low",
+     "value": 8400.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Low, Low",
      "value": 2100.0,
      "unit": "USD"
     },
     {
      "player": "player_2",
-     "outcome": "Price low, Price low",
+     "outcome": "Low, Low",
      "value": 2100.0,
      "unit": "USD"
     }
@@ -2721,8 +3345,8 @@
    "outside_options": null,
    "power_dynamics": null,
    "constraints": [
-    "Daily pricing decisions",
-    "Indefinitely repeated interaction"
+    "Daily price setting",
+    "Indefinite repetition"
    ],
    "confidence": 0.95,
    "ambiguities": [],
@@ -2743,23 +3367,23 @@
    "players": [
     {
      "id": "player_1",
-     "label": "Teammate 1",
-     "role": "Team member deciding whether to share notes"
+     "label": "Me",
+     "role": "Teammate deciding whether to share notes"
     },
     {
      "id": "player_2",
-     "label": "Teammate 2",
-     "role": "Team member deciding whether to share notes"
+     "label": "They",
+     "role": "Teammate deciding whether to share notes"
     }
    ],
    "actions": {
     "player_1": [
      "Share",
-     "Don't share"
+     "Not share"
     ],
     "player_2": [
      "Share",
-     "Don't share"
+     "Not share"
     ]
    },
    "payoffs": [
@@ -2777,37 +3401,37 @@
     },
     {
      "player": "player_1",
-     "outcome": "Share, Don't share",
+     "outcome": "Share, Not share",
      "value": 70.0,
      "unit": "score"
     },
     {
      "player": "player_2",
-     "outcome": "Share, Don't share",
+     "outcome": "Share, Not share",
      "value": 80.0,
      "unit": "score"
     },
     {
      "player": "player_1",
-     "outcome": "Don't share, Share",
+     "outcome": "Not share, Share",
      "value": 80.0,
      "unit": "score"
     },
     {
      "player": "player_2",
-     "outcome": "Don't share, Share",
+     "outcome": "Not share, Share",
      "value": 70.0,
      "unit": "score"
     },
     {
      "player": "player_1",
-     "outcome": "Don't share, Don't share",
+     "outcome": "Not share, Not share",
      "value": 60.0,
      "unit": "score"
     },
     {
      "player": "player_2",
-     "outcome": "Don't share, Don't share",
+     "outcome": "Not share, Not share",
      "value": 60.0,
      "unit": "score"
     }
@@ -2835,18 +3459,18 @@
    "players": [
     {
      "id": "player_1",
-     "label": "You",
-     "role": "Job candidate with private ability level"
+     "label": "Job Candidate",
+     "role": "Applicant deciding whether to obtain certification"
     },
     {
      "id": "player_2",
      "label": "TechVenture Inc",
-     "role": "Employer unable to observe ability directly"
+     "role": "Employer offering wages based on certification"
     }
    ],
    "actions": {
     "player_1": [
-     "Get certified",
+     "Get certification",
      "No certification"
     ],
     "player_2": [
@@ -2854,20 +3478,68 @@
      "Offer low wage"
     ]
    },
-   "payoffs": [],
+   "payoffs": [
+    {
+     "player": "player_1",
+     "outcome": "Get certification, Offer high wage",
+     "value": 118000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Get certification, Offer high wage",
+     "value": 120000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Get certification, Offer low wage",
+     "value": 68000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Get certification, Offer low wage",
+     "value": 70000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "No certification, Offer high wage",
+     "value": 70000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "No certification, Offer high wage",
+     "value": 70000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "No certification, Offer low wage",
+     "value": 70000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "No certification, Offer low wage",
+     "value": 70000.0,
+     "unit": "USD"
+    }
+   ],
    "timing": "sequential",
    "information": "asymmetric",
    "outside_options": null,
-   "power_dynamics": "Employer has information disadvantage about candidate's true ability",
+   "power_dynamics": "Employer sets wage offers; candidate chooses signal",
    "constraints": [
     "Certification costs $2,000 and 80 hours of study",
-    "Certification is harder for less qualified candidates"
+    "Harder for less qualified candidates to obtain certification"
    ],
    "confidence": 0.9,
    "ambiguities": [
-    "Exact difficulty difference between high and low ability candidates not quantified",
-    "Probability of being high vs low ability not specified",
-    "Employer's belief formation about ability from certification not detailed"
+    "True ability distribution among applicants is unspecified",
+    "Employer's wage policy for non-certified candidates is not clearly differentiated"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -2888,24 +3560,24 @@
     "payoffs": [
      {
       "type": "High ability",
-      "message": "Get certified",
+      "message": "Get certification",
       "response": "Offer high wage",
       "sender": 118000.0,
       "receiver": 120000.0
      },
      {
       "type": "High ability",
-      "message": "Get certified",
+      "message": "Get certification",
       "response": "Offer low wage",
-      "sender": 118000.0,
+      "sender": 68000.0,
       "receiver": 70000.0
      },
      {
       "type": "High ability",
       "message": "No certification",
       "response": "Offer high wage",
-      "sender": 120000.0,
-      "receiver": 120000.0
+      "sender": 70000.0,
+      "receiver": 70000.0
      },
      {
       "type": "High ability",
@@ -2916,24 +3588,24 @@
      },
      {
       "type": "Low ability",
-      "message": "Get certified",
+      "message": "Get certification",
       "response": "Offer high wage",
       "sender": 118000.0,
       "receiver": 120000.0
      },
      {
       "type": "Low ability",
-      "message": "Get certified",
+      "message": "Get certification",
       "response": "Offer low wage",
-      "sender": 118000.0,
+      "sender": 68000.0,
       "receiver": 70000.0
      },
      {
       "type": "Low ability",
       "message": "No certification",
       "response": "Offer high wage",
-      "sender": 120000.0,
-      "receiver": 120000.0
+      "sender": 70000.0,
+      "receiver": 70000.0
      },
      {
       "type": "Low ability",
@@ -2957,7 +3629,7 @@
     {
      "id": "player_1",
      "label": "Manufacturer 1",
-     "role": "Smartphone manufacturer setting prices"
+     "role": "Smartphone manufacturer deciding on pricing"
     },
     {
      "id": "player_2",
@@ -3051,30 +3723,30 @@
     {
      "id": "player_1",
      "label": "Person 1",
-     "role": "Individual deciding whether to go to the bar"
+     "role": "Individual deciding whether to attend the bar"
     },
     {
      "id": "player_2",
      "label": "Person 2",
-     "role": "Individual deciding whether to go to the bar"
+     "role": "Individual deciding whether to attend the bar"
     },
     {
      "id": "player_3",
      "label": "Person 3",
-     "role": "Individual deciding whether to go to the bar"
+     "role": "Individual deciding whether to attend the bar"
     }
    ],
    "actions": {
     "player_1": [
-     "Go to bar",
+     "Go",
      "Stay home"
     ],
     "player_2": [
-     "Go to bar",
+     "Go",
      "Stay home"
     ],
     "player_3": [
-     "Go to bar",
+     "Go",
      "Stay home"
     ]
    },
@@ -3083,68 +3755,15 @@
    "information": "complete",
    "outside_options": null,
    "power_dynamics": null,
-   "constraints": [],
-   "confidence": 0.8,
-   "ambiguities": [
-    "Exact number of people going is uncertain",
-    "Payoffs not quantified, only qualitative outcome described"
+   "constraints": [
+    "100 people decide independently",
+    "Fun only if fewer than 60 go",
+    "Too crowded and staying home was better if more than 60 go"
    ],
+   "confidence": 0.95,
+   "ambiguities": [],
    "coercion_warnings": [],
-   "group_payoff_rule": {
-    "counted_action": "Go to bar",
-    "payoffs": [
-     {
-      "action": "Go to bar",
-      "total": 59,
-      "value": 10.0
-     },
-     {
-      "action": "Go to bar",
-      "total": 60,
-      "value": 10.0
-     },
-     {
-      "action": "Go to bar",
-      "total": 61,
-      "value": 0.0
-     },
-     {
-      "action": "Go to bar",
-      "total": 100,
-      "value": 0.0
-     },
-     {
-      "action": "Stay home",
-      "total": 0,
-      "value": 5.0
-     },
-     {
-      "action": "Stay home",
-      "total": 1,
-      "value": 5.0
-     },
-     {
-      "action": "Stay home",
-      "total": 59,
-      "value": 5.0
-     },
-     {
-      "action": "Stay home",
-      "total": 60,
-      "value": 5.0
-     },
-     {
-      "action": "Stay home",
-      "total": 61,
-      "value": 10.0
-     },
-     {
-      "action": "Stay home",
-      "total": 100,
-      "value": 10.0
-     }
-    ]
-   },
+   "group_payoff_rule": null,
    "price_negotiation": null,
    "signaling": null,
    "parse_corrections": []
@@ -3157,29 +3776,27 @@
    "nash_bargaining"
   ],
   "context": {
-   "raw_scenario": "Two business partners are dissolving their company and must split $1,000,000 of assets. If they can't agree, a court process leaves Ana with $300,000 and Ben with $200,000 after fees. How should they split it?",
+   "raw_scenario": "Two business partners are dissolving their company and must split $1,000,000 of assets. If they can't agree, a court process leaves Ana with $300,000 and Ben with $200,000 after fees.",
    "players": [
     {
      "id": "player_1",
      "label": "Ana",
-     "role": "Business partner with higher court-awarded amount"
+     "role": "Business partner in dissolution"
     },
     {
      "id": "player_2",
      "label": "Ben",
-     "role": "Business partner with lower court-awarded amount"
+     "role": "Business partner in dissolution"
     }
    ],
    "actions": {
     "player_1": [
-     "Propose split",
-     "Accept proposal",
-     "Reject proposal"
+     "Accept offer",
+     "Reject offer"
     ],
     "player_2": [
-     "Propose split",
-     "Accept proposal",
-     "Reject proposal"
+     "Make offer",
+     "Reject offer"
     ]
    },
    "payoffs": [],
@@ -3189,15 +3806,21 @@
     "player_1": 300000.0,
     "player_2": 200000.0
    },
-   "power_dynamics": "Ana has stronger outside option, giving her more bargaining power",
+   "power_dynamics": "Both parties have outside options from court process",
    "constraints": [],
    "confidence": 0.9,
    "ambiguities": [
-    "Exact negotiation procedure not specified (who proposes first, etc.)"
+    "Order of moves is not explicitly specified",
+    "Exact negotiation mechanism (e.g., alternating offers) is unclear"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
-   "price_negotiation": null,
+   "price_negotiation": {
+    "buyer": "player_1",
+    "seller": "player_2",
+    "buyer_max": 1000000.0,
+    "seller_min": 0.0
+   },
    "signaling": null,
    "parse_corrections": []
   }
@@ -3212,12 +3835,12 @@
     {
      "id": "player_1",
      "label": "Partner 1",
-     "role": "Alliance partner deciding whether to share or keep leads"
+     "role": "Alliance partner deciding whether to share or keep client leads"
     },
     {
      "id": "player_2",
      "label": "Partner 2",
-     "role": "Alliance partner deciding whether to share or keep leads"
+     "role": "Alliance partner deciding whether to share or keep client leads"
     }
    ],
    "actions": {
@@ -3309,7 +3932,7 @@
     {
      "id": "player_2",
      "label": "Empresa 2",
-     "role": "Empresa decidiendo si bajar precios"
+     "role": "Empresa competidora decidiendo si bajar precios"
     }
    ],
    "actions": {
@@ -3327,49 +3950,49 @@
      "player": "player_1",
      "outcome": "No bajar precios, No bajar precios",
      "value": 10.0,
-     "unit": "profit"
+     "unit": "ganancia"
     },
     {
      "player": "player_2",
      "outcome": "No bajar precios, No bajar precios",
      "value": 10.0,
-     "unit": "profit"
+     "unit": "ganancia"
     },
     {
      "player": "player_1",
      "outcome": "Bajar precios, No bajar precios",
      "value": 15.0,
-     "unit": "profit"
+     "unit": "ganancia"
     },
     {
      "player": "player_2",
      "outcome": "Bajar precios, No bajar precios",
      "value": 2.0,
-     "unit": "profit"
+     "unit": "ganancia"
     },
     {
      "player": "player_1",
      "outcome": "No bajar precios, Bajar precios",
      "value": 2.0,
-     "unit": "profit"
+     "unit": "ganancia"
     },
     {
      "player": "player_2",
      "outcome": "No bajar precios, Bajar precios",
      "value": 15.0,
-     "unit": "profit"
+     "unit": "ganancia"
     },
     {
      "player": "player_1",
      "outcome": "Bajar precios, Bajar precios",
      "value": 4.0,
-     "unit": "profit"
+     "unit": "ganancia"
     },
     {
      "player": "player_2",
      "outcome": "Bajar precios, Bajar precios",
      "value": 4.0,
-     "unit": "profit"
+     "unit": "ganancia"
     }
    ],
    "timing": "simultaneous",
@@ -3396,12 +4019,12 @@
     {
      "id": "player_1",
      "label": "You",
-     "role": "Employee deciding whether to share or take credit"
+     "role": "Employee deciding on credit allocation"
     },
     {
      "id": "player_2",
      "label": "Coworker",
-     "role": "Employee deciding whether to share or take credit"
+     "role": "Co-worker deciding on credit allocation"
     }
    ],
    "actions": {
@@ -3419,49 +4042,49 @@
      "player": "player_1",
      "outcome": "Share credit, Share credit",
      "value": 5.0,
-     "unit": "percent raise"
+     "unit": "percent"
     },
     {
      "player": "player_2",
      "outcome": "Share credit, Share credit",
      "value": 5.0,
-     "unit": "percent raise"
+     "unit": "percent"
     },
     {
      "player": "player_1",
      "outcome": "Take credit, Share credit",
      "value": 10.0,
-     "unit": "percent raise"
+     "unit": "percent"
     },
     {
      "player": "player_2",
      "outcome": "Take credit, Share credit",
      "value": 0.0,
-     "unit": "percent raise"
+     "unit": "percent"
     },
     {
      "player": "player_1",
      "outcome": "Share credit, Take credit",
      "value": 0.0,
-     "unit": "percent raise"
+     "unit": "percent"
     },
     {
      "player": "player_2",
      "outcome": "Share credit, Take credit",
      "value": 10.0,
-     "unit": "percent raise"
+     "unit": "percent"
     },
     {
      "player": "player_1",
      "outcome": "Take credit, Take credit",
      "value": 2.0,
-     "unit": "percent raise"
+     "unit": "percent"
     },
     {
      "player": "player_2",
      "outcome": "Take credit, Take credit",
      "value": 2.0,
-     "unit": "percent raise"
+     "unit": "percent"
     }
    ],
    "timing": "simultaneous",
@@ -3488,71 +4111,71 @@
     {
      "id": "player_1",
      "label": "Company 1",
-     "role": "Firm setting price simultaneously"
+     "role": "Firm setting price"
     },
     {
      "id": "player_2",
      "label": "Company 2",
-     "role": "Firm setting price simultaneously"
+     "role": "Firm setting price"
     }
    ],
    "actions": {
     "player_1": [
-     "Hi",
-     "Lo"
+     "hi",
+     "lo"
     ],
     "player_2": [
-     "Hi",
-     "Lo"
+     "hi",
+     "lo"
     ]
    },
    "payoffs": [
     {
      "player": "player_1",
-     "outcome": "Hi, Hi",
+     "outcome": "hi, hi",
      "value": 10.0,
      "unit": "profit"
     },
     {
      "player": "player_2",
-     "outcome": "Hi, Hi",
+     "outcome": "hi, hi",
      "value": 10.0,
      "unit": "profit"
     },
     {
      "player": "player_1",
-     "outcome": "Lo, Lo",
-     "value": 4.0,
-     "unit": "profit"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Lo, Lo",
-     "value": 4.0,
-     "unit": "profit"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Lo, Hi",
+     "outcome": "lo, hi",
      "value": 14.0,
      "unit": "profit"
     },
     {
      "player": "player_2",
-     "outcome": "Lo, Hi",
+     "outcome": "lo, hi",
      "value": 1.0,
      "unit": "profit"
     },
     {
      "player": "player_1",
-     "outcome": "Hi, Lo",
+     "outcome": "hi, lo",
      "value": 1.0,
      "unit": "profit"
     },
     {
      "player": "player_2",
-     "outcome": "Hi, Lo",
+     "outcome": "hi, lo",
      "value": 14.0,
+     "unit": "profit"
+    },
+    {
+     "player": "player_1",
+     "outcome": "lo, lo",
+     "value": 4.0,
+     "unit": "profit"
+    },
+    {
+     "player": "player_2",
+     "outcome": "lo, lo",
+     "value": 4.0,
      "unit": "profit"
     }
    ],
@@ -3563,8 +4186,7 @@
    "constraints": [],
    "confidence": 0.95,
    "ambiguities": [
-    "Typo in 'to compnies' likely means 'two companies'",
-    "No explicit units for payoffs beyond numbers"
+    "Typo in 'to compnies' suggests possible input error"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -3583,12 +4205,12 @@
     {
      "id": "player_1",
      "label": "Bakery 1",
-     "role": "Rival bakery deciding on advertising"
+     "role": "Rival bakery deciding whether to advertise"
     },
     {
      "id": "player_2",
      "label": "Bakery 2",
-     "role": "Rival bakery deciding on advertising"
+     "role": "Rival bakery deciding whether to advertise"
     }
    ],
    "actions": {
@@ -3616,6 +4238,18 @@
     },
     {
      "player": "player_1",
+     "outcome": "Do not advertise, Do not advertise",
+     "value": 5000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Do not advertise, Do not advertise",
+     "value": 5000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
      "outcome": "Advertise, Do not advertise",
      "value": 8000.0,
      "unit": "USD"
@@ -3636,18 +4270,6 @@
      "player": "player_2",
      "outcome": "Do not advertise, Advertise",
      "value": 8000.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_1",
-     "outcome": "Do not advertise, Do not advertise",
-     "value": 5000.0,
-     "unit": "USD"
-    },
-    {
-     "player": "player_2",
-     "outcome": "Do not advertise, Do not advertise",
-     "value": 5000.0,
      "unit": "USD"
     }
    ],
@@ -3655,7 +4277,9 @@
    "information": "complete",
    "outside_options": null,
    "power_dynamics": null,
-   "constraints": [],
+   "constraints": [
+    "Advertising costs money"
+   ],
    "confidence": 0.95,
    "ambiguities": [],
    "coercion_warnings": [],
@@ -3680,7 +4304,7 @@
     {
      "id": "player_2",
      "label": "Keeper",
-     "role": "Goalkeeper defending the penalty"
+     "role": "Goalkeeper trying to save the kick"
     }
    ],
    "actions": {
@@ -3796,10 +4420,9 @@
    },
    "power_dynamics": null,
    "constraints": [],
-   "confidence": 0.85,
+   "confidence": 0.9,
    "ambiguities": [
-    "Seller's true minimum may be lower than stated",
-    "Exact negotiation range between $3,500 and $4,200 is uncertain"
+    "Seller's true minimum may be lower than stated"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -3823,49 +4446,49 @@
     {
      "id": "player_1",
      "label": "Coworker 1",
-     "role": "Employee deciding whether to contribute"
+     "role": "Employee contributing to snack fund"
     },
     {
      "id": "player_2",
      "label": "Coworker 2",
-     "role": "Employee deciding whether to contribute"
+     "role": "Employee contributing to snack fund"
     },
     {
      "id": "player_3",
      "label": "Coworker 3",
-     "role": "Employee deciding whether to contribute"
+     "role": "Employee contributing to snack fund"
     },
     {
      "id": "player_4",
      "label": "Coworker 4",
-     "role": "Employee deciding whether to contribute"
+     "role": "Employee contributing to snack fund"
     },
     {
      "id": "player_5",
      "label": "Coworker 5",
-     "role": "Employee deciding whether to contribute"
+     "role": "Employee contributing to snack fund"
     }
    ],
    "actions": {
     "player_1": [
-     "Contribute",
-     "Don't contribute"
+     "Contribute $10",
+     "Do not contribute"
     ],
     "player_2": [
-     "Contribute",
-     "Don't contribute"
+     "Contribute $10",
+     "Do not contribute"
     ],
     "player_3": [
-     "Contribute",
-     "Don't contribute"
+     "Contribute $10",
+     "Do not contribute"
     ],
     "player_4": [
-     "Contribute",
-     "Don't contribute"
+     "Contribute $10",
+     "Do not contribute"
     ],
     "player_5": [
-     "Contribute",
-     "Don't contribute"
+     "Contribute $10",
+     "Do not contribute"
     ]
    },
    "payoffs": [],
@@ -3873,62 +4496,66 @@
    "information": "complete",
    "outside_options": null,
    "power_dynamics": null,
-   "constraints": [],
+   "constraints": [
+    "Five coworkers",
+    "Company doubles total contributions",
+    "Split equally among all five regardless of contribution"
+   ],
    "confidence": 0.95,
    "ambiguities": [],
    "coercion_warnings": [],
    "group_payoff_rule": {
-    "counted_action": "Contribute",
+    "counted_action": "Contribute $10",
     "payoffs": [
      {
-      "action": "Contribute",
+      "action": "Contribute $10",
       "total": 1,
-      "value": 4.0
+      "value": 0.0
      },
      {
-      "action": "Contribute",
+      "action": "Contribute $10",
       "total": 2,
-      "value": 8.0
-     },
-     {
-      "action": "Contribute",
-      "total": 3,
-      "value": 12.0
-     },
-     {
-      "action": "Contribute",
-      "total": 4,
-      "value": 16.0
-     },
-     {
-      "action": "Contribute",
-      "total": 5,
       "value": 20.0
      },
      {
-      "action": "Don't contribute",
+      "action": "Contribute $10",
+      "total": 3,
+      "value": 40.0
+     },
+     {
+      "action": "Contribute $10",
+      "total": 4,
+      "value": 60.0
+     },
+     {
+      "action": "Contribute $10",
+      "total": 5,
+      "value": 80.0
+     },
+     {
+      "action": "Do not contribute",
       "total": 0,
       "value": 0.0
      },
      {
-      "action": "Don't contribute",
+      "action": "Do not contribute",
       "total": 1,
-      "value": 8.0
+      "value": 20.0
      },
      {
-      "action": "Don't contribute",
+      "action": "Do not contribute",
       "total": 2,
-      "value": 16.0
+      "value": 40.0
      },
      {
-      "action": "Don't contribute",
+      "action": "Do not contribute",
       "total": 3,
-      "value": 24.0
+      "value": 60.0
      },
      {
-      "action": "Don't contribute",
+      "action": "Do not contribute",
       "total": 4,
-      "value": 32.0
+      "value": 80.0
      }
     ]
    },
@@ -3950,12 +4577,12 @@
     {
      "id": "player_1",
      "label": "Farm 1",
-     "role": "Neighboring farm sharing irrigation"
+     "role": "Farm sharing irrigation schedule"
     },
     {
      "id": "player_2",
      "label": "Farm 2",
-     "role": "Neighboring farm sharing irrigation"
+     "role": "Neighboring farm sharing irrigation schedule"
     }
    ],
    "actions": {
@@ -3973,49 +4600,49 @@
      "player": "player_1",
      "outcome": "Follow schedule, Follow schedule",
      "value": 10.0,
-     "unit": "utility"
+     "unit": "water share"
     },
     {
      "player": "player_2",
      "outcome": "Follow schedule, Follow schedule",
      "value": 10.0,
-     "unit": "utility"
+     "unit": "water share"
     },
     {
      "player": "player_1",
      "outcome": "Take extra water, Follow schedule",
      "value": 15.0,
-     "unit": "utility"
+     "unit": "water share"
     },
     {
      "player": "player_2",
      "outcome": "Take extra water, Follow schedule",
      "value": 3.0,
-     "unit": "utility"
+     "unit": "water share"
     },
     {
      "player": "player_1",
      "outcome": "Follow schedule, Take extra water",
      "value": 3.0,
-     "unit": "utility"
+     "unit": "water share"
     },
     {
      "player": "player_2",
      "outcome": "Follow schedule, Take extra water",
      "value": 15.0,
-     "unit": "utility"
+     "unit": "water share"
     },
     {
      "player": "player_1",
      "outcome": "Take extra water, Take extra water",
      "value": 5.0,
-     "unit": "utility"
+     "unit": "water share"
     },
     {
      "player": "player_2",
      "outcome": "Take extra water, Take extra water",
      "value": 5.0,
-     "unit": "utility"
+     "unit": "water share"
     }
    ],
    "timing": "repeated",
@@ -4046,50 +4673,102 @@
     {
      "id": "player_1",
      "label": "You",
-     "role": "Roommate with comfort value $400"
+     "role": "Buyer negotiating couch cost share"
     },
     {
      "id": "player_2",
      "label": "Jamie",
-     "role": "Roommate with comfort value $350"
+     "role": "Roommate negotiating couch cost share"
     }
    ],
    "actions": {
     "player_1": [
-     "Propose split",
-     "Reject offer"
+     "Propose 50-50 split",
+     "Propose 60-40 split (you pay more)",
+     "Propose 40-60 split (you pay less)",
+     "Walk away"
     ],
     "player_2": [
      "Accept offer",
-     "Counter offer",
-     "Reject offer"
+     "Counter with different split",
+     "Walk away"
     ]
    },
-   "payoffs": [],
+   "payoffs": [
+    {
+     "player": "player_1",
+     "outcome": "Propose 50-50 split, Accept offer",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Propose 50-50 split, Accept offer",
+     "value": 50.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Propose 60-40 split (you pay more), Accept offer",
+     "value": 40.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Propose 60-40 split (you pay more), Accept offer",
+     "value": 110.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Propose 40-60 split (you pay less), Accept offer",
+     "value": 160.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Propose 40-60 split (you pay less), Accept offer",
+     "value": -10.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Walk away, Walk away",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Walk away, Walk away",
+     "value": 50.0,
+     "unit": "USD"
+    }
+   ],
    "timing": "sequential",
    "information": "complete",
    "outside_options": {
     "player_1": 0.0,
     "player_2": 50.0
    },
-   "power_dynamics": null,
+   "power_dynamics": "Both players can walk away; you have higher individual value from couch",
    "constraints": [
-    "Total cost $600",
-    "Total comfort value $750",
-    "Surplus to split: $150"
+    "Total cost: $600",
+    "Joint value: $750",
+    "Surplus: $150",
+    "Take turns making offers"
    ],
-   "confidence": 0.9,
+   "confidence": 0.95,
    "ambiguities": [
-    "Exact split proposal amounts not specified",
-    "Number of negotiation rounds unclear"
+    "Exact sequence of offers not specified",
+    "Whether counteroffers are unlimited is unclear"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
    "price_negotiation": {
     "buyer": "player_1",
     "seller": "player_2",
-    "buyer_max": 300.0,
-    "seller_min": 300.0
+    "buyer_max": 400.0,
+    "seller_min": 50.0
    },
    "signaling": null,
    "parse_corrections": []
@@ -4105,22 +4784,22 @@
     {
      "id": "player_1",
      "label": "Sam",
-     "role": "Roommate deciding whether to contribute"
+     "role": "Roommate deciding whether to contribute to internet cost"
     },
     {
      "id": "player_2",
      "label": "Jordan",
-     "role": "Roommate deciding whether to contribute"
+     "role": "Roommate deciding whether to contribute to internet cost"
     },
     {
      "id": "player_3",
      "label": "Alex",
-     "role": "Roommate deciding whether to contribute"
+     "role": "Roommate deciding whether to contribute to internet cost"
     },
     {
      "id": "player_4",
      "label": "Taylor",
-     "role": "Roommate deciding whether to contribute"
+     "role": "Roommate deciding whether to contribute to internet cost"
     }
    ],
    "actions": {
@@ -4141,14 +4820,402 @@
      "Skip"
     ]
    },
-   "payoffs": [],
+   "payoffs": [
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Contribute, Contribute, Contribute",
+     "value": 15.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Contribute, Contribute, Contribute",
+     "value": 15.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Contribute, Contribute, Contribute",
+     "value": 15.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Contribute, Contribute, Contribute",
+     "value": 15.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Contribute, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Contribute, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Contribute, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Contribute, Contribute, Skip",
+     "value": 25.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Contribute, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Contribute, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Contribute, Skip, Contribute",
+     "value": 25.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Contribute, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Skip, Contribute, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Skip, Contribute, Contribute",
+     "value": 25.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Skip, Contribute, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Skip, Contribute, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Contribute, Contribute, Contribute",
+     "value": 25.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Contribute, Contribute, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Contribute, Contribute, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Contribute, Contribute, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Contribute, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Contribute, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Contribute, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Contribute, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Skip, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Skip, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Skip, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Skip, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Skip, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Skip, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Skip, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Skip, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Contribute, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Contribute, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Contribute, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Contribute, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Contribute, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Contribute, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Contribute, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Contribute, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Skip, Contribute, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Skip, Contribute, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Skip, Contribute, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Skip, Contribute, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Contribute, Skip, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Contribute, Skip, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Contribute, Skip, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Contribute, Skip, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Contribute, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Contribute, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Contribute, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Contribute, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Skip, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Skip, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Skip, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Skip, Contribute, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Skip, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Skip, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Skip, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Skip, Skip, Contribute",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Skip, Skip, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Skip, Skip, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Skip, Skip, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    },
+    {
+     "player": "player_4",
+     "outcome": "Skip, Skip, Skip, Skip",
+     "value": 0.0,
+     "unit": "value"
+    }
+   ],
    "timing": "simultaneous",
    "information": "complete",
    "outside_options": null,
    "power_dynamics": null,
    "constraints": [
-    "All four must contribute to fund the full $100 bill",
-    "Internet quality depends on number of contributors"
+    "Internet only works if full $100 is paid",
+    "Each roommate can contribute $25 or skip",
+    "Fast internet worth $40 if all contribute",
+    "Slow internet worth $25 if exactly three contribute",
+    "No internet if two or fewer contribute"
    ],
    "confidence": 0.95,
    "ambiguities": [],
@@ -4162,14 +5229,29 @@
       "value": 15.0
      },
      {
-      "action": "Skip",
-      "total": 4,
-      "value": 40.0
+      "action": "Contribute",
+      "total": 3,
+      "value": -25.0
      },
      {
       "action": "Contribute",
-      "total": 3,
-      "value": 0.0
+      "total": 2,
+      "value": -25.0
+     },
+     {
+      "action": "Contribute",
+      "total": 1,
+      "value": -25.0
+     },
+     {
+      "action": "Contribute",
+      "total": 0,
+      "value": -25.0
+     },
+     {
+      "action": "Skip",
+      "total": 4,
+      "value": 40.0
      },
      {
       "action": "Skip",
@@ -4177,29 +5259,14 @@
       "value": 25.0
      },
      {
-      "action": "Contribute",
-      "total": 2,
-      "value": -25.0
-     },
-     {
       "action": "Skip",
       "total": 2,
       "value": 0.0
      },
      {
-      "action": "Contribute",
-      "total": 1,
-      "value": -25.0
-     },
-     {
       "action": "Skip",
       "total": 1,
       "value": 0.0
-     },
-     {
-      "action": "Contribute",
-      "total": 0,
-      "value": -25.0
      },
      {
       "action": "Skip",
@@ -4224,20 +5291,20 @@
    "players": [
     {
      "id": "player_1",
-     "label": "You",
-     "role": "Job candidate with competing offer"
+     "label": "You (buyer)",
+     "role": "Job candidate negotiating salary"
     },
     {
      "id": "player_2",
-     "label": "Maria Chen (TechVenture Inc.)",
-     "role": "Employer making offers"
+     "label": "TechVenture Inc",
+     "role": "Employer making salary offer"
     }
    ],
    "actions": {
     "player_1": [
      "Accept offer",
-     "Counter offer",
-     "Reject and take other offer"
+     "Counteroffer",
+     "Reject and accept DataFlow offer"
     ],
     "player_2": [
      "Offer $85,000",
@@ -4245,22 +5312,60 @@
      "Withdraw offer"
     ]
    },
-   "payoffs": [],
+   "payoffs": [
+    {
+     "player": "player_1",
+     "outcome": "Accept offer, Offer $85,000",
+     "value": 85000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Accept offer, Offer $85,000",
+     "value": -85000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Counteroffer, Increase offer",
+     "value": 95000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Counteroffer, Increase offer",
+     "value": -95000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Reject and accept DataFlow offer, Offer $85,000",
+     "value": 80000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Reject and accept DataFlow offer, Offer $85,000",
+     "value": 0.0,
+     "unit": "USD"
+    }
+   ],
    "timing": "sequential",
-   "information": "incomplete",
+   "information": "asymmetric",
    "outside_options": {
     "player_1": 80000.0,
     "player_2": 0.0
    },
-   "power_dynamics": "Candidate has moderate leverage due to competing offer; employer has urgency due to project delays",
+   "power_dynamics": "Employer has initial offer advantage, but candidate has credible alternative",
    "constraints": [
-    "Sequential negotiation with employer moving first",
-    "Employer's productivity gain from hire is $110,000"
+    "Sequential negotiation structure",
+    "Market rate is $95,000",
+    "Productivity gain estimate is $110,000"
    ],
    "confidence": 0.9,
    "ambiguities": [
-    "Exact value of project delay to employer not quantified",
-    "Employer's maximum possible offer not stated"
+    "Exact counteroffer range unknown",
+    "TechVenture's maximum budget not specified"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -4283,39 +5388,32 @@
    "players": [
     {
      "id": "player_1",
-     "label": "You",
-     "role": "Bidder with private value $45,000"
+     "label": "Me",
+     "role": "Bidder with private value of $45,000"
     },
     {
      "id": "player_2",
      "label": "Valerie",
-     "role": "Bidder"
+     "role": "Bidder with unknown private value"
     },
     {
      "id": "player_3",
      "label": "Tom",
-     "role": "Bidder"
+     "role": "Bidder with unknown private value"
     }
    ],
    "actions": {
     "player_1": [
-     "Bid amount"
+     "Bid any amount"
     ],
     "player_2": [
-     "Bid amount"
+     "Bid any amount"
     ],
     "player_3": [
-     "Bid amount"
+     "Bid any amount"
     ]
    },
-   "payoffs": [
-    {
-     "player": "player_1",
-     "outcome": "Bid amount",
-     "value": 45000.0,
-     "unit": "USD"
-    }
-   ],
+   "payoffs": [],
    "timing": "simultaneous",
    "information": "incomplete",
    "outside_options": {
@@ -4323,13 +5421,13 @@
    },
    "power_dynamics": null,
    "constraints": [
-    "Second-price auction rules",
-    "Private valuations"
+    "Second-price (Vickrey) auction format",
+    "All bids submitted simultaneously"
    ],
-   "confidence": 0.9,
+   "confidence": 0.95,
    "ambiguities": [
-    "Valerie's and Tom's valuations are unknown",
-    "Exact bidding strategies depend on others' behavior"
+    "Valerie's and Tom's private values are unknown",
+    "Exact bidding strategies of others are unspecified"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -4347,8 +5445,8 @@
    "players": [
     {
      "id": "player_1",
-     "label": "Junior Developer",
-     "role": "Worker deciding whether to get certified"
+     "label": "Job Candidate",
+     "role": "Developer deciding whether to get certified"
     },
     {
      "id": "player_2",
@@ -4370,15 +5468,13 @@
    "timing": "sequential",
    "information": "asymmetric",
    "outside_options": null,
-   "power_dynamics": "Employer has information disadvantage about worker ability",
+   "power_dynamics": "Employer has information disadvantage about candidate ability",
    "constraints": [
-    "Certification cost differs by ability type"
+    "Certification cost differs by ability type",
+    "Employers pay based on perceived ability"
    ],
-   "confidence": 0.9,
-   "ambiguities": [
-    "Probability of being strong vs weak not specified",
-    "Employer's belief formation mechanism unclear"
-   ],
+   "confidence": 0.95,
+   "ambiguities": [],
    "coercion_warnings": [],
    "group_payoff_rule": null,
    "price_negotiation": null,
@@ -4401,56 +5497,56 @@
       "message": "Get certification",
       "response": "Offer high wage",
       "sender": 87000.0,
-      "receiver": -90000.0
+      "receiver": 20000.0
      },
      {
       "type": "Strong",
       "message": "Get certification",
       "response": "Offer low wage",
-      "sender": 87000.0,
-      "receiver": -70000.0
+      "sender": 67000.0,
+      "receiver": 0.0
      },
      {
       "type": "Strong",
       "message": "No certification",
       "response": "Offer high wage",
       "sender": 90000.0,
-      "receiver": -90000.0
+      "receiver": 20000.0
      },
      {
       "type": "Strong",
       "message": "No certification",
       "response": "Offer low wage",
       "sender": 70000.0,
-      "receiver": -70000.0
+      "receiver": 0.0
      },
      {
       "type": "Weak",
       "message": "Get certification",
       "response": "Offer high wage",
       "sender": 81000.0,
-      "receiver": -90000.0
+      "receiver": -20000.0
      },
      {
       "type": "Weak",
       "message": "Get certification",
       "response": "Offer low wage",
       "sender": 61000.0,
-      "receiver": -70000.0
+      "receiver": 0.0
      },
      {
       "type": "Weak",
       "message": "No certification",
       "response": "Offer high wage",
       "sender": 90000.0,
-      "receiver": -90000.0
+      "receiver": -20000.0
      },
      {
       "type": "Weak",
       "message": "No certification",
       "response": "Offer low wage",
       "sender": 70000.0,
-      "receiver": -70000.0
+      "receiver": 0.0
      }
     ]
    },
@@ -4467,20 +5563,22 @@
     {
      "id": "player_1",
      "label": "You",
-     "role": "Bidder with private valuation"
+     "role": "Bidder with value $600 for the camera"
     },
     {
      "id": "player_2",
-     "label": "Other bidder(s)",
-     "role": "Competing bidder(s) with unknown valuations"
+     "label": "Other Bidders",
+     "role": "Unknown number of bidders with unknown valuations"
     }
    ],
    "actions": {
     "player_1": [
-     "Bid amount"
+     "Bid $600",
+     "Bid less than $600",
+     "Bid more than $600"
     ],
     "player_2": [
-     "Bid amount"
+     "Bid any amount"
     ]
    },
    "payoffs": [],
@@ -4489,14 +5587,14 @@
    "outside_options": {
     "player_1": 600.0
    },
-   "power_dynamics": null,
+   "power_dynamics": "You know your own valuation; others' valuations are unknown",
    "constraints": [
     "Second-price auction format"
    ],
    "confidence": 0.9,
    "ambiguities": [
-    "Number of competing bidders not specified",
-    "Valuations of other bidders unknown"
+    "Number of other bidders is unknown",
+    "Valuations of other bidders are not specified"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -4515,12 +5613,12 @@
     {
      "id": "player_1",
      "label": "Firm A",
-     "role": "Leader in Stackelberg game"
+     "role": "Market leader setting production quantity first"
     },
     {
      "id": "player_2",
      "label": "Firm B",
-     "role": "Follower observing leader's choice"
+     "role": "Follower observing leader's choice then selecting quantity"
     }
    ],
    "actions": {
@@ -4586,7 +5684,7 @@
    "timing": "sequential",
    "information": "complete",
    "outside_options": null,
-   "power_dynamics": "Firm A moves first and has commitment power",
+   "power_dynamics": "Firm A moves first as leader",
    "constraints": [],
    "confidence": 0.95,
    "ambiguities": [],
@@ -4607,22 +5705,22 @@
     {
      "id": "player_1",
      "label": "Co-founder 1",
-     "role": "Co-founder deciding between ambitious product or consulting"
+     "role": "Co-founder deciding between product or consulting"
     },
     {
      "id": "player_2",
      "label": "Co-founder 2",
-     "role": "Co-founder deciding between ambitious product or consulting"
+     "role": "Co-founder deciding between product or consulting"
     }
    ],
    "actions": {
     "player_1": [
      "Build ambitious product",
-     "Take consulting gig"
+     "Take consulting gigs"
     ],
     "player_2": [
      "Build ambitious product",
-     "Take consulting gig"
+     "Take consulting gigs"
     ]
    },
    "payoffs": [
@@ -4640,37 +5738,37 @@
     },
     {
      "player": "player_1",
-     "outcome": "Build ambitious product, Take consulting gig",
+     "outcome": "Build ambitious product, Take consulting gigs",
      "value": 0.0,
      "unit": "USD"
     },
     {
      "player": "player_2",
-     "outcome": "Build ambitious product, Take consulting gig",
+     "outcome": "Build ambitious product, Take consulting gigs",
      "value": 80000.0,
      "unit": "USD"
     },
     {
      "player": "player_1",
-     "outcome": "Take consulting gig, Build ambitious product",
+     "outcome": "Take consulting gigs, Build ambitious product",
      "value": 80000.0,
      "unit": "USD"
     },
     {
      "player": "player_2",
-     "outcome": "Take consulting gig, Build ambitious product",
+     "outcome": "Take consulting gigs, Build ambitious product",
      "value": 0.0,
      "unit": "USD"
     },
     {
      "player": "player_1",
-     "outcome": "Take consulting gig, Take consulting gig",
+     "outcome": "Take consulting gigs, Take consulting gigs",
      "value": 80000.0,
      "unit": "USD"
     },
     {
      "player": "player_2",
-     "outcome": "Take consulting gig, Take consulting gig",
+     "outcome": "Take consulting gigs, Take consulting gigs",
      "value": 80000.0,
      "unit": "USD"
     }
@@ -4699,12 +5797,12 @@
     {
      "id": "player_1",
      "label": "Maya",
-     "role": "Teammate deciding whether to prepare"
+     "role": "Teammate deciding on presentation preparation"
     },
     {
      "id": "player_2",
      "label": "Jay",
-     "role": "Teammate deciding whether to prepare"
+     "role": "Teammate deciding on presentation preparation"
     }
    ],
    "actions": {
@@ -4794,58 +5892,58 @@
     {
      "id": "player_1",
      "label": "Food Truck 1",
-     "role": "Competing food truck"
+     "role": "Competing food truck setting weekly discount strategy"
     },
     {
      "id": "player_2",
      "label": "Food Truck 2",
-     "role": "Competing food truck"
+     "role": "Competing food truck setting weekly discount strategy"
     }
    ],
    "actions": {
     "player_1": [
      "Discount",
-     "Do not discount"
+     "Not discount"
     ],
     "player_2": [
      "Discount",
-     "Do not discount"
+     "Not discount"
     ]
    },
    "payoffs": [
     {
      "player": "player_1",
-     "outcome": "Do not discount, Do not discount",
+     "outcome": "Not discount, Not discount",
      "value": 500.0,
      "unit": "profit"
     },
     {
      "player": "player_2",
-     "outcome": "Do not discount, Do not discount",
+     "outcome": "Not discount, Not discount",
      "value": 500.0,
      "unit": "profit"
     },
     {
      "player": "player_1",
-     "outcome": "Discount, Do not discount",
+     "outcome": "Discount, Not discount",
      "value": 700.0,
      "unit": "profit"
     },
     {
      "player": "player_2",
-     "outcome": "Discount, Do not discount",
+     "outcome": "Discount, Not discount",
      "value": 200.0,
      "unit": "profit"
     },
     {
      "player": "player_1",
-     "outcome": "Do not discount, Discount",
+     "outcome": "Not discount, Discount",
      "value": 200.0,
      "unit": "profit"
     },
     {
      "player": "player_2",
-     "outcome": "Do not discount, Discount",
+     "outcome": "Not discount, Discount",
      "value": 700.0,
      "unit": "profit"
     },
@@ -4868,7 +5966,7 @@
    "power_dynamics": null,
    "constraints": [
     "Weekly decision cycle",
-    "Tit-for-tat strategy implied"
+    "Imitation strategy: copy previous week's opponent action"
    ],
    "confidence": 0.95,
    "ambiguities": [],
@@ -4890,37 +5988,37 @@
     {
      "id": "player_1",
      "label": "Maya",
-     "role": "Group member valuing service at $20"
+     "role": "User valuing service at $20"
     },
     {
      "id": "player_2",
      "label": "James",
-     "role": "Group member valuing service at $15"
+     "role": "User valuing service at $15"
     },
     {
      "id": "player_3",
      "label": "Sam",
-     "role": "Group member valuing service at $10"
+     "role": "User valuing service at $10"
     }
    ],
    "actions": {
     "player_1": [
-     "Join full coalition",
-     "Form coalition with James",
-     "Form coalition with Sam",
-     "Go alone"
+     "Join full plan",
+     "Form pair with James",
+     "Form pair with Sam",
+     "Stay independent"
     ],
     "player_2": [
-     "Join full coalition",
-     "Form coalition with Maya",
-     "Form coalition with Sam",
-     "Go alone"
+     "Join full plan",
+     "Form pair with Maya",
+     "Form pair with Sam",
+     "Stay independent"
     ],
     "player_3": [
-     "Join full coalition",
-     "Form coalition with Maya",
-     "Form coalition with James",
-     "Go alone"
+     "Join full plan",
+     "Form pair with Maya",
+     "Form pair with James",
+     "Stay independent"
     ]
    },
    "payoffs": [
@@ -4945,44 +6043,75 @@
     {
      "player": "player_1",
      "outcome": "player_1,player_2",
-     "value": 35.0,
+     "value": 20.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_1,player_2",
+     "value": 15.0,
      "unit": "USD"
     },
     {
      "player": "player_1",
      "outcome": "player_1,player_3",
-     "value": 30.0,
+     "value": 20.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_1,player_3",
+     "value": 10.0,
      "unit": "USD"
     },
     {
      "player": "player_2",
      "outcome": "player_2,player_3",
-     "value": 25.0,
+     "value": 15.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_2,player_3",
+     "value": 10.0,
      "unit": "USD"
     },
     {
      "player": "player_1",
      "outcome": "player_1,player_2,player_3",
-     "value": 45.0,
+     "value": 20.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "player_1,player_2,player_3",
+     "value": 15.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_3",
+     "outcome": "player_1,player_2,player_3",
+     "value": 10.0,
      "unit": "USD"
     }
    ],
    "timing": "simultaneous",
    "information": "complete",
    "outside_options": {
-    "player_1": 20.0,
-    "player_2": 15.0,
-    "player_3": 10.0
+    "player_1": 0.0,
+    "player_2": 0.0,
+    "player_3": 0.0
    },
-   "power_dynamics": "Maya contributes the most value to any coalition",
+   "power_dynamics": "Maya has highest individual valuation, James second, Sam lowest",
    "constraints": [
-    "Any two can form a coalition",
-    "Total cost of plan is $40"
+    "Family plan costs $40",
+    "Total value of service is $45",
+    "Any two can form a pair instead of full group"
    ],
-   "confidence": 0.9,
+   "confidence": 0.95,
    "ambiguities": [
-    "Exact willingness to pay for sub-coalitions not specified",
-    "Fairness criterion not defined (e.g. Shapley, Egalitarian)"
+    "Exact cost-sharing mechanism not specified",
+    "Whether players can commit to coalitions before deciding"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -5001,26 +6130,17 @@
     {
      "id": "player_1",
      "label": "Investor",
-     "role": "Decides how much to give"
+     "role": "Decides how much to send to the founder"
     },
     {
      "id": "player_2",
      "label": "Founder",
-     "role": "Decides how much to return"
+     "role": "Receives tripled amount and decides how much to return"
     }
    ],
    "actions": {
     "player_1": [
      "Give 0",
-     "Give 10",
-     "Give 20",
-     "Give 30",
-     "Give 40",
-     "Give 50",
-     "Give 60",
-     "Give 70",
-     "Give 80",
-     "Give 90",
      "Give 100"
     ],
     "player_2": [
@@ -5029,20 +6149,63 @@
      "Return half"
     ]
    },
-   "payoffs": [],
+   "payoffs": [
+    {
+     "player": "player_1",
+     "outcome": "Give 0, Return nothing",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Give 0, Return nothing",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Give 100, Return nothing",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Give 100, Return nothing",
+     "value": 300.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Give 100, Return a third",
+     "value": 100.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Give 100, Return a third",
+     "value": 200.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Give 100, Return half",
+     "value": 150.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Give 100, Return half",
+     "value": 150.0,
+     "unit": "USD"
+    }
+   ],
    "timing": "sequential",
    "information": "complete",
    "outside_options": null,
-   "power_dynamics": "Investor moves first, founder responds with knowledge of amount given",
-   "constraints": [
-    "Amount given is tripled",
-    "Founder can return nothing, a third, or half of the received amount"
-   ],
-   "confidence": 0.9,
-   "ambiguities": [
-    "Exact amount to give is continuous but discretized here",
-    "Payoffs depend on specific fractions returned and are not numerically specified in scenario"
-   ],
+   "power_dynamics": "Investor moves first, founder responds with full knowledge of investment",
+   "constraints": [],
+   "confidence": 0.95,
+   "ambiguities": [],
    "coercion_warnings": [],
    "group_payoff_rule": null,
    "price_negotiation": null,
@@ -5060,12 +6223,12 @@
     {
      "id": "player_1",
      "label": "Riley",
-     "role": "First mover who sends money"
+     "role": "Trustor who sends money"
     },
     {
      "id": "player_2",
      "label": "Morgan",
-     "role": "Second mover who decides how much to return"
+     "role": "Trustee who returns money"
     }
    ],
    "actions": {
@@ -5083,7 +6246,7 @@
      "Send $10"
     ],
     "player_2": [
-     "Return nothing",
+     "Return $0",
      "Return half",
      "Return all"
     ]
@@ -5092,16 +6255,16 @@
    "timing": "sequential",
    "information": "complete",
    "outside_options": null,
-   "power_dynamics": "Morgan has power to reciprocate or exploit trust",
+   "power_dynamics": "Riley moves first and trusts Morgan; Morgan has discretion over return",
    "constraints": [
-    "Riley can send any amount from $0 to $10",
-    "Sent amount is tripled",
-    "Morgan can return nothing, half, or all of the tripled amount"
+    "Riley starts with $10",
+    "Amount sent is tripled",
+    "Morgan can return nothing, half, or all"
    ],
    "confidence": 0.95,
    "ambiguities": [
-    "Exact amounts Morgan will return are not specified, only options",
-    "No explicit payoff values given for all action combinations"
+    "Riley's exact belief about Morgan's behavior is unspecified",
+    "Morgan's strategy is not defined beyond options"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -5120,12 +6283,12 @@
     {
      "id": "player_1",
      "label": "NexTech",
-     "role": "Competing firm setting price"
+     "role": "Cloud storage provider setting price"
     },
     {
      "id": "player_2",
      "label": "DataCorp",
-     "role": "Competing firm setting price"
+     "role": "Competing cloud storage provider"
     }
    ],
    "actions": {
@@ -5153,26 +6316,26 @@
     },
     {
      "player": "player_1",
-     "outcome": "Price high, Price low",
-     "value": 5.0,
+     "outcome": "Price low, Price high",
+     "value": 15.0,
      "unit": "M USD"
     },
     {
      "player": "player_2",
-     "outcome": "Price high, Price low",
-     "value": 15.0,
+     "outcome": "Price low, Price high",
+     "value": 5.0,
      "unit": "M USD"
     },
     {
      "player": "player_1",
-     "outcome": "Price low, Price high",
-     "value": 15.0,
+     "outcome": "Price high, Price low",
+     "value": 5.0,
      "unit": "M USD"
     },
     {
      "player": "player_2",
-     "outcome": "Price low, Price high",
-     "value": 5.0,
+     "outcome": "Price high, Price low",
+     "value": 15.0,
      "unit": "M USD"
     },
     {
@@ -5212,46 +6375,68 @@
     {
      "id": "player_1",
      "label": "You",
-     "role": "Offer maker"
+     "role": "Making take-it-or-leave-it offer"
     },
     {
      "id": "player_2",
      "label": "Colleague",
-     "role": "Offer receiver"
+     "role": "Receiving offer and deciding to accept or reject"
     }
    ],
    "actions": {
     "player_1": [
-     "Offer split",
-     "Offer nothing"
+     "Offer x, where 0 ≤ x ≤ 1000"
     ],
     "player_2": [
      "Accept",
      "Reject"
     ]
    },
-   "payoffs": [],
+   "payoffs": [
+    {
+     "player": "player_1",
+     "outcome": "Offer x, where 0 ≤ x ≤ 1000, Accept",
+     "value": 1000.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Offer x, where 0 ≤ x ≤ 1000, Accept",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Offer x, where 0 ≤ x ≤ 1000, Reject",
+     "value": 0.0,
+     "unit": "USD"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Offer x, where 0 ≤ x ≤ 1000, Reject",
+     "value": 0.0,
+     "unit": "USD"
+    }
+   ],
    "timing": "sequential",
    "information": "complete",
    "outside_options": {
     "player_1": 0.0,
     "player_2": 0.0
    },
-   "power_dynamics": "Offer maker has first-mover advantage",
-   "constraints": [],
-   "confidence": 0.9,
+   "power_dynamics": "Offerer has unilateral power to propose split",
+   "constraints": [
+    "Take-it-or-leave-it offer",
+    "Bonus amount is $1,000"
+   ],
+   "confidence": 0.95,
    "ambiguities": [
-    "Exact split amount not specified",
-    "Colleague's acceptance threshold unknown"
+    "Exact offer amount is not specified",
+    "Colleague's reservation utility is unknown"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
-   "price_negotiation": {
-    "buyer": "player_2",
-    "seller": "player_1",
-    "buyer_max": 1000.0,
-    "seller_min": 0.0
-   },
+   "price_negotiation": null,
    "signaling": null,
    "parse_corrections": []
   }
@@ -5266,43 +6451,47 @@
    "players": [
     {
      "id": "player_1",
-     "label": "Ridgewood Hospital (You)",
-     "role": "Buyer in procurement"
+     "label": "Ridgewood Hospital (Buyer)",
+     "role": "Procurement department negotiating contract"
     },
     {
      "id": "player_2",
-     "label": "SupplyCo",
-     "role": "Supplier negotiating contract"
+     "label": "SupplyCo (Seller)",
+     "role": "Supplier with cost and deadline pressure"
     }
    ],
    "actions": {
     "player_1": [
-     "Accept offer",
-     "Counter offer",
+     "Offer $108,000",
+     "Offer $110,000",
+     "Offer $115,000",
      "Walk away"
     ],
     "player_2": [
-     "Hold firm",
-     "Lower price",
-     "Withdraw offer"
+     "Accept offer",
+     "Counter with $115,000",
+     "Counter with $120,000",
+     "Refuse and walk away"
     ]
    },
    "payoffs": [],
    "timing": "sequential",
-   "information": "incomplete",
+   "information": "asymmetric",
    "outside_options": {
     "player_1": 108000.0,
     "player_2": 95000.0
    },
-   "power_dynamics": "Buyer has leverage due to alternative supplier and seller's time pressure",
+   "power_dynamics": "Buyer has time leverage and alternative supplier",
    "constraints": [
     "Two rounds of offers",
-    "Contract must be signed by March 31"
+    "SupplyCo deadline: March 31",
+    "Contract duration: 2 years"
    ],
    "confidence": 0.9,
    "ambiguities": [
-    "Exact counteroffer amounts not specified",
-    "SupplyCo's minimum acceptable price may be below $95,000"
+    "Exact willingness to pay of Ridgewood Hospital beyond $108,000 alternative",
+    "SupplyCo's true reservation price may be lower than cost",
+    "Exact counteroffer limits in second round not specified"
    ],
    "coercion_warnings": [],
    "group_payoff_rule": null,
@@ -5337,16 +6526,6 @@
      "id": "player_3",
      "label": "Tenant 3",
      "role": "Tenant deciding whether to call"
-    },
-    {
-     "id": "player_4",
-     "label": "Tenant 4",
-     "role": "Tenant deciding whether to call"
-    },
-    {
-     "id": "player_5",
-     "label": "Tenant 5",
-     "role": "Tenant deciding whether to call"
     }
    ],
    "actions": {
@@ -5361,14 +6540,6 @@
     "player_3": [
      "Call",
      "Wait"
-    ],
-    "player_4": [
-     "Call",
-     "Wait"
-    ],
-    "player_5": [
-     "Call",
-     "Wait"
     ]
    },
    "payoffs": [],
@@ -5376,8 +6547,13 @@
    "information": "complete",
    "outside_options": null,
    "power_dynamics": null,
-   "constraints": [],
-   "confidence": 0.9,
+   "constraints": [
+    "Five tenants total",
+    "Calling costs $5 in time",
+    "Benefit of $15 if at least one calls",
+    "No benefit if nobody calls"
+   ],
+   "confidence": 0.95,
    "ambiguities": [],
    "coercion_warnings": [],
    "group_payoff_rule": {
@@ -5399,16 +6575,6 @@
       "value": 10.0
      },
      {
-      "action": "Call",
-      "total": 4,
-      "value": 10.0
-     },
-     {
-      "action": "Call",
-      "total": 5,
-      "value": 10.0
-     },
-     {
       "action": "Wait",
       "total": 0,
       "value": 0.0
@@ -5421,16 +6587,6 @@
      {
       "action": "Wait",
       "total": 2,
-      "value": 15.0
-     },
-     {
-      "action": "Wait",
-      "total": 3,
-      "value": 15.0
-     },
-     {
-      "action": "Wait",
-      "total": 4,
       "value": 15.0
      }
     ]
@@ -5450,89 +6606,188 @@
     {
      "id": "player_1",
      "label": "Shareholder A",
-     "role": "Holds 50% of votes"
+     "role": "Shareholder with 50% voting power"
     },
     {
      "id": "player_2",
      "label": "Shareholder B",
-     "role": "Holds 30% of votes"
+     "role": "Shareholder with 30% voting power"
     },
     {
      "id": "player_3",
      "label": "Shareholder C",
-     "role": "Holds 20% of votes"
+     "role": "Shareholder with 20% voting power"
     }
    ],
    "actions": {
     "player_1": [
-     "Vote yes",
-     "Vote no"
+     "Vote Yes",
+     "Vote No"
     ],
     "player_2": [
-     "Vote yes",
-     "Vote no"
+     "Vote Yes",
+     "Vote No"
     ],
     "player_3": [
-     "Vote yes",
-     "Vote no"
+     "Vote Yes",
+     "Vote No"
     ]
    },
    "payoffs": [
     {
      "player": "player_1",
-     "outcome": "player_1",
-     "value": 0.0,
-     "unit": "power"
+     "outcome": "Vote Yes, Vote Yes, Vote Yes",
+     "value": 1.0,
+     "unit": "motion passes"
     },
     {
      "player": "player_2",
-     "outcome": "player_2",
-     "value": 0.0,
-     "unit": "power"
+     "outcome": "Vote Yes, Vote Yes, Vote Yes",
+     "value": 1.0,
+     "unit": "motion passes"
     },
     {
      "player": "player_3",
-     "outcome": "player_3",
+     "outcome": "Vote Yes, Vote Yes, Vote Yes",
+     "value": 1.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Vote Yes, Vote Yes, Vote No",
+     "value": 1.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Vote Yes, Vote Yes, Vote No",
+     "value": 1.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Vote Yes, Vote Yes, Vote No",
      "value": 0.0,
-     "unit": "power"
+     "unit": "motion passes"
     },
     {
      "player": "player_1",
-     "outcome": "player_1,player_2",
+     "outcome": "Vote Yes, Vote No, Vote Yes",
      "value": 1.0,
-     "unit": "power"
+     "unit": "motion passes"
     },
     {
-     "player": "player_1",
-     "outcome": "player_1,player_3",
-     "value": 1.0,
-     "unit": "power"
-    },
-    {
-     "player": "player_1",
-     "outcome": "player_2,player_3",
+     "player": "player_2",
+     "outcome": "Vote Yes, Vote No, Vote Yes",
      "value": 0.0,
-     "unit": "power"
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Vote Yes, Vote No, Vote Yes",
+     "value": 1.0,
+     "unit": "motion passes"
     },
     {
      "player": "player_1",
-     "outcome": "player_1,player_2,player_3",
+     "outcome": "Vote Yes, Vote No, Vote No",
      "value": 1.0,
-     "unit": "power"
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Vote Yes, Vote No, Vote No",
+     "value": 0.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Vote Yes, Vote No, Vote No",
+     "value": 0.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Vote No, Vote Yes, Vote Yes",
+     "value": 0.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Vote No, Vote Yes, Vote Yes",
+     "value": 1.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Vote No, Vote Yes, Vote Yes",
+     "value": 1.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Vote No, Vote Yes, Vote No",
+     "value": 0.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Vote No, Vote Yes, Vote No",
+     "value": 1.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Vote No, Vote Yes, Vote No",
+     "value": 0.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Vote No, Vote No, Vote Yes",
+     "value": 0.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Vote No, Vote No, Vote Yes",
+     "value": 0.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Vote No, Vote No, Vote Yes",
+     "value": 1.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_1",
+     "outcome": "Vote No, Vote No, Vote No",
+     "value": 0.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_2",
+     "outcome": "Vote No, Vote No, Vote No",
+     "value": 0.0,
+     "unit": "motion passes"
+    },
+    {
+     "player": "player_3",
+     "outcome": "Vote No, Vote No, Vote No",
+     "value": 0.0,
+     "unit": "motion passes"
     }
    ],
    "timing": "simultaneous",
    "information": "complete",
    "outside_options": null,
-   "power_dynamics": "Shareholder A has pivotal power in all winning coalitions",
+   "power_dynamics": "Shareholder A has decisive power; Shareholder B and C are symmetric in influence but neither can pass a motion alone",
    "constraints": [
-    "Motion requires more than 50% to pass"
+    "Motion requires more than 50% of votes to pass"
    ],
-   "confidence": 0.9,
-   "ambiguities": [
-    "Exact decision rule (simple majority vs supermajority) slightly ambiguous",
-    "No specification of whether voting is strategic or sincere"
-   ],
+   "confidence": 0.95,
+   "ambiguities": [],
    "coercion_warnings": [],
    "group_payoff_rule": null,
    "price_negotiation": null,

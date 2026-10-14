@@ -102,6 +102,10 @@ Extract into JSON with these fields:
    - id: "player_1", "player_2", etc.
    - label: Human-readable name (e.g., "Employee", "Employer")
    - role: Brief description of their situation (optional)
+   - When a large group of identical people decide (more than 10, e.g. "100 people", "every farmer"),
+     list only 3 representative players ("Person 1", "Person 2", "Person 3"), state the real group size
+     and its payoff rule in constraints, and set group_payoff_rule (field 12) to null. Never list more
+     than 10 players.
 
 3. actions: Object mapping player IDs to their available actions. REQUIRED for every player.
    - For simultaneous games: each player's list of strategies (e.g. High/Low, Cooperate/Defect).
@@ -148,7 +152,7 @@ Extract into JSON with these fields:
 
 11. ambiguities: Array of unclear elements that may affect analysis
 
-12. group_payoff_rule: ONLY for games with 3 or more players who all choose between the same two actions
+12. group_payoff_rule: ONLY for games with 3 to 10 players who all choose between the same two actions
     (public goods, volunteering, shared resources). A player's payoff then depends only on their own
     action and HOW MANY PLAYERS IN TOTAL choose the counted action ("total" includes the player
     themselves when they chose it). List every case: the counted action with total = 1 ... N, and the
@@ -157,7 +161,8 @@ Extract into JSON with these fields:
     Example: with 4 farmers, "with three contributors yields are $200" and contributing costs $100 gives
     Contribute total 3 = 200 - 100 = 100 and Skip total 3 = 200 (the skipper is not one of the three,
     pays nothing and still gets the yield). Work out every value from the scenario's rules this way.
-    Set to null for other games.
+    Set to null for other games, and ALWAYS null when the group has more than 10 people (e.g. 100 people
+    going to a bar): the list would be too long, so write the rule in constraints instead.
 
 13. price_negotiation: ONLY for buying/selling or price negotiations where the scenario gives price limits.
     {{"buyer": "player_1", "seller": "player_2", "buyer_max": 108000, "seller_min": 95000}}
@@ -176,6 +181,8 @@ Extract into JSON with these fields:
     not stated, split it equally. If payoffs are only described in words, use the 0-10 scale. Set to null otherwise.
 
 Every "value" must be a plain number you have already worked out (write 20000, never 30000 - 10000).
+If the scenario gives no number for an outcome (e.g. it depends on an offer the user has not chosen yet),
+leave that payoff out; never write a letter or formula such as "x" or "1000 - x" as a value.
 
 Respond with valid JSON only. No markdown code blocks. No explanation."""
 

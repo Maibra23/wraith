@@ -18,8 +18,8 @@ primary_region = "arn"  # Stockholm, Sweden
 
   # LLM Provider (HuggingFace serverless)
   WRAITH_LLM_PROVIDER = "hf"
-  HF_MODEL_ID = "Qwen/Qwen3-235B-A22B-Instruct-2507:scaleway"
-  HF_MODEL_FALLBACKS = "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra,meta-llama/Llama-3.3-70B-Instruct:together"
+  HF_MODEL_ID = "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra"
+  HF_MODEL_FALLBACKS = "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra,Qwen/Qwen3.5-9B:deepinfra"
   HF_TIMEOUT = "90"
   HF_MAX_RETRIES = "3"
 

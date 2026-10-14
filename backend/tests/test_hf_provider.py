@@ -6,6 +6,7 @@ import asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 import pytest
 
 from backend.src.llm.hf_config import HFConfig
@@ -13,6 +14,7 @@ from backend.src.llm.hf_serverless_provider import (
     HFServerlessProvider,
     _extract_json,
     _strip_think_tags,
+    _thinking_controls,
 )
 
 
@@ -166,3 +168,77 @@ class TestArithmeticInJson:
         assert data == {"date": "2026-10-14", "range": "10-20", "value": 7}
         assert _safe_arithmetic("__import__('os')") is None
         assert _safe_arithmetic("2 ** 1000") is None  # only + - * / are allowed
+
+
+class TestThinkingControls:
+    """Qwen 3.5+ thinks by default and ignores /no_think; it needs the chat-template switch."""
+
+    @pytest.mark.parametrize("model_id", ["Qwen/Qwen3.5-9B:deepinfra", "Qwen/Qwen3.5-9B", "qwen/qwen3.6-27b:x"])
+    def test_qwen35_and_later_get_the_switch(self, model_id):
+        assert _thinking_controls(model_id) == {"chat_template_kwargs": {"enable_thinking": False}}
+
+    @pytest.mark.parametrize("model_id", [
+        "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra",
+        "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
+        "Qwen/Qwen3-14B:deepinfra",
+        "Qwen/Qwen2.5-72B-Instruct",
+        "",
+    ])
+    def test_other_models_get_nothing(self, model_id):
+        assert _thinking_controls(model_id) == {}
+
+    def test_fallback_chain_sends_switch_only_to_qwen35(self):
+        """Main and backup fail -> the third model answers; only its request carries the switch."""
+        chain = ["Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra",
+                 "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
+                 "Qwen/Qwen3.5-9B:deepinfra"]
+        config = HFConfig(token="hf_test", token_fallback="", model_id=chain[0], fallback_ids=chain[1:],
+                          model_suffix="", base_url="https://router.huggingface.co",
+                          timeout_seconds=30.0, max_retries=2)
+        provider = HFServerlessProvider(config=config)
+        payloads = []
+
+        def _post(url, json):
+            payloads.append(json)
+            resp = MagicMock()
+            if json["model"] != chain[2]:
+                err_resp = httpx.Response(503, request=httpx.Request("POST", url))
+                resp.raise_for_status.side_effect = httpx.HTTPStatusError("down", request=err_resp.request,
+                                                                         response=err_resp)
+            else:
+                resp.json.return_value = {"choices": [{"message": {"content": "ok"}}]}
+            return resp
+
+        async def _test():
+            with patch.object(provider, "_ensure_client", new_callable=AsyncMock) as ensure:
+                client = MagicMock()
+                client.post = AsyncMock(side_effect=_post)
+                ensure.return_value = client
+                return await provider.complete("Hi", max_tokens=10)
+
+        assert _run(_test()) == "ok"
+        assert [p["model"] for p in payloads] == chain
+        assert ["chat_template_kwargs" in p for p in payloads] == [False, False, True]
+        assert provider.active_model == chain[2]
+
+
+def test_model_chain_is_deepinfra_only(monkeypatch):
+    """Project rule: every model in the chain (defaults, fly.toml, .env.example) runs on DeepInfra."""
+    import re
+    from pathlib import Path
+
+    expected = ["Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra",
+                "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
+                "Qwen/Qwen3.5-9B:deepinfra"]
+    monkeypatch.setenv("HF_TOKEN", "hf_abc")
+    for key in ("HF_MODEL_ID", "HF_MODEL_FALLBACKS", "HF_MODEL_SUFFIX"):
+        monkeypatch.delenv(key, raising=False)
+    cfg = HFConfig.from_env()
+    assert [cfg.model_id, *cfg.fallback_ids] == expected
+
+    root = Path(__file__).resolve().parents[2]
+    for rel in ("backend/fly.toml", ".env.example"):
+        text = (root / rel).read_text(encoding="utf-8")
+        main = re.search(r'^\s*HF_MODEL_ID\s*=\s*"?([^"\n]+)"?', text, re.M).group(1).strip()
+        backups = re.search(r'^\s*HF_MODEL_FALLBACKS\s*=\s*"?([^"\n]+)"?', text, re.M).group(1).strip()
+        assert [main, *backups.split(",")] == expected, rel

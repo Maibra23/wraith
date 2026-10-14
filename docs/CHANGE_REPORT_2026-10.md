@@ -163,6 +163,43 @@ The one "miss" is the non-game question ("What is the capital of France?"), whic
 
 **Tests:** backend 649 → 796, frontend 98 → 101. New suites cover the parse structures, the signaling solver, the payoff check modes, arithmetic in model JSON, every visualization family (`test_visualizations.py`), and classification of all 60 live parses with the rules alone (`test_live_parse_classification.py`).
 
+## Fix 6 — All models on DeepInfra (14 Oct)
+
+Every model now runs on DeepInfra. Scaleway is no longer used because it charged about 8 times DeepInfra's price for input text.
+
+| Order | Model | Price per 1M tokens (in / out) |
+| --- | --- | --- |
+| Main | Qwen3-Next-80B-Instruct | $0.09 / $1.10 |
+| Backup | Qwen3-235B-Instruct-2507 | $0.09 / $0.55 |
+| Third | Qwen3.5-9B | $0.10 / $0.15 |
+
+An analysis uses about 14k input and 2k output tokens. That's about $0.0035 on the main model, against about €0.015 on Scaleway.
+
+**Qwen3.5 thinking.** Qwen3.5-9B writes hidden reasoning before every answer and ignores the `/no_think` switch that Qwen3 models obey. The backend now turns this off with `chat_template_kwargs: {"enable_thinking": false}`, sent only to Qwen 3.5 and later. Live check: with the switch the test call took 2.2s for 11 output tokens; without it, 17s for 225 tokens.
+
+**Parse fixes found by the live test.** The new main model failed 2 of 62 scenarios that the 235B model handled:
+
+- **Unknown amounts.** For "how much should I offer?", it wrote the payoff as the letter `"x"`, which failed the whole parse. The prompt now says to leave out a payoff that has no number. A payoff written as a symbol or formula is dropped with a warning; it no longer fails the parse.
+- **Large groups.** For "100 people decide whether to go to a bar", it listed all 100 players and ran out of output tokens, then retried the same thing 4 times (130s). Groups of more than 10 now get 3 representative players, with the rule written in words. The group payoff rule is limited to 3–10 players, because the exact solver checks every combination of choices.
+
+**Live results (Qwen3-Next-80B alone, no backup):**
+
+| | Qwen3-235B (Scaleway, before) | Qwen3-Next-80B (DeepInfra, now) |
+| --- | --- | --- |
+| 62 varied scenarios classified correctly | 61 | 62 |
+| Median parse time | 13.3s | 4.3s |
+| 24 site examples, full pipeline (local server) | 24 / 24 | 24 / 24, all solved exactly and verified |
+
+The 100-person bar scenario gives no numbers, only "fun" versus "too crowded". The 235B model answered it with an unverified AI estimate under the wrong game type (public goods). Now the analyzer asks the user for the payoffs instead.
+
+**Tests:** backend 796 → 808. New tests cover:
+
+- the thinking switch, including a mocked chain where the first two models fail
+- a guard that every model in the chain is on DeepInfra
+- dropping symbolic payoffs
+
+The live-parse fixtures were regenerated from the new main model.
+
 ## How the system works, start to end
 
 ```mermaid
@@ -208,7 +245,7 @@ flowchart TD
     E --> V["Verify (checks)"]
     V --> F["Explain (AI model)"]
     F --> G[Result shown]
-    B -.- F12["Fix 1 + 2: Qwen3-235B-Instruct on Scaleway,<br/>backups on DeepInfra and Together;<br/>outages reported as 'AI service unavailable'"]
+    B -.- F12["Fix 6: Qwen3-Next-80B, backups Qwen3-235B<br/>and Qwen3.5-9B, all on DeepInfra;<br/>outages reported as 'AI service unavailable'"]
     C -.- F3a["Fix 3: 2x2 payoff table; new wording for public goods,<br/>cheap talk and repeated games; leader-follower fallback<br/>Fix 4: payoff table outranks keywords"]
     E -.- F3b["Fix 3: Nash path for 3+ player games<br/>Fix 4: answers corrected; no invented payoffs;<br/>exact 3+ player solver; AI fallback for signaling"]
     V -.- F4["Fix 4: right check per solution type;<br/>exact mixed probabilities"]
@@ -302,31 +339,13 @@ Per-step timings from the local test of all 24 examples (3 requests at a time, s
 
 An alternative to streaming (3) is running the assumptions and explanation calls at the same time. It saves one call's wait, but the explanation would no longer use the AI-generated assumptions.
 
-## Status — one deploy left
+## Status
 
-The live site is working but still runs Fix 1 only; Fixes 2 and 3 are on GitHub, and Fixes 4 and 5 are ready locally. They all go out in one deploy.
+Fixes 1–5 were deployed on 14 Oct (`be033a4`); all 24 examples passed on the live site.
 
-Live backend check (`wraith-api.fly.dev/health`, 14 Oct): healthy, model chain `Qwen3-14B:deepinfra → Qwen3-32B:deepinfra → Qwen3-235B:scaleway`, timeout 60s. That's the Fix 1 setup.
+On 14 Oct the Hugging Face account ran out of inference credits, and every analysis failed with "AI service unavailable" (HTTP 402 from the router). Credits were added the same day. Fix 6 is deployed after this report is committed.
 
-| | Live now (Fix 1) | After deploy (Fixes 2–5) |
-| --- | --- | --- |
-| Examples that run | 24 / 24 | 24 / 24 |
-| Examples classified correctly | About 19 / 24, varies between runs | 24 / 24, the same every run |
-| Answers correct for the game | At least 10 wrong (see Fix 4) | All 24 checked against theory and computed exactly (no AI fallback in the final live run) |
-| Other scenarios (62 varied inputs) | Not measured | 61 / 62 classified correctly; the miss is a non-game question, answered with a clear message |
-| Three classmates volunteer | Server error | Solved exactly |
-| Time per analysis | 90–150s (production) | 20–67s (local test, 3 at a time) |
-
-After-deploy times come from the local test of all 24 examples; production times will be confirmed after the deploy.
-
-**To deploy:**
-
-```
-cd backend
-flyctl deploy --dockerfile Dockerfile.flyio --remote-only
-```
-
-- [ ] Commit and push the Fix 4 and Fix 5 changes (the frontend changes go out with the Vercel build)
-- [ ] Deploy `b82c285`, `6b0bd42`, Fix 4 and Fix 5 to Fly
-- [ ] Confirm `/health` lists Qwen3-235B-Instruct on Scaleway first, with a 90s timeout
+- [x] Live test of each DeepInfra model, the 62-scenario corpus and the 24 examples through a local server
+- [ ] Deploy Fix 6 to Fly (`cd backend; flyctl deploy --dockerfile Dockerfile.flyio --remote-only`)
+- [ ] Confirm `/health` lists Qwen3-Next-80B on DeepInfra first
 - [ ] Re-run all 24 examples against the live site
