@@ -135,10 +135,42 @@ GAME_CONTEXT_SCHEMA: Dict[str, Any] = {
                         "required": ["type", "message", "response", "sender", "receiver"],
                         "properties": {
                             "type": {"type": "string"},
-                            "message": {"type": "string"},
+                            "message": {"type": ["string", "null"]},
                             "response": {"type": "string"},
                             "sender": {"type": "number"},
                             "receiver": {"type": "number"},
+                        },
+                    },
+                },
+                "amounts": {
+                    "type": ["object", "null"],
+                    "properties": {
+                        "worth": {"type": "object", "additionalProperties": {"type": "number"}},
+                        "response_pay": {"type": "object", "additionalProperties": {"type": "number"}},
+                        "by_type_response": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "required": ["type", "response", "sender", "receiver"],
+                                "properties": {
+                                    "type": {"type": "string"},
+                                    "response": {"type": "string"},
+                                    "sender": {"type": "number"},
+                                    "receiver": {"type": "number"},
+                                },
+                            },
+                        },
+                        "message_cost": {
+                            "type": "array",
+                            "items": {
+                                "type": "object",
+                                "required": ["type", "message", "cost"],
+                                "properties": {
+                                    "type": {"type": "string"},
+                                    "message": {"type": "string"},
+                                    "cost": {"type": "number"},
+                                },
+                            },
                         },
                     },
                 },

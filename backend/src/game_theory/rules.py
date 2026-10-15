@@ -629,6 +629,9 @@ _REPETITION_PATTERNS = [
     r"indefinitely",
     r"repeated(ly)?",
     r"every (single )?(day|week|month|year|weekend|round|quarter|season)",
+    r"every (morning|evening|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday)",
+    r"(day|week|month|year) after (day|week|month|year)",
+    r"for as long as",
     r"long[- ]term",
     r"ongoing relationship",
     r"future (interaction|round|game)",
@@ -1092,6 +1095,10 @@ def rule_all_pay_from_scenario(context: dict) -> Optional[Tuple[GameType, float,
         r"patent race",
         r"research grant",
         r"(effort|investment) (wasted|lost) (if|unless|regardless)",
+        # plain wording: "whatever we spend is gone whether we win or not"
+        r"(spend|spent|pay|paid|invest\w*|put in)\b[^.]*\b(is |are )?(gone|wasted|lost|sunk)\b",
+        r"whether (we|they|you|i|it|he|she) (win|wins|won)\b[^.]*\bor (not|lose)|win or lose",
+        r"(most|highest|biggest) (spent|spending|effort|budget)|had the most (spent|effort)",
     ]
 
     matches = [p for p in all_pay_patterns if re.search(p, scenario)]
@@ -1136,7 +1143,10 @@ def rule_auction_pattern(context: dict) -> Optional[Tuple[GameType, float, str]]
         return None
 
     # Check for specific auction types
-    if re.search(r"second[- ]price|vickrey|second[- ]highest (bid|price|offer)|pays? (only )?the second", scenario):
+    if re.search(
+        r"second[- ]price|vickrey|second[- ]highest|pays? (only |just )?(above )?the second|\bebay\b|proxy bid",
+        scenario,
+    ):
         return (
             GameType.SECOND_PRICE_AUCTION,
             0.90,

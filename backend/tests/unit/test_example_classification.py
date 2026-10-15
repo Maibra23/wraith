@@ -2,7 +2,7 @@
 Regression tests: every frontend example scenario must classify to the right game type.
 
 Fixtures in fixtures/example_contexts.json are real GameContext parses produced by the
-production LLM (Qwen3-235B-Instruct-2507) for frontend/src/lib/scenario-examples.ts, so
+production LLM (Qwen3-Next-80B-A3B-Instruct, 15 Oct 2026) for frontend/src/lib/scenario-examples.ts, so
 these tests exercise the rule-based classifier on the exact shape the parser emits
 (e.g. outcomes as action profiles like "Help, Skip").
 """
@@ -20,30 +20,31 @@ FIXTURES = json.loads(
 )
 
 # Expected types derived from each scenario's payoffs/structure, not its UI category label.
+BARGAINING = {"alternating_offers", "nash_bargaining"}
 EXPECTED = {
-    "friends-move": {"prisoners_dilemma"},            # T300 > R200 > P-50 > S-100
-    "teammates-presentation": {"harmony"},            # R500 > T400, S100 > P0: preparing dominates
-    "two-firms-pricing": {"prisoners_dilemma"},       # T15 > R10 > P6 > S5
-    "couple-climate": {"prisoners_dilemma"},          # T12 > R8 > P3 > S2
-    "roommate-couch": {"alternating_offers", "nash_bargaining"},
-    "couple-gift-card": {"alternating_offers", "nash_bargaining"},
-    "salary-negotiation": {"alternating_offers", "nash_bargaining", "ultimatum_game"},
-    "vendor-contract": {"alternating_offers", "nash_bargaining"},
+    "friends-move": {"prisoners_dilemma"},            # ranked in words: get help > both help > neither > help alone
+    "dinner-plans": {"battle_of_sexes"},              # together beats alone, but each prefers a different place
+    "bakery-discount": {"prisoners_dilemma"},         # T4000 > R3000 > P2000 > S1500
+    "late-pitch": {"stag_hunt"},                      # ratings: R9 > T5 = P5 > S1
+    "roommate-couch": BARGAINING,
+    "gift-card": BARGAINING | {"divide_dollar"},
+    "salary-negotiation": BARGAINING | {"ultimatum_game"},
+    "used-car": BARGAINING,
     "classmates-project": {"stackelberg"},            # second mover observes the first
-    "entrant-incumbent": {"entry_deterrence"},
-    "trust-game": {"trust_game"},
+    "coffee-truck": {"stackelberg", "entry_deterrence"},
+    "friend-business": {"stackelberg", "trust_game"},
     "friends-weekend": {"repeated_prisoners_dilemma"},
     "gas-stations": {"repeated_prisoners_dilemma"},
     "roommates-internet": {"public_goods"},
     "classmates-volunteer": {"volunteer_dilemma"},
-    "farmers-commons": {"public_goods", "tragedy_of_commons"},
+    "road-repair": {"public_goods", "tragedy_of_commons"},
     "job-signaling": {"job_market_signaling"},
     "cheap-talk-party": {"cheap_talk"},
     "first-price-auction": {"first_price_auction"},
     "second-price-auction": {"second_price_auction"},
     "all-pay-contest": {"all_pay_auction"},
-    "three-friends-subscription": {"cost_sharing_game", "coalition_game"},
-    "classmates-cost-share": {"cost_sharing_game", "coalition_game"},
+    "shared-taxi": {"cost_sharing_game", "coalition_game"},
+    "family-plan": {"cost_sharing_game", "coalition_game"},
     "coalition-joint-venture": {"coalition_game"},
 }
 

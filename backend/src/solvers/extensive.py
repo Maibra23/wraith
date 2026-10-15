@@ -227,6 +227,12 @@ def solve_leader_follower(
             + "; the first is reported."
         )
     j_star = plan[i_star]
+    if len({tuple(sorted(grid.cells[(i_star, j)].items())) for j in range(n1)}) == 1 and n0 > 1:
+        # The follower's reply changes nothing after this move (e.g. after "Do not invest"), so
+        # any reply is "best"; report the one they make where it matters, so the result reads
+        # "Do not invest / Keep all $3,000", not an arbitrary "Pay back"
+        others = [plan[i] for i in range(n0) if i != i_star]
+        j_star = max(set(others), key=others.count)
     strategies = {L: grid.leader_actions[i_star], F: grid.follower_actions[j_star]}
     payoffs = dict(grid.cells[(i_star, j_star)])
 

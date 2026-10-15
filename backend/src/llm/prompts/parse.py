@@ -147,6 +147,21 @@ IMPORTANT CONSTRAINTS:
    IMPORTANT: Preserve the ordinal ranking. If the scenario says "worst outcome is when both fight/cut/defect",
    ensure mutual defection gets the LOWEST value (this indicates Chicken, not PD).
 
+   OUTCOMES THAT ARE NOT MONEY (comfort, fun, effort, time, grades, how a night goes) are payoffs too:
+   - A rating, grade or amount of time the scenario states ("8 out of 10", "85%", "20 minutes") is a
+     number: use it as stated, with that unit ("out of 10", "%", "minutes"). Time spent is a cost (minus).
+   - A ranking in words ("best for me", "next best", "worst") gets the 0-10 values in that order,
+     with unit "rank".
+   - Before writing a value, work out what EACH player chose in that outcome. Name actions after what
+     the player DOES, never what they receive, and remember the outcome lists player_1's OWN choice first.
+     Example: "best is getting help without giving any, worst is helping and getting none back", with
+     actions Help / Not help, gives player_1: "Not help, Help" = 10 (Sam helped, player_1 didn't) and
+     "Help, Not help" = 0 (player_1 helped, Sam didn't). "Stuck alone" means this player came and the
+     other did not.
+
+   PLAYER ORDER: when one of the players tells the story ("I", "me", "my company"), that person is
+   player_1 with label "You", unless the move order (rule 7) puts someone else first.
+
 6. OUTSIDE OPTIONS / BATNAs (CRITICAL for bargaining/negotiation games):
    - What happens if no agreement is reached? That is each player's BATNA.
    - INFERENCE RULES:
@@ -156,9 +171,13 @@ IMPORTANT CONSTRAINTS:
      * "reservation price is $X" -> BATNA = X
      * No mention of outside option -> assume BATNA = 0
    - Always populate outside_options for bargaining/negotiation scenarios.
-   - For auctions: each bidder's private valuation goes in outside_options.
+   - For auctions and spending contests (whoever spends or bids the most wins): each bidder's value for
+     the prize goes in outside_options, only for bidders whose value is stated; leave the others out.
+     Do not make up choices like "Spend high" / "Spend low" with payoffs: leave payoffs empty.
    - PRICE negotiations (buying, selling, quotes, contracts): ALSO fill price_negotiation with the buyer's
-     maximum and the seller's minimum price, so both limits are in the same units (prices).
+     maximum and the seller's minimum price, so both limits are in the same units (prices). In a job offer
+     the employer is the buyer and the job seeker is the seller. Splitting something both already share
+     (a gift card, a bonus, an inheritance) is not a price negotiation: leave price_negotiation null.
 
 7. MOVE ORDER DETECTION (CRITICAL for sequential games):
    - Identify who moves first (leader) vs who responds (follower).
@@ -222,7 +241,12 @@ Extract into JSON with these fields:
      "Build alone" for it. Use the coalition format in the next point, with what each group would pay
      or earn on its own (a cost is negative).
    - For COALITION / COST-SHARING / VOTING games: include payoffs where outcome is the COALITION IDENTIFIER and value is the coalition value v(S). Use player IDs or labels: e.g. "player_1", "player_2", "player_1,player_2" for v({{1}}), v({{2}}), v({{1,2}}). Example: {{"player": "player_1", "outcome": "player_1,player_2", "value": 100, "unit": "USD"}} for the full coalition value. This allows Shapley value and power index calculations.
-   Leave as empty array [] if no payoffs are explicitly stated.
+   - SHARED COSTS (a taxi fare, a family plan, a bill): v(S) is MINUS what group S would pay on its own,
+     for every group. Example: alone the fares are $30, $40 and $50, and a shared ride costs the
+     farthest fare -> "player_1": -30, "player_2": -40, "player_3": -50, "player_1,player_2": -40,
+     "player_1,player_3": -50, "player_2,player_3": -50, "player_1,player_2,player_3": -50.
+   Payoffs may be stated as numbers, or as ratings or rankings in words (see rule 5 of your instructions).
+   Leave as empty array [] if the scenario says nothing about what any outcome is worth.
 
 5. timing: One of "simultaneous", "sequential", or "repeated"
 
@@ -273,8 +297,20 @@ Extract into JSON with these fields:
       "types": [{{"name": "High ability", "prior": 0.5}}, {{"name": "Low ability", "prior": 0.5}}],
       "payoffs": [{{"type": "High ability", "message": "Get MBA", "response": "Offer high wage", "sender": 70, "receiver": 20}}, ...]}}
     List EVERY combination of type x message x response (all of them, not only the expected ones).
-    In CHEAP TALK (messages cost nothing), the sender's payoff depends only on their type and the
-    receiver's response, never on which message was sent; do not add a penalty for lying.
+    CHEAP TALK (messages cost nothing, like a text or a remark): payoffs depend only on the TYPE and the
+    receiver's response, never on which message was sent; do not add a penalty for lying. Leave
+    "payoffs" [] and give "amounts": {{"by_type_response": [...]}} with one entry per type x response
+    ({{"type", "response", "sender", "receiver"}}); code copies it to every message. Score each entry
+    by asking only "does this response suit this type?".
+    SIGNAL BEFORE A PAYMENT (a certificate before a wage offer, where the payer wants to pay each person
+    what they are worth): leave "payoffs" [] and give the amounts instead; code works out every payoff:
+    "amounts": {{"worth": {{"High ability": 90000, "Low ability": 70000}},
+      "response_pay": {{"Offer $90,000": 90000, "Offer $70,000": 70000}},
+      "message_cost": [{{"type": "High ability", "message": "Get certified", "cost": 2000}},
+                       {{"type": "Low ability", "message": "Get certified", "cost": 25000}}]}}
+    worth uses the type names, response_pay the receiver's action names, message_cost the sender's
+    action names (a message that costs nothing needs no entry). Use only amounts the scenario states;
+    never copy numbers from these instructions. If a type's cost or worth isn't stated, set amounts to null.
     Messages are the sender's actions and responses the receiver's actions from field 3. If the prior is
     not stated, split it equally. If payoffs are only described in words, use the 0-10 scale. Set to null otherwise.
 
@@ -611,6 +647,74 @@ Respond with valid JSON only. No markdown code blocks. No explanation."""
                 "constraints": [],
                 "confidence": 0.9,
                 "ambiguities": [],
+            },
+        },
+        # Example 9: a shared COST split fairly: group values are minus what each group would pay
+        {
+            "scenario": "Three coworkers need the same design software. One licence is $20 a month, a licence for two people is $30, and a team licence for three is $36. How should we split the $36 fairly?",
+            "output": {
+                "raw_scenario": "Three coworkers need the same design software. One licence is $20 a month, a licence for two people is $30, and a team licence for three is $36. How should we split the $36 fairly?",
+                "players": [
+                    {"id": "player_1", "label": "You", "role": "Coworker"},
+                    {"id": "player_2", "label": "Coworker 2", "role": "Coworker"},
+                    {"id": "player_3", "label": "Coworker 3", "role": "Coworker"},
+                ],
+                "actions": {
+                    "player_1": ["Share the team licence"],
+                    "player_2": ["Share the team licence"],
+                    "player_3": ["Share the team licence"],
+                },
+                "payoffs": [
+                    {"player": "player_1", "outcome": "player_1", "value": -20, "unit": "USD"},
+                    {"player": "player_2", "outcome": "player_2", "value": -20, "unit": "USD"},
+                    {"player": "player_3", "outcome": "player_3", "value": -20, "unit": "USD"},
+                    {"player": "player_1", "outcome": "player_1,player_2", "value": -30, "unit": "USD"},
+                    {"player": "player_1", "outcome": "player_1,player_3", "value": -30, "unit": "USD"},
+                    {"player": "player_2", "outcome": "player_2,player_3", "value": -30, "unit": "USD"},
+                    {"player": "player_1", "outcome": "player_1,player_2,player_3", "value": -36, "unit": "USD"},
+                ],
+                "timing": "simultaneous",
+                "information": "complete",
+                "outside_options": None,
+                "power_dynamics": None,
+                "constraints": [],
+                "confidence": 0.9,
+                "ambiguities": [],
+            },
+        },
+        # Example 10: cheap talk: payoffs depend on type and response only, so "message" is null
+        {
+            "scenario": "Only I know whether my knee hurts today. I tell my running partner \"let's go long\" or \"let's go short\", then they pick the route. If the route suits how my knee feels, we both enjoy it; if not, we both have a bad run.",
+            "output": {
+                "raw_scenario": "Only I know whether my knee hurts today. I tell my running partner \"let's go long\" or \"let's go short\", then they pick the route. If the route suits how my knee feels, we both enjoy it; if not, we both have a bad run.",
+                "players": [
+                    {"id": "player_1", "label": "You", "role": "Knows how their knee feels"},
+                    {"id": "player_2", "label": "Running partner", "role": "Picks the route"},
+                ],
+                "actions": {
+                    "player_1": ["Say go long", "Say go short"],
+                    "player_2": ["Long route", "Short route"],
+                },
+                "payoffs": [],
+                "timing": "sequential",
+                "information": "asymmetric",
+                "outside_options": None,
+                "power_dynamics": None,
+                "constraints": [],
+                "confidence": 0.85,
+                "ambiguities": ["Enjoyment is described in words, scored 10 (good run) or 0 (bad run)"],
+                "signaling": {
+                    "sender": "player_1",
+                    "receiver": "player_2",
+                    "types": [{"name": "Knee fine", "prior": 0.5}, {"name": "Knee hurts", "prior": 0.5}],
+                    "payoffs": [],
+                    "amounts": {"by_type_response": [
+                        {"type": "Knee fine", "response": "Long route", "sender": 10, "receiver": 10},
+                        {"type": "Knee fine", "response": "Short route", "sender": 0, "receiver": 0},
+                        {"type": "Knee hurts", "response": "Long route", "sender": 0, "receiver": 0},
+                        {"type": "Knee hurts", "response": "Short route", "sender": 10, "receiver": 10},
+                    ]},
+                },
             },
         },
     ]

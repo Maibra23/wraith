@@ -582,7 +582,7 @@ class Analyzer:
             assumptions.append("Payoffs estimated based on game type")
         if getattr(context, "outside_options", None) and context.outside_options:
             for player, batna in context.outside_options.items():
-                assumptions.append(f"{player} BATNA = {batna}")
+                assumptions.append(f"{player} gets {batna} if there is no deal")
         return assumptions
 
     def _format_surfaced_assumptions(self, assumptions_data: Dict[str, Any]) -> List[str]:
@@ -670,6 +670,7 @@ class Analyzer:
 
         # 3. Outside option / BATNA for bargaining
         outside_opts = getattr(context, "outside_options", None) or {}
+        names = {p.id: (p.label or p.id) for p in getattr(context, "players", None) or []}
         if outside_opts:
             for player, batna in outside_opts.items():
                 if isinstance(batna, (int, float)):
@@ -681,7 +682,7 @@ class Analyzer:
                             "max": round(float(batna) * 3, 1) if batna > 0 else 10.0,
                             "step": 0.5,
                         },
-                        "label": f"{player} Outside Option (BATNA)",
+                        "label": f"What {names.get(player, player)} gets with no deal",
                     })
 
         # 4. Risk tolerance (universal fallback for any game type)

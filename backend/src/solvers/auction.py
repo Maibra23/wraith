@@ -139,6 +139,17 @@ _SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6, "mm": 1e6, "bn": 
 _AMOUNT = re.compile(r"\$\s?(\d[\d,]*(?:\.\d+)?)\s?(k|thousand|mm|m|million|bn|billion)?\b", re.I)
 
 
+_NARRATOR_LABEL = re.compile(r"^\s*(you|me|i|myself|my|our|we|us)\b", re.I)
+
+
+def _narrator_id(context: GameContext) -> str:
+    """The player telling the story ("I", "me"): the one labelled You/Me, else the first player."""
+    for p in context.players:
+        if _NARRATOR_LABEL.search(p.label or ""):
+            return p.id
+    return context.players[0].id
+
+
 def _valuations_from_text(context: GameContext) -> Dict[str, float]:
     """
     Read stated valuations ("Omega values it at $90,000", "and Delta at $80,000",
@@ -171,7 +182,7 @@ def _valuations_from_text(context: GameContext) -> Dict[str, float]:
                     found.setdefault(p.id, value)
                 continue
             if not named and context.players and re.search(r"\b(i|my|we|our|me)\b", low):
-                named = [context.players[0].id]
+                named = [_narrator_id(context)]
             if len(named) == 1 and named[0] not in found:
                 found[named[0]] = value
     return found

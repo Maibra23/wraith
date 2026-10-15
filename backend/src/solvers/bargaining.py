@@ -201,7 +201,8 @@ class BargainingSolver(SolverBase):
             elif game_type in (GameType.DIVIDE_DOLLAR, GameType.KALAI_SMORODINSKY):
                 outside = {pid1: 0.0, pid2: 0.0}
                 warnings.append(
-                    "BATNAs were not specified; assuming 0 for both players (equal split)."
+                    "The scenario doesn't say what each side gets if there is no deal; "
+                    "assuming nothing for both (equal split)."
                 )
             else:
                 return SolverResult(
@@ -325,8 +326,8 @@ class BargainingSolver(SolverBase):
                 total_surplus=gap,
                 deal_reached=True,
                 terms=(
-                    f"Agreement at about {_fmt_money(price)}: {labels[pn.buyer]} pays at most "
-                    f"{_fmt_money(pn.buyer_max)} and {labels[pn.seller]} accepts at least "
+                    f"Agreement at about {_fmt_money(price)}: {labels[pn.buyer]} would pay at most "
+                    f"{_fmt_money(pn.buyer_max)} and {labels[pn.seller]} would accept at least "
                     f"{_fmt_money(pn.seller_min)}, so the {_fmt_money(gap)} gap is split."
                 ),
             )

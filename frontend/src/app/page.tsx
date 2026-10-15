@@ -43,7 +43,7 @@ const SCENARIO_TEMPLATES = [
     label: "Negotiation",
     icon: Handshake,
     description: "Splitting value or reaching agreement",
-    scaffold: "[Party A] and [Party B] are negotiating over [what]. The total value is [amount]. [Party A]'s best alternative if no deal (BATNA) is [value]. [Party B]'s BATNA is [value]. They need to agree on how to split the value.",
+    scaffold: "[Party A] and [Party B] are negotiating over [what]. The most [Party A] would pay (or the least they'd accept) is [amount]. If they can't agree, [Party A] [what happens to them] and [Party B] [what happens to them]. How should they split it?",
   },
   {
     id: "sequential",

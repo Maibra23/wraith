@@ -1,2155 +1,2253 @@
 {
- "all-pay-contest": {
-  "actions": {
-   "player_1": [
-    "Bid 0",
-    "Bid low",
-    "Bid medium",
-    "Bid high"
-   ],
-   "player_2": [
-    "Bid 0",
-    "Bid low",
-    "Bid medium",
-    "Bid high"
-   ],
-   "player_3": [
-    "Bid 0",
-    "Bid low",
-    "Bid medium",
-    "Bid high"
-   ]
-  },
-  "ambiguities": [
-   "Exact bid amounts not specified",
-   "Tie-breaking rule not defined",
-   "Risk tolerance of competitors unknown"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.85,
-  "constraints": [
-   "All-pay auction format",
-   "Simultaneous bidding",
-   "Only highest bidder wins"
-  ],
-  "information": "complete",
-  "outside_options": {
-   "player_1": 0.0,
-   "player_2": 0.0,
-   "player_3": 0.0
-  },
-  "payoffs": [
-   {
-    "outcome": "Bid high, Bid medium, Bid low",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 100000.0
-   },
-   {
-    "outcome": "Bid high, Bid medium, Bid low",
-    "player": "player_2",
-    "unit": "USD",
-    "value": -90000.0
-   },
-   {
-    "outcome": "Bid high, Bid medium, Bid low",
-    "player": "player_3",
-    "unit": "USD",
-    "value": -80000.0
-   }
-  ],
+ "friends-move": {
+  "raw_scenario": "My friend Sam and I are both moving apartments on the same weekend, and we could help each other. We each have to say by Friday whether we'll help, without knowing what the other will say. For each of us, the best case is getting help without having to give any. Next best is both helping each other: tiring, but both moves go fast. Third is neither helping, so we each hire movers. The worst is helping the other and getting no help back. Should I help Sam?",
   "players": [
    {
     "id": "player_1",
-    "label": "NexGen",
-    "role": "Firm valuing grant at $100,000"
+    "label": "You",
+    "role": "Person deciding whether to help with move"
    },
    {
     "id": "player_2",
-    "label": "Omega Corp",
-    "role": "Competing firm valuing grant at $90,000"
-   },
-   {
-    "id": "player_3",
-    "label": "Delta Labs",
-    "role": "Competing firm valuing grant at $80,000"
-   }
-  ],
-  "power_dynamics": "NexGen has highest valuation for the grant",
-  "raw_scenario": "My firm NexGen is competing for a $100,000 government grant against Omega Corp and Delta Labs. This is an all-pay contest, meaning everyone pays whatever they bid regardless of whether they win. Only the highest bidder gets the grant. We value the grant at $100,000, Omega values it at $90,000, and Delta at $80,000. The tricky part is that any predictable bid can be exploited by competitors. All firms submit bids at the same time. How should I approach this strategically?",
-  "timing": "simultaneous"
- },
- "cheap-talk-party": {
-  "actions": {
-   "player_1": [
-    "Say up for it",
-    "Say would rather skip"
-   ],
-   "player_2": [
-    "Suggest go to party",
-    "Suggest stay in"
-   ]
-  },
-  "ambiguities": [
-   "Exact payoffs for mismatched outcomes not specified",
-   "Probability distribution over Sam's mood types not given",
-   "Definition of 'happiest' outcome lacks quantitative payoff structure"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.85,
-  "constraints": [
-   "No cost to messaging, enabling potential deception",
-   "Jordan's decision depends on interpreting Sam's message"
-  ],
-  "information": "asymmetric",
-  "outside_options": null,
-  "payoffs": [],
-  "players": [
-   {
-    "id": "player_1",
     "label": "Sam",
-    "role": "Knows their own mood and sends a message"
-   },
-   {
-    "id": "player_2",
-    "label": "Jordan",
-    "role": "Receives message and suggests activity"
+    "role": "Friend deciding whether to help with move"
    }
   ],
-  "power_dynamics": "Sam has private information about mood, giving potential strategic advantage in signaling",
-  "raw_scenario": "Sam and Jordan are deciding whether to go to Blake's party Saturday. Sam privately knows their mood, either good or bad, but Jordan doesn't. Sam can send a message saying they're up for it or would rather skip. Jordan then suggests going to the party or staying in. Both would be happiest if Jordan's suggestion matches Sam's true mood, since they enjoy doing things together. The interesting question is whether Sam's message will actually be believed, since there's no cost to saying anything. Will Sam tell the truth about their mood, and will Jordan trust what Sam says?",
-  "timing": "sequential"
- },
- "classmates-cost-share": {
   "actions": {
    "player_1": [
-    "Join full group",
-    "Form pair with Marcus",
-    "Form pair with Jordan",
-    "Go alone"
+    "Help",
+    "Not help"
    ],
    "player_2": [
-    "Join full group",
-    "Form pair with Priya",
-    "Form pair with Jordan",
-    "Go alone"
-   ],
-   "player_3": [
-    "Join full group",
-    "Form pair with Priya",
-    "Form pair with Marcus",
-    "Go alone"
+    "Help",
+    "Not help"
    ]
-  },
-  "ambiguities": [
-   "Exact cost-sharing mechanism not specified",
-   "No explicit payoffs for partial coalitions beyond total value"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.9,
-  "constraints": [
-   "Total cost is $50",
-   "Any pair can form a coalition"
-  ],
-  "information": "complete",
-  "outside_options": {
-   "player_1": 35.0,
-   "player_2": 30.0,
-   "player_3": 25.0
   },
   "payoffs": [
    {
-    "outcome": "player_1",
     "player": "player_1",
-    "unit": "USD",
-    "value": 35.0
+    "outcome": "Not help, Help",
+    "value": 10.0,
+    "unit": "rank"
    },
    {
-    "outcome": "player_2",
     "player": "player_2",
-    "unit": "USD",
-    "value": 30.0
+    "outcome": "Not help, Help",
+    "value": 0.0,
+    "unit": "rank"
    },
    {
-    "outcome": "player_3",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 25.0
-   },
-   {
-    "outcome": "player_1,player_2",
     "player": "player_1",
-    "unit": "USD",
-    "value": 65.0
+    "outcome": "Help, Help",
+    "value": 7.0,
+    "unit": "rank"
    },
    {
-    "outcome": "player_1,player_2",
     "player": "player_2",
-    "unit": "USD",
-    "value": 65.0
+    "outcome": "Help, Help",
+    "value": 7.0,
+    "unit": "rank"
    },
    {
-    "outcome": "player_1,player_3",
     "player": "player_1",
-    "unit": "USD",
-    "value": 60.0
+    "outcome": "Not help, Not help",
+    "value": 4.0,
+    "unit": "rank"
    },
    {
-    "outcome": "player_1,player_3",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 60.0
-   },
-   {
-    "outcome": "player_2,player_3",
     "player": "player_2",
-    "unit": "USD",
-    "value": 55.0
+    "outcome": "Not help, Not help",
+    "value": 4.0,
+    "unit": "rank"
    },
    {
-    "outcome": "player_2,player_3",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 55.0
-   },
-   {
-    "outcome": "player_1,player_2,player_3",
     "player": "player_1",
-    "unit": "USD",
-    "value": 90.0
+    "outcome": "Help, Not help",
+    "value": 0.0,
+    "unit": "rank"
    },
    {
-    "outcome": "player_1,player_2,player_3",
     "player": "player_2",
-    "unit": "USD",
-    "value": 90.0
-   },
-   {
-    "outcome": "player_1,player_2,player_3",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 90.0
+    "outcome": "Help, Not help",
+    "value": 10.0,
+    "unit": "rank"
    }
   ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Priya",
-    "role": "Group member with highest valuation"
-   },
-   {
-    "id": "player_2",
-    "label": "Marcus",
-    "role": "Group member with medium valuation"
-   },
-   {
-    "id": "player_3",
-    "label": "Jordan",
-    "role": "Group member with lowest valuation"
-   }
-  ],
-  "power_dynamics": "Priya has highest individual valuation, giving her more bargaining power",
-  "raw_scenario": "Priya, Marcus, and Jordan are sharing a group project tool subscription that costs $50. Priya values the tool at $35, Marcus at $30, and Jordan at $25. Together they get $90 in value, leaving $40 in surplus after paying. Each person values the tool differently, and any pair could form their own smaller group. How should they fairly split the $50 cost based on what each person brings to the group?",
-  "timing": "simultaneous"
- },
- "classmates-project": {
-  "actions": {
-   "player_1": [
-    "Handle hard part",
-    "Leave it"
-   ],
-   "player_2": [
-    "Pick up slack",
-    "Do own share"
-   ]
-  },
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": null,
+  "power_dynamics": null,
+  "constraints": [],
+  "confidence": 0.95,
   "ambiguities": [],
   "coercion_warnings": [],
-  "confidence": 0.95,
-  "constraints": [],
-  "information": "complete",
-  "outside_options": null,
-  "payoffs": [
-   {
-    "outcome": "Handle hard part, Pick up slack",
-    "player": "player_1",
-    "unit": "percent",
-    "value": 85.0
-   },
-   {
-    "outcome": "Handle hard part, Pick up slack",
-    "player": "player_2",
-    "unit": "percent",
-    "value": 85.0
-   },
-   {
-    "outcome": "Leave it, Pick up slack",
-    "player": "player_1",
-    "unit": "percent",
-    "value": 90.0
-   },
-   {
-    "outcome": "Leave it, Pick up slack",
-    "player": "player_2",
-    "unit": "percent",
-    "value": 70.0
-   },
-   {
-    "outcome": "Handle hard part, Do own share",
-    "player": "player_1",
-    "unit": "percent",
-    "value": 75.0
-   },
-   {
-    "outcome": "Handle hard part, Do own share",
-    "player": "player_2",
-    "unit": "percent",
-    "value": 90.0
-   },
-   {
-    "outcome": "Leave it, Do own share",
-    "player": "player_1",
-    "unit": "percent",
-    "value": 40.0
-   },
-   {
-    "outcome": "Leave it, Do own share",
-    "player": "player_2",
-    "unit": "percent",
-    "value": 40.0
-   }
-  ],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "dinner-plans": {
+  "raw_scenario": "My partner and I agreed to meet for dinner after work, but both our phones died and we can't reach each other. There are two places we always go: the Thai place and the pizza place. I'd rather have Thai and my partner would rather have pizza, but we'd both much rather eat together than alone. Eating alone is equally bad for both of us, whichever place it is. Where should I go?",
   "players": [
    {
     "id": "player_1",
-    "label": "Priya",
-    "role": "Classmate who decides first on effort"
+    "label": "You",
+    "role": "One partner deciding where to go for dinner"
    },
    {
     "id": "player_2",
-    "label": "Marcus",
-    "role": "Classmate who responds after observing Priya's action"
+    "label": "Partner",
+    "role": "Other partner deciding where to go for dinner"
    }
   ],
-  "power_dynamics": "Priya moves first, giving her strategic advantage",
-  "raw_scenario": "Two classmates, Priya and Marcus, have a group project due Friday. Priya decides first whether to handle the hard part or leave it. Marcus then sees what Priya did and decides whether to pick up the slack or just do his own share. If Priya does the hard work and Marcus helps, both get 85%. If Priya skips but Marcus covers, Priya gets 90% while Marcus gets only 70%. If Priya works but Marcus slacks, Priya gets 75% and Marcus gets 90%. If both slack, the project fails and both get 40%. What will happen?",
-  "timing": "sequential"
- },
- "classmates-volunteer": {
   "actions": {
    "player_1": [
-    "Volunteer",
-    "Wait"
+    "Go to Thai place",
+    "Go to pizza place"
    ],
    "player_2": [
-    "Volunteer",
-    "Wait"
-   ],
-   "player_3": [
-    "Volunteer",
-    "Wait"
+    "Go to Thai place",
+    "Go to pizza place"
    ]
   },
-  "ambiguities": [
-   "Exact cost-sharing mechanism when multiple volunteer is unclear",
-   "No specification of how work is split if multiple help"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.9,
-  "constraints": [
-   "Work costs $20 per volunteer if acting alone",
-   "Grade worth $60 to each if submitted",
-   "If no one volunteers, all fail"
-  ],
-  "information": "complete",
-  "outside_options": null,
   "payoffs": [
    {
-    "outcome": "Volunteer, Volunteer, Volunteer",
     "player": "player_1",
-    "unit": "USD",
-    "value": 40.0
+    "outcome": "Go to Thai place, Go to Thai place",
+    "value": 8.0,
+    "unit": "rank"
    },
    {
-    "outcome": "Volunteer, Volunteer, Volunteer",
     "player": "player_2",
-    "unit": "USD",
-    "value": 40.0
+    "outcome": "Go to Thai place, Go to Thai place",
+    "value": 3.0,
+    "unit": "rank"
    },
    {
-    "outcome": "Volunteer, Volunteer, Volunteer",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 40.0
-   },
-   {
-    "outcome": "Volunteer, Volunteer, Wait",
     "player": "player_1",
-    "unit": "USD",
-    "value": 40.0
+    "outcome": "Go to pizza place, Go to pizza place",
+    "value": 3.0,
+    "unit": "rank"
    },
    {
-    "outcome": "Volunteer, Volunteer, Wait",
     "player": "player_2",
-    "unit": "USD",
-    "value": 40.0
+    "outcome": "Go to pizza place, Go to pizza place",
+    "value": 8.0,
+    "unit": "rank"
    },
    {
-    "outcome": "Volunteer, Volunteer, Wait",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 60.0
-   },
-   {
-    "outcome": "Volunteer, Wait, Volunteer",
     "player": "player_1",
-    "unit": "USD",
-    "value": 40.0
+    "outcome": "Go to Thai place, Go to pizza place",
+    "value": 1.0,
+    "unit": "rank"
    },
    {
-    "outcome": "Volunteer, Wait, Volunteer",
     "player": "player_2",
-    "unit": "USD",
-    "value": 60.0
+    "outcome": "Go to Thai place, Go to pizza place",
+    "value": 1.0,
+    "unit": "rank"
    },
    {
-    "outcome": "Volunteer, Wait, Volunteer",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 40.0
-   },
-   {
-    "outcome": "Volunteer, Wait, Wait",
     "player": "player_1",
-    "unit": "USD",
-    "value": 40.0
+    "outcome": "Go to pizza place, Go to Thai place",
+    "value": 1.0,
+    "unit": "rank"
    },
    {
-    "outcome": "Volunteer, Wait, Wait",
     "player": "player_2",
-    "unit": "USD",
-    "value": 60.0
-   },
-   {
-    "outcome": "Volunteer, Wait, Wait",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 60.0
-   },
-   {
-    "outcome": "Wait, Volunteer, Volunteer",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 60.0
-   },
-   {
-    "outcome": "Wait, Volunteer, Volunteer",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 40.0
-   },
-   {
-    "outcome": "Wait, Volunteer, Volunteer",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 40.0
-   },
-   {
-    "outcome": "Wait, Volunteer, Wait",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 60.0
-   },
-   {
-    "outcome": "Wait, Volunteer, Wait",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 40.0
-   },
-   {
-    "outcome": "Wait, Volunteer, Wait",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 60.0
-   },
-   {
-    "outcome": "Wait, Wait, Volunteer",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 60.0
-   },
-   {
-    "outcome": "Wait, Wait, Volunteer",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 60.0
-   },
-   {
-    "outcome": "Wait, Wait, Volunteer",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 40.0
-   },
-   {
-    "outcome": "Wait, Wait, Wait",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 0.0
-   },
-   {
-    "outcome": "Wait, Wait, Wait",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 0.0
-   },
-   {
-    "outcome": "Wait, Wait, Wait",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 0.0
+    "outcome": "Go to pizza place, Go to Thai place",
+    "value": 1.0,
+    "unit": "rank"
    }
   ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Morgan",
-    "role": "Classmate deciding whether to volunteer"
-   },
-   {
-    "id": "player_2",
-    "label": "Riley",
-    "role": "Classmate deciding whether to volunteer"
-   },
-   {
-    "id": "player_3",
-    "label": "Quinn",
-    "role": "Classmate deciding whether to volunteer"
-   }
-  ],
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": null,
   "power_dynamics": null,
-  "raw_scenario": "Three classmates, Morgan, Riley, and Quinn, need to submit their group report by 5pm. Submitting takes about 2 hours of effort, which costs whoever does it about $20 in lost time. If at least one person handles the submission, everyone passes and gets a grade worth $60. If more people help, the work gets split and costs less for each volunteer. But if nobody steps up, everyone fails. Each person decides whether to volunteer or wait, all at the same time. The dilemma is that everyone benefits if someone else does it, but if everyone thinks that way, nothing gets done. What's the best strategy?",
-  "timing": "simultaneous"
- },
- "coalition-joint-venture": {
-  "actions": {
-   "player_1": [
-    "Join full coalition",
-    "Form partial coalition",
-    "Stay independent"
-   ],
-   "player_2": [
-    "Join full coalition",
-    "Form partial coalition",
-    "Stay independent"
-   ],
-   "player_3": [
-    "Join full coalition",
-    "Form partial coalition",
-    "Stay independent"
-   ]
-  },
-  "ambiguities": [
-   "Exact division mechanism not specified",
-   "Preferences over partial coalitions not fully detailed"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.95,
   "constraints": [],
-  "information": "complete",
-  "outside_options": {
-   "player_1": 10.0,
-   "player_2": 8.0,
-   "player_3": 6.0
-  },
-  "payoffs": [
-   {
-    "outcome": "player_1",
-    "player": "player_1",
-    "unit": "M USD",
-    "value": 10.0
-   },
-   {
-    "outcome": "player_2",
-    "player": "player_2",
-    "unit": "M USD",
-    "value": 8.0
-   },
-   {
-    "outcome": "player_3",
-    "player": "player_3",
-    "unit": "M USD",
-    "value": 6.0
-   },
-   {
-    "outcome": "player_1,player_2",
-    "player": "player_1",
-    "unit": "M USD",
-    "value": 25.0
-   },
-   {
-    "outcome": "player_1,player_3",
-    "player": "player_1",
-    "unit": "M USD",
-    "value": 20.0
-   },
-   {
-    "outcome": "player_2,player_3",
-    "player": "player_1",
-    "unit": "M USD",
-    "value": 18.0
-   },
-   {
-    "outcome": "player_1,player_2,player_3",
-    "player": "player_1",
-    "unit": "M USD",
-    "value": 40.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "TechCorp",
-    "role": "Potential coalition member"
-   },
-   {
-    "id": "player_2",
-    "label": "DataFlow",
-    "role": "Potential coalition member"
-   },
-   {
-    "id": "player_3",
-    "label": "CloudNine",
-    "role": "Potential coalition member"
-   }
-  ],
-  "power_dynamics": "TechCorp has highest standalone value and contributes most to coalitions",
-  "raw_scenario": "TechCorp, DataFlow, and CloudNine are considering forming a data-sharing alliance. Working alone, TechCorp makes $10M, DataFlow makes $8M, and CloudNine makes $6M. But partnerships create more value: TechCorp and DataFlow together make $25M, TechCorp and CloudNine make $20M, and DataFlow and CloudNine make $18M. If all three join forces, they can generate $40M total. The question is how to fairly divide this $40M so that no company feels they'd be better off breaking away to form a smaller partnership. What's a fair division that keeps everyone in the alliance?",
-  "timing": "simultaneous"
- },
- "couple-climate": {
-  "actions": {
-   "player_1": [
-    "Cooperate",
-    "Defect"
-   ],
-   "player_2": [
-    "Cooperate",
-    "Defect"
-   ]
-  },
+  "confidence": 0.95,
   "ambiguities": [],
   "coercion_warnings": [],
-  "confidence": 0.95,
-  "constraints": [],
-  "information": "complete",
-  "outside_options": null,
-  "payoffs": [
-   {
-    "outcome": "Cooperate, Cooperate",
-    "player": "player_1",
-    "unit": "B USD",
-    "value": 8.0
-   },
-   {
-    "outcome": "Cooperate, Cooperate",
-    "player": "player_2",
-    "unit": "B USD",
-    "value": 8.0
-   },
-   {
-    "outcome": "Cooperate, Defect",
-    "player": "player_1",
-    "unit": "B USD",
-    "value": 2.0
-   },
-   {
-    "outcome": "Cooperate, Defect",
-    "player": "player_2",
-    "unit": "B USD",
-    "value": 12.0
-   },
-   {
-    "outcome": "Defect, Cooperate",
-    "player": "player_1",
-    "unit": "B USD",
-    "value": 12.0
-   },
-   {
-    "outcome": "Defect, Cooperate",
-    "player": "player_2",
-    "unit": "B USD",
-    "value": 2.0
-   },
-   {
-    "outcome": "Defect, Defect",
-    "player": "player_1",
-    "unit": "B USD",
-    "value": 3.0
-   },
-   {
-    "outcome": "Defect, Defect",
-    "player": "player_2",
-    "unit": "B USD",
-    "value": 3.0
-   }
-  ],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "bakery-discount": {
+  "raw_scenario": "I run one of the two bakeries on our street, and we're each deciding whether to run a discount for the holiday weekend. Neither of us knows what the other will do until the weekend starts. From past years I know roughly how it goes: if neither of us discounts, we each make about $3,000. If only I discount, I make about $4,000 and she makes about $1,500, and the other way round if only she does. If we both discount, we each make about $2,000. Should I run the discount?",
   "players": [
    {
     "id": "player_1",
-    "label": "Nordia",
-    "role": "Country deciding on climate policy"
+    "label": "You",
+    "role": "Bakery owner deciding on holiday discount"
    },
    {
     "id": "player_2",
-    "label": "Suden",
-    "role": "Country deciding on climate policy"
+    "label": "Competing Bakery",
+    "role": "Other bakery on the street"
    }
   ],
-  "power_dynamics": null,
-  "raw_scenario": "Two countries (Nordia and Suden) are deciding whether to cooperate on climate policy or defect. Each can Cooperate or Defect. Both Cooperate: both invest $2B and each gains $10B in avoided damage (net $8B each). One Cooperates, one Defects: cooperator spends $2B and gets $4B benefit ($2B net), defector gets $12B benefit ($12B net). Both Defect: no investment, each gets $3B in avoided damage ($3B net). They decide at the same time. What should each do?",
-  "timing": "simultaneous"
- },
- "couple-gift-card": {
   "actions": {
    "player_1": [
-    "Propose dining",
-    "Propose streaming",
-    "Propose split"
+    "Run discount",
+    "No discount"
    ],
    "player_2": [
-    "Accept proposal",
-    "Reject proposal",
-    "Counteroffer"
+    "Run discount",
+    "No discount"
    ]
   },
-  "ambiguities": [
-   "Exact split proportions not specified",
-   "Negotiation process details unclear",
-   "Valuations for mixed bundles not specified"
+  "payoffs": [
+   {
+    "player": "player_1",
+    "outcome": "No discount, No discount",
+    "value": 3000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "No discount, No discount",
+    "value": 3000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Run discount, No discount",
+    "value": 4000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Run discount, No discount",
+    "value": 1500.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "No discount, Run discount",
+    "value": 1500.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "No discount, Run discount",
+    "value": 4000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Run discount, Run discount",
+    "value": 2000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Run discount, Run discount",
+    "value": 2000.0,
+    "unit": "USD"
+   }
   ],
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": null,
+  "power_dynamics": null,
+  "constraints": [],
+  "confidence": 0.95,
+  "ambiguities": [],
   "coercion_warnings": [],
-  "confidence": 0.85,
-  "constraints": [
-   "Gift card expires this month",
-   "Total value is $200",
-   "Cannot monetize unused portion"
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "late-pitch": {
+  "raw_scenario": "My coworker Dana and I could both stay late tonight to finish a big client pitch. We're in different offices and each decide on our own. Here is how I'd rate each outcome out of 10, and Dana feels the same way. If we both stay, we finish the pitch and win the client: 9 out of 10. If I go home on time, it's a normal evening: 5 out of 10, whatever Dana does. If I stay but Dana goes home, the pitch still isn't finished and I've lost my evening for nothing: 1 out of 10. Should I stay late?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Coworker deciding whether to stay late"
+   },
+   {
+    "id": "player_2",
+    "label": "Dana",
+    "role": "Coworker deciding whether to stay late"
+   }
   ],
+  "actions": {
+   "player_1": [
+    "Stay late",
+    "Go home"
+   ],
+   "player_2": [
+    "Stay late",
+    "Go home"
+   ]
+  },
+  "payoffs": [
+   {
+    "player": "player_1",
+    "outcome": "Stay late, Stay late",
+    "value": 9.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Stay late, Stay late",
+    "value": 9.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Go home, Stay late",
+    "value": 5.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Go home, Stay late",
+    "value": 1.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Stay late, Go home",
+    "value": 1.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Stay late, Go home",
+    "value": 5.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Go home, Go home",
+    "value": 5.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Go home, Go home",
+    "value": 5.0,
+    "unit": "rank"
+   }
+  ],
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": null,
+  "power_dynamics": null,
+  "constraints": [],
+  "confidence": 0.95,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "roommate-couch": {
+  "raw_scenario": "My roommate Jamie and I want to buy a $600 couch for our living room. I'd be willing to pay up to $400 for it on my own, and Jamie says it's worth about $300 to them. If we can't agree, nobody buys it: I keep using my old chair and Jamie keeps their old couch. How should we split the $600?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Roommate willing to pay up to $400"
+   },
+   {
+    "id": "player_2",
+    "label": "Jamie",
+    "role": "Roommate willing to pay up to $300"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Contribute $400",
+    "Contribute less than $400",
+    "Walk away"
+   ],
+   "player_2": [
+    "Contribute $300",
+    "Contribute less than $300",
+    "Walk away"
+   ]
+  },
+  "payoffs": [
+   {
+    "player": "player_1",
+    "outcome": "Contribute $400, Contribute $300",
+    "value": 0.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Contribute $400, Contribute $300",
+    "value": 0.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Contribute $400, Walk away",
+    "value": 0.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Contribute $400, Walk away",
+    "value": 0.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Walk away, Contribute $300",
+    "value": 0.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Walk away, Contribute $300",
+    "value": 0.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Walk away, Walk away",
+    "value": 0.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Walk away, Walk away",
+    "value": 0.0,
+    "unit": "USD"
+   }
+  ],
+  "timing": "simultaneous",
   "information": "complete",
   "outside_options": {
    "player_1": 0.0,
    "player_2": 0.0
   },
-  "payoffs": [
-   {
-    "outcome": "Propose dining, Accept proposal",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 180.0
-   },
-   {
-    "outcome": "Propose dining, Accept proposal",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 20.0
-   },
-   {
-    "outcome": "Propose streaming, Accept proposal",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 50.0
-   },
-   {
-    "outcome": "Propose streaming, Accept proposal",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 180.0
-   },
-   {
-    "outcome": "Propose split, Accept proposal",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 115.0
-   },
-   {
-    "outcome": "Propose split, Accept proposal",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 115.0
-   },
-   {
-    "outcome": "Propose dining, Reject proposal",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 0.0
-   },
-   {
-    "outcome": "Propose dining, Reject proposal",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 0.0
-   },
-   {
-    "outcome": "Propose streaming, Reject proposal",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 0.0
-   },
-   {
-    "outcome": "Propose streaming, Reject proposal",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 0.0
-   }
+  "power_dynamics": "Both have equal bargaining power; neither can force the other to contribute more",
+  "constraints": [
+   "Couch costs $600",
+   "Maximum willingness to pay: $400 (player_1), $300 (player_2)",
+   "No purchase if no agreement"
   ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Jordan",
-    "role": "Prefers dining at Bistro Max"
-   },
-   {
-    "id": "player_2",
-    "label": "Taylor",
-    "role": "Prefers streaming on StreamPlus"
-   }
-  ],
-  "power_dynamics": null,
-  "raw_scenario": "Jordan and Taylor have a $200 gift card expiring this month. Jordan prefers dining at Bistro Max (values dining at $180, streaming at $50). Taylor prefers a year of StreamPlus (values streaming at $180, dining at $50). If they can't agree, the card expires worthless (BATNA = $0 each). They can split the $200 any way: all dining, all streaming, or some mix. They negotiate back and forth. What's a fair division?",
-  "timing": "sequential"
- },
- "entrant-incumbent": {
-  "actions": {
-   "player_1": [
-    "Enter",
-    "Stay out"
-   ],
-   "player_2": [
-    "Accommodate",
-    "Fight"
-   ]
-  },
-  "ambiguities": [
-   "MegaTel's exact motivation for fighting not specified",
-   "No information on long-term dynamics beyond one quarter"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.95,
-  "constraints": [],
-  "information": "complete",
-  "outside_options": null,
-  "payoffs": [
-   {
-    "outcome": "Stay out, Accommodate",
-    "player": "player_1",
-    "unit": "M USD",
-    "value": 0.0
-   },
-   {
-    "outcome": "Stay out, Accommodate",
-    "player": "player_2",
-    "unit": "M USD",
-    "value": 10.0
-   },
-   {
-    "outcome": "Enter, Accommodate",
-    "player": "player_1",
-    "unit": "M USD",
-    "value": 4.0
-   },
-   {
-    "outcome": "Enter, Accommodate",
-    "player": "player_2",
-    "unit": "M USD",
-    "value": 6.0
-   },
-   {
-    "outcome": "Enter, Fight",
-    "player": "player_1",
-    "unit": "M USD",
-    "value": -2.0
-   },
-   {
-    "outcome": "Enter, Fight",
-    "player": "player_2",
-    "unit": "M USD",
-    "value": 2.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "FlowTech",
-    "role": "Startup deciding whether to enter the market"
-   },
-   {
-    "id": "player_2",
-    "label": "MegaTel",
-    "role": "Incumbent firm responding to entry"
-   }
-  ],
-  "power_dynamics": "MegaTel has incumbent power and can influence market conditions after FlowTech's entry decision",
-  "raw_scenario": "FlowTech, a startup, is considering entering the Denver broadband market where MegaTel dominates. FlowTech decides first whether to enter or stay out. If FlowTech enters, MegaTel will respond by either accommodating the new competitor or fighting with aggressive price cuts. If FlowTech stays out, MegaTel keeps making $10M per quarter. If FlowTech enters and MegaTel accommodates, FlowTech makes $4M and MegaTel makes $6M. But if MegaTel fights, both companies lose money: FlowTech loses $2M and MegaTel earns only $2M. Should FlowTech enter this market?",
-  "timing": "sequential"
- },
- "farmers-commons": {
-  "actions": {
-   "player_1": [
-    "Contribute $100",
-    "Skip"
-   ],
-   "player_2": [
-    "Contribute $100",
-    "Skip"
-   ],
-   "player_3": [
-    "Contribute $100",
-    "Skip"
-   ],
-   "player_4": [
-    "Contribute $100",
-    "Skip"
-   ]
-  },
-  "ambiguities": [
-   "Exact profit values when not all contribute are inferred from context",
-   "No explicit mention of individual crop losses beyond failure case"
-  ],
-  "coercion_warnings": [],
   "confidence": 0.9,
-  "constraints": [
-   "Maintenance cost $400 must be fully funded",
-   "All decisions made simultaneously"
-  ],
-  "information": "complete",
-  "outside_options": null,
-  "payoffs": [
-   {
-    "outcome": "Contribute $100, Contribute $100, Contribute $100, Contribute $100",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 200.0
-   },
-   {
-    "outcome": "Contribute $100, Contribute $100, Contribute $100, Contribute $100",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 200.0
-   },
-   {
-    "outcome": "Contribute $100, Contribute $100, Contribute $100, Contribute $100",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 200.0
-   },
-   {
-    "outcome": "Contribute $100, Contribute $100, Contribute $100, Contribute $100",
-    "player": "player_4",
-    "unit": "USD",
-    "value": 200.0
-   },
-   {
-    "outcome": "Contribute $100, Contribute $100, Contribute $100, Skip",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 100.0
-   },
-   {
-    "outcome": "Contribute $100, Contribute $100, Contribute $100, Skip",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 100.0
-   },
-   {
-    "outcome": "Contribute $100, Contribute $100, Contribute $100, Skip",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 100.0
-   },
-   {
-    "outcome": "Contribute $100, Contribute $100, Contribute $100, Skip",
-    "player": "player_4",
-    "unit": "USD",
-    "value": -200.0
-   },
-   {
-    "outcome": "Contribute $100, Contribute $100, Skip, Skip",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 0.0
-   },
-   {
-    "outcome": "Contribute $100, Contribute $100, Skip, Skip",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 0.0
-   },
-   {
-    "outcome": "Contribute $100, Contribute $100, Skip, Skip",
-    "player": "player_3",
-    "unit": "USD",
-    "value": -200.0
-   },
-   {
-    "outcome": "Contribute $100, Contribute $100, Skip, Skip",
-    "player": "player_4",
-    "unit": "USD",
-    "value": -200.0
-   },
-   {
-    "outcome": "Contribute $100, Skip, Skip, Skip",
-    "player": "player_1",
-    "unit": "USD",
-    "value": -300.0
-   },
-   {
-    "outcome": "Contribute $100, Skip, Skip, Skip",
-    "player": "player_2",
-    "unit": "USD",
-    "value": -200.0
-   },
-   {
-    "outcome": "Contribute $100, Skip, Skip, Skip",
-    "player": "player_3",
-    "unit": "USD",
-    "value": -200.0
-   },
-   {
-    "outcome": "Contribute $100, Skip, Skip, Skip",
-    "player": "player_4",
-    "unit": "USD",
-    "value": -200.0
-   },
-   {
-    "outcome": "Skip, Skip, Skip, Skip",
-    "player": "player_1",
-    "unit": "USD",
-    "value": -200.0
-   },
-   {
-    "outcome": "Skip, Skip, Skip, Skip",
-    "player": "player_2",
-    "unit": "USD",
-    "value": -200.0
-   },
-   {
-    "outcome": "Skip, Skip, Skip, Skip",
-    "player": "player_3",
-    "unit": "USD",
-    "value": -200.0
-   },
-   {
-    "outcome": "Skip, Skip, Skip, Skip",
-    "player": "player_4",
-    "unit": "USD",
-    "value": -200.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Garcia",
-    "role": "Farmer deciding whether to contribute"
-   },
-   {
-    "id": "player_2",
-    "label": "Chen",
-    "role": "Farmer deciding whether to contribute"
-   },
-   {
-    "id": "player_3",
-    "label": "O'Brien",
-    "role": "Farmer deciding whether to contribute"
-   },
-   {
-    "id": "player_4",
-    "label": "Patel",
-    "role": "Farmer deciding whether to contribute"
-   }
-  ],
-  "power_dynamics": null,
-  "raw_scenario": "Four neighboring farmers, Garcia, Chen, O'Brien, and Patel, share an irrigation canal that needs $400 annually for maintenance. Each farmer can contribute $100 or skip. When fully funded, each farmer's crops yield $300 in profit. With only three contributors, the canal runs at reduced capacity and yields drop to $200 per farmer. With two contributors, yields fall to $100 each. If only one or no one contributes, the canal fails completely and crops die, causing each farmer to lose $200. Everyone decides at the same time. What should each farmer do?",
-  "timing": "simultaneous"
- },
- "first-price-auction": {
-  "actions": {
-   "player_1": [
-    "Bid amount"
-   ],
-   "player_2": [
-    "Bid amount"
-   ],
-   "player_3": [
-    "Bid amount"
-   ],
-   "player_4": [
-    "Bid amount"
-   ],
-   "player_5": [
-    "Bid amount"
-   ]
-  },
   "ambiguities": [
-   "Other bidders' valuations unknown",
-   "Exact number of bidders slightly ambiguous (4 others implies 5 total)",
-   "No information on bidders' risk preferences"
+   "Exact contribution amounts beyond maximums are unspecified",
+   "Whether negotiation is binding or non-binding is unclear"
   ],
   "coercion_warnings": [],
-  "confidence": 0.9,
-  "constraints": [
-   "First-price sealed-bid auction",
-   "Five bidders total",
-   "Winner pays their bid"
-  ],
-  "information": "incomplete",
-  "outside_options": {
-   "player_1": 500000.0
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": {
+   "buyer": "player_1",
+   "seller": "player_2",
+   "buyer_max": 400.0,
+   "seller_min": 300.0
   },
-  "payoffs": [
-   {
-    "outcome": "Bid amount",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 500000.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "My Firm",
-    "role": "Bidder in first-price sealed-bid auction"
-   },
-   {
-    "id": "player_2",
-    "label": "Bidder 2",
-    "role": "Competing bidder"
-   },
-   {
-    "id": "player_3",
-    "label": "Bidder 3",
-    "role": "Competing bidder"
-   },
-   {
-    "id": "player_4",
-    "label": "Bidder 4",
-    "role": "Competing bidder"
-   },
-   {
-    "id": "player_5",
-    "label": "Bidder 5",
-    "role": "Competing bidder"
-   }
-  ],
-  "power_dynamics": null,
-  "raw_scenario": "I'm bidding in a first-price sealed-bid auction for a Department of Transport road-maintenance contract. My firm values this contract at $500,000, since our cost to complete the work is $300,000 and winning at any price above that would be profitable. There are 4 other bidders competing. All bidders submit sealed bids at the same time, and the highest bidder wins and pays their bid. The challenge is that if I bid my full value, I win more often but make no profit. If I bid too low, I might lose. How much should I bid?",
-  "timing": "simultaneous"
+  "signaling": null,
+  "parse_corrections": []
  },
- "friends-move": {
-  "actions": {
-   "player_1": [
-    "Help",
-    "Skip"
-   ],
-   "player_2": [
-    "Help",
-    "Skip"
-   ]
-  },
-  "ambiguities": [],
-  "coercion_warnings": [],
-  "confidence": 0.95,
-  "constraints": [],
-  "information": "complete",
-  "outside_options": null,
-  "payoffs": [
-   {
-    "outcome": "Help, Help",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 200.0
-   },
-   {
-    "outcome": "Help, Help",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 200.0
-   },
-   {
-    "outcome": "Help, Skip",
-    "player": "player_1",
-    "unit": "USD",
-    "value": -100.0
-   },
-   {
-    "outcome": "Help, Skip",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 300.0
-   },
-   {
-    "outcome": "Skip, Help",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 300.0
-   },
-   {
-    "outcome": "Skip, Help",
-    "player": "player_2",
-    "unit": "USD",
-    "value": -100.0
-   },
-   {
-    "outcome": "Skip, Skip",
-    "player": "player_1",
-    "unit": "USD",
-    "value": -50.0
-   },
-   {
-    "outcome": "Skip, Skip",
-    "player": "player_2",
-    "unit": "USD",
-    "value": -50.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Alex",
-    "role": "Friend deciding whether to help move"
-   },
-   {
-    "id": "player_2",
-    "label": "Sam",
-    "role": "Friend deciding whether to help move"
-   }
-  ],
-  "power_dynamics": null,
-  "raw_scenario": "Two friends (Alex and Sam) are deciding whether to help each other move on Saturday. Each can Help or Skip. Both Help: the move is efficient, both save on movers (net +$200 each). One Helps, one Skips: helper does all the work alone and is exhausted (net -$100), skipper saves time and gets free help (net +$300). Both Skip: each hires movers individually, manageable but costly (net -$50 each). They decide at the same time without knowing the other's choice. What should each do?",
-  "timing": "simultaneous"
- },
- "friends-weekend": {
-  "actions": {
-   "player_1": [
-    "Show up",
-    "Bail"
-   ],
-   "player_2": [
-    "Show up",
-    "Bail"
-   ]
-  },
-  "ambiguities": [],
-  "coercion_warnings": [],
-  "confidence": 0.95,
-  "constraints": [
-   "Ongoing weekly interaction",
-   "No end in sight"
-  ],
-  "information": "complete",
-  "outside_options": null,
-  "payoffs": [
-   {
-    "outcome": "Show up, Show up",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 80.0
-   },
-   {
-    "outcome": "Show up, Show up",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 80.0
-   },
-   {
-    "outcome": "Show up, Bail",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 20.0
-   },
-   {
-    "outcome": "Show up, Bail",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 100.0
-   },
-   {
-    "outcome": "Bail, Show up",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 100.0
-   },
-   {
-    "outcome": "Bail, Show up",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 20.0
-   },
-   {
-    "outcome": "Bail, Bail",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 30.0
-   },
-   {
-    "outcome": "Bail, Bail",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 30.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Jordan",
-    "role": "Friend deciding whether to show up or bail"
-   },
-   {
-    "id": "player_2",
-    "label": "Casey",
-    "role": "Friend deciding whether to show up or bail"
-   }
-  ],
-  "power_dynamics": null,
-  "raw_scenario": "Jordan and Casey meet every weekend for the foreseeable future. Each week they both decide whether to show up at the movies or bail for other plans. When both show up, they each enjoy the outing and value it at $80. If one bails while the other shows up, the person left alone only gets $20 of enjoyment, while the one who bailed gets $100 doing their own thing. If both bail, each ends up with a mediocre $30 alternative. This happens every week with no end in sight. In a single weekend, bailing seems tempting. But since this repeats, both friends might find ways to encourage each other to keep showing up. What strategy helps them maintain their friendship?",
-  "timing": "repeated"
- },
- "gas-stations": {
-  "actions": {
-   "player_1": [
-    "Price high",
-    "Price low"
-   ],
-   "player_2": [
-    "Price high",
-    "Price low"
-   ]
-  },
-  "ambiguities": [],
-  "coercion_warnings": [],
-  "confidence": 0.95,
-  "constraints": [
-   "Daily pricing decisions",
-   "Indefinitely repeated interaction"
-  ],
-  "information": "complete",
-  "outside_options": null,
-  "payoffs": [
-   {
-    "outcome": "Price high, Price high",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 5200.0
-   },
-   {
-    "outcome": "Price high, Price high",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 5200.0
-   },
-   {
-    "outcome": "Price high, Price low",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 1000.0
-   },
-   {
-    "outcome": "Price high, Price low",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 8400.0
-   },
-   {
-    "outcome": "Price low, Price high",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 8400.0
-   },
-   {
-    "outcome": "Price low, Price high",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 1000.0
-   },
-   {
-    "outcome": "Price low, Price low",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 2100.0
-   },
-   {
-    "outcome": "Price low, Price low",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 2100.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "QuickFill",
-    "role": "Gas station setting daily prices"
-   },
-   {
-    "id": "player_2",
-    "label": "GasStop",
-    "role": "Competing gas station"
-   }
-  ],
-  "power_dynamics": null,
-  "raw_scenario": "QuickFill and GasStop are two gas stations on the same corner in Springfield. Every day, each station sets its price either high at $4.29 per gallon or low at $3.89. When both price high, each earns about $5,200 that day. When both price low, each only earns about $2,100. But if one undercuts the other, the cheap station earns about $8,400 while the expensive one makes just $1,000. This happens every single day, indefinitely. What's the best pricing approach?",
-  "timing": "repeated"
- },
- "job-signaling": {
-  "actions": {
-   "player_1": [
-    "Get certification",
-    "No certification"
-   ],
-   "player_2": [
-    "Offer high wage",
-    "Offer low wage"
-   ]
-  },
-  "ambiguities": [
-   "Exact cost of certification in utility terms not fully specified",
-   "Probability or distribution of candidate types not given",
-   "Employer's belief formation about ability not detailed"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.85,
-  "constraints": [
-   "Certification costs $2,000 and 80 hours of study",
-   "Certification is harder for less qualified candidates"
-  ],
-  "information": "asymmetric",
-  "outside_options": null,
-  "payoffs": [
-   {
-    "outcome": "Get certification, Offer high wage",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 118000.0
-   },
-   {
-    "outcome": "Get certification, Offer high wage",
-    "player": "player_2",
-    "unit": "USD",
-    "value": -120000.0
-   },
-   {
-    "outcome": "No certification, Offer low wage",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 70000.0
-   },
-   {
-    "outcome": "No certification, Offer low wage",
-    "player": "player_2",
-    "unit": "USD",
-    "value": -70000.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Job Candidate",
-    "role": "Applicant deciding whether to get certification"
-   },
-   {
-    "id": "player_2",
-    "label": "TechVenture Inc",
-    "role": "Employer unable to directly observe candidate ability"
-   }
-  ],
-  "power_dynamics": "Employer has information disadvantage about candidate ability",
-  "raw_scenario": "I'm applying to TechVenture Inc, but they can't directly observe my true ability level. I'm considering getting the AWS Solutions Architect certification to signal my skills. The certification would cost me around $2,000 and 80 hours of study, but it's much harder for less qualified candidates to obtain. TechVenture pays $120,000 to certified candidates and $70,000 to those without certification. The question is whether getting certified will help me stand out, or if everyone will end up getting certified anyway, making it less valuable as a signal. Should I invest in the certificate?",
-  "timing": "sequential"
- },
- "roommate-couch": {
-  "actions": {
-   "player_1": [
-    "Propose split in my favor",
-    "Propose equal split",
-    "Propose split in Jamie's favor"
-   ],
-   "player_2": [
-    "Accept offer",
-    "Reject and counter"
-   ]
-  },
-  "ambiguities": [
-   "Exact split amounts not specified",
-   "Number of negotiation rounds unclear"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.9,
-  "constraints": [
-   "Total cost $600",
-   "Total comfort value $750",
-   "Surplus $150 to split"
-  ],
-  "information": "complete",
-  "outside_options": {
-   "player_1": 0.0,
-   "player_2": 50.0
-  },
-  "payoffs": [
-   {
-    "outcome": "Propose split in my favor, Accept offer",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 100.0
-   },
-   {
-    "outcome": "Propose split in my favor, Accept offer",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 50.0
-   },
-   {
-    "outcome": "Propose equal split, Accept offer",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 75.0
-   },
-   {
-    "outcome": "Propose equal split, Accept offer",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 75.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Me",
-    "role": "Roommate proposing cost split"
-   },
-   {
-    "id": "player_2",
-    "label": "Jamie",
-    "role": "Roommate responding to offers"
-   }
-  ],
-  "power_dynamics": "First-mover advantage in offer; Jamie has better outside option",
-  "raw_scenario": "I'm splitting the cost of a new $600 couch with my roommate Jamie. The couch is worth $400 in comfort value to me and $350 to Jamie. My BATNA: keep my old chair (value $0 to me). Jamie's BATNA: keep their current couch (value $50 to them after repairs). If we buy together, total value is $750 minus $600 cost = $150 surplus to split. We take turns making offers. What split should I propose?",
-  "timing": "sequential"
- },
- "roommates-internet": {
-  "actions": {
-   "player_1": [
-    "Contribute $25",
-    "Skip paying"
-   ],
-   "player_2": [
-    "Contribute $25",
-    "Skip paying"
-   ],
-   "player_3": [
-    "Contribute $25",
-    "Skip paying"
-   ],
-   "player_4": [
-    "Contribute $25",
-    "Skip paying"
-   ]
-  },
-  "ambiguities": [
-   "Exact individual valuations not specified for all cases",
-   "Behavioral assumptions about roommate cooperation unclear"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.85,
-  "constraints": [
-   "All must pay for full internet",
-   "Three payers result in reduced service",
-   "Two or fewer payers result in no service"
-  ],
-  "information": "complete",
-  "outside_options": null,
-  "payoffs": [
-   {
-    "outcome": "Contribute $25, Contribute $25, Contribute $25, Contribute $25",
-    "player": "player_1",
-    "unit": "net benefit",
-    "value": 15.0
-   },
-   {
-    "outcome": "Contribute $25, Contribute $25, Contribute $25, Contribute $25",
-    "player": "player_2",
-    "unit": "net benefit",
-    "value": 15.0
-   },
-   {
-    "outcome": "Contribute $25, Contribute $25, Contribute $25, Contribute $25",
-    "player": "player_3",
-    "unit": "net benefit",
-    "value": 15.0
-   },
-   {
-    "outcome": "Contribute $25, Contribute $25, Contribute $25, Contribute $25",
-    "player": "player_4",
-    "unit": "net benefit",
-    "value": 15.0
-   },
-   {
-    "outcome": "Contribute $25, Contribute $25, Contribute $25, Skip paying",
-    "player": "player_1",
-    "unit": "net benefit",
-    "value": 0.0
-   },
-   {
-    "outcome": "Contribute $25, Contribute $25, Contribute $25, Skip paying",
-    "player": "player_2",
-    "unit": "net benefit",
-    "value": 0.0
-   },
-   {
-    "outcome": "Contribute $25, Contribute $25, Contribute $25, Skip paying",
-    "player": "player_3",
-    "unit": "net benefit",
-    "value": 0.0
-   },
-   {
-    "outcome": "Contribute $25, Contribute $25, Contribute $25, Skip paying",
-    "player": "player_4",
-    "unit": "net benefit",
-    "value": 25.0
-   },
-   {
-    "outcome": "Skip paying, Skip paying, Skip paying, Skip paying",
-    "player": "player_1",
-    "unit": "net benefit",
-    "value": 0.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Sam",
-    "role": "Roommate deciding whether to contribute"
-   },
-   {
-    "id": "player_2",
-    "label": "Jordan",
-    "role": "Roommate deciding whether to contribute"
-   },
-   {
-    "id": "player_3",
-    "label": "Alex",
-    "role": "Roommate deciding whether to contribute"
-   },
-   {
-    "id": "player_4",
-    "label": "Taylor",
-    "role": "Roommate deciding whether to contribute"
-   }
-  ],
-  "power_dynamics": null,
-  "raw_scenario": "Four roommates, Sam, Jordan, Alex, and Taylor, need to fund a $100 monthly fiber connection. Each can either contribute $25 or skip paying. The internet only works if they collectively cover the full bill. If all four pay, everyone enjoys fast internet worth about $40 in value to each person. If only three pay, the bill comes up short and they can only afford a slower plan worth $25 each. If two or fewer pay, there's no internet at all. Everyone decides at the same time without knowing what the others will do. What's the best approach, and what will likely happen?",
-  "timing": "simultaneous"
- },
- "salary-negotiation": {
-  "actions": {
-   "player_1": [
-    "Accept offer",
-    "Negotiate for higher salary",
-    "Reject and take other offer"
-   ],
-   "player_2": [
-    "Offer $85,000",
-    "Increase offer"
-   ]
-  },
-  "ambiguities": [
-   "Exact amount candidate will request not specified",
-   "Employer's maximum budget unknown",
-   "Precise cost of delay to employer not quantified"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.88,
-  "constraints": [
-   "Sequential negotiation order",
-   "Employer makes first offer",
-   "Project timeline pressures employer"
-  ],
-  "information": "asymmetric",
-  "outside_options": {
-   "player_1": 80000.0,
-   "player_2": -10000.0
-  },
-  "payoffs": [
-   {
-    "outcome": "Accept offer, Offer $85,000",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 85000.0
-   },
-   {
-    "outcome": "Negotiate for higher salary, Increase offer",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 95000.0
-   },
-   {
-    "outcome": "Reject and take other offer, Offer $85,000",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 80000.0
-   },
-   {
-    "outcome": "Accept offer, Offer $85,000",
-    "player": "player_2",
-    "unit": "net gain",
-    "value": 25000.0
-   },
-   {
-    "outcome": "Negotiate for higher salary, Increase offer",
-    "player": "player_2",
-    "unit": "net gain",
-    "value": 15000.0
-   },
-   {
-    "outcome": "Reject and take other offer, Offer $85,000",
-    "player": "player_2",
-    "unit": "loss from delay",
-    "value": -10000.0
-   }
-  ],
+ "gift-card": {
+  "raw_scenario": "My sister and I were given a $200 gift card to share. I want to spend it on clothes and she wants to spend it on books, and the store lets us split it into two cards in any amounts. The card expires at the end of the month, so if we can't agree by then, it's wasted for both of us. How much of it should each of us get?",
   "players": [
    {
     "id": "player_1",
     "label": "You",
-    "role": "Job candidate with competing offer"
+    "role": "Sister's sibling wanting to spend on clothes"
    },
    {
     "id": "player_2",
-    "label": "Maria Chen (TechVenture Inc.)",
-    "role": "Employer making the offer"
+    "label": "Sister",
+    "role": "Sibling wanting to spend on books"
    }
   ],
-  "power_dynamics": "Candidate has moderate leverage due to competing offer; employer has urgency due to project delays",
-  "raw_scenario": "I'm negotiating my starting salary with Maria Chen at TechVenture Inc. They offered $85,000, but the market rate for this role is $95,000. I also have another offer from DataFlow at $80,000, which is my backup if negotiations fall through. TechVenture estimates that hiring me could generate roughly $110,000 in productivity gains, and if I walk away, they would need to restart their search, which could delay their project. Given these circumstances, we're in a sequential negotiation where they make offers and I respond. What salary should I propose?",
-  "timing": "sequential"
- },
- "second-price-auction": {
   "actions": {
    "player_1": [
-    "Bid amount"
+    "Propose amount for self",
+    "Reject proposal"
    ],
    "player_2": [
-    "Bid amount"
-   ],
-   "player_3": [
-    "Bid amount"
+    "Accept proposal",
+    "Counter with different split",
+    "Reject proposal"
    ]
   },
-  "ambiguities": [
-   "Valerie's and Tom's valuations unknown",
-   "Exact bid amounts not specified"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.9,
-  "constraints": [
-   "Second-price auction rules",
-   "Private valuations",
-   "Simultaneous bidding"
-  ],
-  "information": "incomplete",
-  "outside_options": {
-   "player_1": 45000.0
-  },
-  "payoffs": [
-   {
-    "outcome": "Bid amount, Bid amount, Bid amount",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 45000.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Me",
-    "role": "Bidder with known private value"
-   },
-   {
-    "id": "player_2",
-    "label": "Valerie",
-    "role": "Bidder with unknown value"
-   },
-   {
-    "id": "player_3",
-    "label": "Tom",
-    "role": "Bidder with unknown value"
-   }
-  ],
-  "power_dynamics": null,
-  "raw_scenario": "Three bidders (me, Valerie, and Tom) are in a second-price (Vickrey) auction for a 1967 Ford Mustang. My private value is $45,000. I don't know their values. Highest bidder wins but pays the second-highest bid. All bid at once. What should I bid?",
-  "timing": "simultaneous"
- },
- "teammates-presentation": {
-  "actions": {
-   "player_1": [
-    "Prepare",
-    "Wing it"
-   ],
-   "player_2": [
-    "Prepare",
-    "Wing it"
-   ]
-  },
-  "ambiguities": [],
-  "coercion_warnings": [],
-  "confidence": 0.95,
-  "constraints": [],
-  "information": "complete",
-  "outside_options": null,
-  "payoffs": [
-   {
-    "outcome": "Prepare, Prepare",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 500.0
-   },
-   {
-    "outcome": "Prepare, Prepare",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 500.0
-   },
-   {
-    "outcome": "Prepare, Wing it",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 100.0
-   },
-   {
-    "outcome": "Prepare, Wing it",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 400.0
-   },
-   {
-    "outcome": "Wing it, Prepare",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 400.0
-   },
-   {
-    "outcome": "Wing it, Prepare",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 100.0
-   },
-   {
-    "outcome": "Wing it, Wing it",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 0.0
-   },
-   {
-    "outcome": "Wing it, Wing it",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 0.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Maya",
-    "role": "Teammate deciding preparation effort"
-   },
-   {
-    "id": "player_2",
-    "label": "Jay",
-    "role": "Teammate deciding preparation effort"
-   }
-  ],
-  "power_dynamics": null,
-  "raw_scenario": "Two teammates, Maya and Jay, are deciding whether to prepare for the quarterly presentation or wing it. If both prepare, they deliver a strong presentation and each gets a $500 bonus. If one prepares while the other wings it, the one who prepared does all the work for a $100 bonus while the slacker gets $400. If both wing it, the presentation bombs and neither gets anything. They each decide without knowing what the other will do. What's the best strategy?",
-  "timing": "simultaneous"
- },
- "three-friends-subscription": {
-  "actions": {
-   "player_1": [
-    "Join full group",
-    "Form pair with James",
-    "Form pair with Sam",
-    "Go alone"
-   ],
-   "player_2": [
-    "Join full group",
-    "Form pair with Maya",
-    "Form pair with Sam",
-    "Go alone"
-   ],
-   "player_3": [
-    "Join full group",
-    "Form pair with Maya",
-    "Form pair with James",
-    "Go alone"
-   ]
-  },
-  "ambiguities": [
-   "Exact cost-sharing mechanism not specified",
-   "Preferences over coalition partners not fully detailed"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.9,
-  "constraints": [
-   "Family plan costs $40",
-   "Any two can form a pair"
-  ],
-  "information": "complete",
-  "outside_options": {
-   "player_1": 20.0,
-   "player_2": 15.0,
-   "player_3": 10.0
-  },
-  "payoffs": [
-   {
-    "outcome": "player_1",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 20.0
-   },
-   {
-    "outcome": "player_2",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 15.0
-   },
-   {
-    "outcome": "player_3",
-    "player": "player_3",
-    "unit": "USD",
-    "value": 10.0
-   },
-   {
-    "outcome": "player_1,player_2",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 35.0
-   },
-   {
-    "outcome": "player_1,player_3",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 30.0
-   },
-   {
-    "outcome": "player_2,player_3",
-    "player": "player_2",
-    "unit": "USD",
-    "value": 25.0
-   },
-   {
-    "outcome": "player_1,player_2,player_3",
-    "player": "player_1",
-    "unit": "USD",
-    "value": 45.0
-   }
-  ],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Maya",
-    "role": "Valued the service at $20"
-   },
-   {
-    "id": "player_2",
-    "label": "James",
-    "role": "Valued the service at $15"
-   },
-   {
-    "id": "player_3",
-    "label": "Sam",
-    "role": "Valued the service at $10"
-   }
-  ],
-  "power_dynamics": "Maya has highest individual value and contributes most to coalitions",
-  "raw_scenario": "Maya, James, and Sam want to share a StreamPlus family plan that costs $40. Maya values the service at $20, James at $15, and Sam at $10. Together they get $45 in total value, leaving $5 in surplus after paying for the plan. The question is how to fairly split the cost or divide the benefit. Each person contributes different value to the group, and any two of them could form a smaller group instead. How should they divide things up fairly?",
-  "timing": "simultaneous"
- },
- "trust-game": {
-  "actions": {
-   "player_1": [
-    "Send $0",
-    "Send $1",
-    "Send $2",
-    "Send $3",
-    "Send $4",
-    "Send $5",
-    "Send $6",
-    "Send $7",
-    "Send $8",
-    "Send $9",
-    "Send $10"
-   ],
-   "player_2": [
-    "Return nothing",
-    "Return half",
-    "Return all"
-   ]
-  },
-  "ambiguities": [
-   "Exact monetary payoffs not fully specified for all action combinations",
-   "No explicit utility function for reciprocity or trust"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.9,
-  "constraints": [
-   "Riley can send between $0 and $10",
-   "Sent amount is tripled for Morgan",
-   "Morgan can return 0%, 50%, or 100% of the tripled amount"
-  ],
-  "information": "complete",
-  "outside_options": null,
   "payoffs": [],
-  "players": [
-   {
-    "id": "player_1",
-    "label": "Riley",
-    "role": "First mover who sends money"
-   },
-   {
-    "id": "player_2",
-    "label": "Morgan",
-    "role": "Second mover who decides on return"
-   }
-  ],
-  "power_dynamics": "Riley moves first and takes risk; Morgan has power to reciprocate or exploit",
-  "raw_scenario": "Riley and Morgan are in a trust game. Riley starts with $10 and can send any amount to Morgan. Whatever Riley sends gets tripled before reaching Morgan. Then Morgan decides how much to return to Riley: nothing, half, or all of what they received. For example, if Riley sends $10, Morgan receives $30 and can return $0, $15, or $30. The dilemma is that pure self-interest would lead Morgan to keep everything, but if both cooperate, they can both end up better off. What should Riley send, and what will Morgan do?",
-  "timing": "sequential"
- },
- "two-firms-pricing": {
-  "actions": {
-   "player_1": [
-    "Price high",
-    "Price low"
-   ],
-   "player_2": [
-    "Price high",
-    "Price low"
-   ]
-  },
-  "ambiguities": [],
-  "coercion_warnings": [],
-  "confidence": 0.95,
-  "constraints": [],
+  "timing": "sequential",
   "information": "complete",
-  "outside_options": null,
-  "payoffs": [
-   {
-    "outcome": "Price high, Price high",
-    "player": "player_1",
-    "unit": "M USD",
-    "value": 10.0
-   },
-   {
-    "outcome": "Price high, Price high",
-    "player": "player_2",
-    "unit": "M USD",
-    "value": 10.0
-   },
-   {
-    "outcome": "Price high, Price low",
-    "player": "player_1",
-    "unit": "M USD",
-    "value": 5.0
-   },
-   {
-    "outcome": "Price high, Price low",
-    "player": "player_2",
-    "unit": "M USD",
-    "value": 15.0
-   },
-   {
-    "outcome": "Price low, Price high",
-    "player": "player_1",
-    "unit": "M USD",
-    "value": 15.0
-   },
-   {
-    "outcome": "Price low, Price high",
-    "player": "player_2",
-    "unit": "M USD",
-    "value": 5.0
-   },
-   {
-    "outcome": "Price low, Price low",
-    "player": "player_1",
-    "unit": "M USD",
-    "value": 6.0
-   },
-   {
-    "outcome": "Price low, Price low",
-    "player": "player_2",
-    "unit": "M USD",
-    "value": 6.0
-   }
+  "outside_options": {
+   "player_1": 0.0,
+   "player_2": 0.0
+  },
+  "power_dynamics": "Both players have equal power; disagreement leads to mutual loss",
+  "constraints": [
+   "Gift card must be split into two cards",
+   "Card expires at end of month",
+   "Total value is $200"
   ],
+  "confidence": 0.9,
+  "ambiguities": [
+   "Exact preferences for clothes vs books are not quantified",
+   "No information on whether one player can unilaterally decide if the other does not respond"
+  ],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": {
+   "buyer": "player_1",
+   "seller": "player_2",
+   "buyer_max": 200.0,
+   "seller_min": 0.0
+  },
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "salary-negotiation": {
+  "raw_scenario": "A company offered me a job at $85,000 a year. I have another offer at $80,000, which I'd take if this one falls through. Similar jobs in my city pay about $95,000, so if I say no, they'd have to hire someone else at around that rate. What salary should I ask for?",
   "players": [
    {
     "id": "player_1",
-    "label": "NexTech",
-    "role": "Competing firm setting price"
+    "label": "You",
+    "role": "Job candidate with alternative offer"
    },
    {
     "id": "player_2",
-    "label": "DataCorp",
-    "role": "Competing firm setting price"
+    "label": "Employer",
+    "role": "Company extending the job offer"
    }
   ],
-  "power_dynamics": null,
-  "raw_scenario": "Two competing firms, NexTech and DataCorp, need to set prices for a cloud storage product. Each can price high at $12 per month or low at $6 per month. If both price high, each earns about $10M in quarterly profit. If one goes low while the other stays high, the low-price firm captures more customers and earns $15M while the high-price firm only makes $5M. If both go low, they split the market and each earns around $6M. Both firms decide at the same time. What's the best pricing strategy?",
-  "timing": "simultaneous"
- },
- "vendor-contract": {
   "actions": {
    "player_1": [
-    "Accept offer",
-    "Counter offer",
-    "Reject and switch to MedSource"
+    "Accept $85,000",
+    "Negotiate for higher salary",
+    "Reject and take other offer"
    ],
    "player_2": [
-    "Hold quote at $120k",
-    "Lower price",
+    "Hold offer at $85,000",
+    "Increase offer",
     "Withdraw offer"
    ]
   },
-  "ambiguities": [
-   "Exact counteroffer amounts not specified",
-   "Supplier's minimum acceptable price not stated",
-   "Potential for non-price terms in negotiation"
-  ],
-  "coercion_warnings": [],
-  "confidence": 0.9,
-  "constraints": [
-   "Two rounds of offers",
-   "Supplier's March 31 deadline"
-  ],
+  "payoffs": [],
+  "timing": "sequential",
   "information": "asymmetric",
   "outside_options": {
-   "player_1": 108000.0,
+   "player_1": 80000.0,
    "player_2": 95000.0
   },
-  "payoffs": [],
+  "power_dynamics": "Candidate has alternative offer; employer faces higher hiring cost if candidate declines",
+  "constraints": [],
+  "confidence": 0.9,
+  "ambiguities": [
+   "Exact salary negotiation range not specified",
+   "Employer's maximum budget unknown"
+  ],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": {
+   "buyer": "player_2",
+   "seller": "player_1",
+   "buyer_max": 95000.0,
+   "seller_min": 80000.0
+  },
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "used-car": {
+  "raw_scenario": "I'm buying a used car from a private seller who is asking $9,000. A dealer nearby has a very similar car for $8,500, so that's the most I'd pay. The seller mentioned that a dealer offered them $7,000 for it as a trade-in, so they won't go below that. What price should I offer?",
   "players": [
    {
     "id": "player_1",
-    "label": "Ridgewood Hospital",
-    "role": "Procurement department negotiating contract"
+    "label": "You (buyer)",
+    "role": "Buyer"
    },
    {
     "id": "player_2",
-    "label": "SupplyCo",
-    "role": "Supplier needing to close deal by March 31"
+    "label": "Seller",
+    "role": "Private seller"
    }
   ],
-  "power_dynamics": "Hospital has time leverage due to alternative supplier and supplier's quarterly deadline",
-  "raw_scenario": "I work in procurement at Ridgewood Hospital and I'm negotiating a 2-year contract with SupplyCo for medical supplies. They quoted $120,000, but I have an alternative supplier, MedSource, offering $108,000 for the same scope. SupplyCo's cost to fulfill this contract is around $95,000, and they need to close by March 31 for their quarterly targets, which gives me some time leverage. We have two rounds of offers to reach an agreement. What negotiation strategy should I use?",
-  "timing": "sequential"
+  "actions": {
+   "player_1": [
+    "Offer",
+    "Walk away"
+   ],
+   "player_2": [
+    "Accept",
+    "Counter",
+    "Refuse"
+   ]
+  },
+  "payoffs": [],
+  "timing": "sequential",
+  "information": "incomplete",
+  "outside_options": {
+   "player_1": 8500.0,
+   "player_2": 7000.0
+  },
+  "power_dynamics": null,
+  "constraints": [],
+  "confidence": 0.9,
+  "ambiguities": [
+   "Seller's true minimum may be lower than stated"
+  ],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": {
+   "buyer": "player_1",
+   "seller": "player_2",
+   "buyer_max": 8500.0,
+   "seller_min": 7000.0
+  },
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "classmates-project": {
+  "raw_scenario": "Priya and Marcus are writing a report together, and each gets their own grade for their part. Priya picks first whether to take on the hard section or leave it, and Marcus sees her choice before he decides whether to help with it. If Priya takes it and Marcus helps, they both get 85%. If Priya takes it and Marcus doesn't help, Priya gets 75% and Marcus gets 90%. If Priya leaves it and Marcus does it himself, Priya gets 90% and Marcus gets 70%. If nobody does it, they both get 40%. What will happen?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "Priya",
+    "role": "Writes report section, moves first"
+   },
+   {
+    "id": "player_2",
+    "label": "Marcus",
+    "role": "Writes report section, responds to Priya"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Take hard section",
+    "Leave hard section"
+   ],
+   "player_2": [
+    "Help with it",
+    "Don't help"
+   ]
+  },
+  "payoffs": [
+   {
+    "player": "player_1",
+    "outcome": "Take hard section, Help with it",
+    "value": 85.0,
+    "unit": "%"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Take hard section, Help with it",
+    "value": 85.0,
+    "unit": "%"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Take hard section, Don't help",
+    "value": 75.0,
+    "unit": "%"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Take hard section, Don't help",
+    "value": 90.0,
+    "unit": "%"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Leave hard section, Help with it",
+    "value": 90.0,
+    "unit": "%"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Leave hard section, Help with it",
+    "value": 70.0,
+    "unit": "%"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Leave hard section, Don't help",
+    "value": 40.0,
+    "unit": "%"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Leave hard section, Don't help",
+    "value": 40.0,
+    "unit": "%"
+   }
+  ],
+  "timing": "sequential",
+  "information": "complete",
+  "outside_options": null,
+  "power_dynamics": "Priya moves first and influences Marcus's decision",
+  "constraints": [],
+  "confidence": 0.95,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "coffee-truck": {
+  "raw_scenario": "I'm thinking about parking my coffee truck outside an office park where one coffee cart already sells. If I stay away, the cart keeps making about $2,000 a week. If I show up and the cart owner lives with it, I'd make about $800 a week and the cart would make about $1,200. If the cart owner starts a price war instead, I'd lose about $300 a week and the cart would make only $400. The cart owner will see whether I show up before deciding. Should I park there?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Coffee truck owner deciding whether to enter"
+   },
+   {
+    "id": "player_2",
+    "label": "Cart Owner",
+    "role": "Existing coffee cart owner who responds to entry"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Show up",
+    "Stay away"
+   ],
+   "player_2": [
+    "Live with it",
+    "Start price war"
+   ]
+  },
+  "payoffs": [
+   {
+    "player": "player_1",
+    "outcome": "Show up, Live with it",
+    "value": 800.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Show up, Live with it",
+    "value": 1200.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Show up, Start price war",
+    "value": -300.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Show up, Start price war",
+    "value": 400.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Stay away, Live with it",
+    "value": 0.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Stay away, Live with it",
+    "value": 2000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Stay away, Start price war",
+    "value": 0.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Stay away, Start price war",
+    "value": 2000.0,
+    "unit": "USD"
+   }
+  ],
+  "timing": "sequential",
+  "information": "complete",
+  "outside_options": {
+   "player_1": 0.0,
+   "player_2": 2000.0
+  },
+  "power_dynamics": "Cart owner moves second and can retaliate",
+  "constraints": [],
+  "confidence": 0.95,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "friend-business": {
+  "raw_scenario": "My friend wants me to put $1,000 into her market stall. She says that with my money she can turn it into $3,000 by the end of the season. After that, she decides whether to pay me back $1,500 and keep $1,500, or keep all $3,000. Nothing is in writing, and we'd each just look out for our own money. If I don't invest, I keep my $1,000 and she gets nothing extra. Should I invest?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Investor deciding whether to contribute"
+   },
+   {
+    "id": "player_2",
+    "label": "Friend",
+    "role": "Stall owner deciding how to split returns"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Invest $1,000",
+    "Do not invest"
+   ],
+   "player_2": [
+    "Pay back $1,500",
+    "Keep all $3,000"
+   ]
+  },
+  "payoffs": [
+   {
+    "player": "player_1",
+    "outcome": "Invest $1,000, Pay back $1,500",
+    "value": 500.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Invest $1,000, Pay back $1,500",
+    "value": 1500.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Invest $1,000, Keep all $3,000",
+    "value": 0.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Invest $1,000, Keep all $3,000",
+    "value": 3000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Do not invest, Pay back $1,500",
+    "value": 1000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Do not invest, Pay back $1,500",
+    "value": 0.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Do not invest, Keep all $3,000",
+    "value": 1000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Do not invest, Keep all $3,000",
+    "value": 0.0,
+    "unit": "USD"
+   }
+  ],
+  "timing": "sequential",
+  "information": "complete",
+  "outside_options": {
+   "player_1": 1000.0,
+   "player_2": 0.0
+  },
+  "power_dynamics": "Friend has unilateral power to decide payout after investment",
+  "constraints": [
+   "No written agreement",
+   "Trust-based interaction"
+  ],
+  "confidence": 0.95,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "friends-weekend": {
+  "raw_scenario": "My friend Casey and I plan a movie night every Friday, and we'll keep doing it for as long as we live in the same town. Each week either of us can show up or cancel at the last minute. Out of 10, a night where we both show up is an 8 for each of us. If I show up and Casey cancels, I'm stuck alone: 2 for me, while Casey gets a 10 doing something else, and the same the other way round. If we both cancel, we each get a 3.",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Friend planning movie night"
+   },
+   {
+    "id": "player_2",
+    "label": "Casey",
+    "role": "Friend planning movie night"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Show up",
+    "Cancel"
+   ],
+   "player_2": [
+    "Show up",
+    "Cancel"
+   ]
+  },
+  "payoffs": [
+   {
+    "player": "player_1",
+    "outcome": "Show up, Show up",
+    "value": 8.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Show up, Show up",
+    "value": 8.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Show up, Cancel",
+    "value": 2.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Show up, Cancel",
+    "value": 10.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Cancel, Show up",
+    "value": 10.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Cancel, Show up",
+    "value": 2.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Cancel, Cancel",
+    "value": 3.0,
+    "unit": "rank"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Cancel, Cancel",
+    "value": 3.0,
+    "unit": "rank"
+   }
+  ],
+  "timing": "repeated",
+  "information": "complete",
+  "outside_options": null,
+  "power_dynamics": null,
+  "constraints": [
+   "Weekly movie night",
+   "Continues indefinitely while living in same town"
+  ],
+  "confidence": 0.95,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "gas-stations": {
+  "raw_scenario": "I own one of the two gas stations at the same crossing. Every morning we each put up our price, either $4.29 or $3.89 a gallon, without knowing the other's price first, and this goes on day after day. When we both charge $4.29, we each make about $5,200 that day. When we both charge $3.89, we each make about $2,100. If one of us charges $3.89 and the other $4.29, the cheaper one makes about $8,400 and the other only $1,000. What price should I set?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Owner of one gas station"
+   },
+   {
+    "id": "player_2",
+    "label": "Competing Gas Station",
+    "role": "Other gas station at the crossing"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Charge $4.29",
+    "Charge $3.89"
+   ],
+   "player_2": [
+    "Charge $4.29",
+    "Charge $3.89"
+   ]
+  },
+  "payoffs": [
+   {
+    "player": "player_1",
+    "outcome": "Charge $4.29, Charge $4.29",
+    "value": 5200.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Charge $4.29, Charge $4.29",
+    "value": 5200.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Charge $3.89, Charge $4.29",
+    "value": 8400.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Charge $3.89, Charge $4.29",
+    "value": 1000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Charge $4.29, Charge $3.89",
+    "value": 1000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Charge $4.29, Charge $3.89",
+    "value": 8400.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "Charge $3.89, Charge $3.89",
+    "value": 2100.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "Charge $3.89, Charge $3.89",
+    "value": 2100.0,
+    "unit": "USD"
+   }
+  ],
+  "timing": "repeated",
+  "information": "complete",
+  "outside_options": null,
+  "power_dynamics": null,
+  "constraints": [
+   "Daily price setting",
+   "Repeated interaction"
+  ],
+  "confidence": 0.95,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "roommates-internet": {
+  "raw_scenario": "Four of us live together, and fast internet costs $100 a month. Each of us decides on our own whether to pay $25 toward it; whoever pays doesn't get the money back. The internet only gets connected if all four of us pay. Each of us would happily pay up to $40 a month for it. What will happen, and should I pay?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Roommate deciding whether to pay for internet"
+   },
+   {
+    "id": "player_2",
+    "label": "Roommate 2",
+    "role": "Roommate deciding whether to pay for internet"
+   },
+   {
+    "id": "player_3",
+    "label": "Roommate 3",
+    "role": "Roommate deciding whether to pay for internet"
+   },
+   {
+    "id": "player_4",
+    "label": "Roommate 4",
+    "role": "Roommate deciding whether to pay for internet"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Pay $25",
+    "Do not pay"
+   ],
+   "player_2": [
+    "Pay $25",
+    "Do not pay"
+   ],
+   "player_3": [
+    "Pay $25",
+    "Do not pay"
+   ],
+   "player_4": [
+    "Pay $25",
+    "Do not pay"
+   ]
+  },
+  "payoffs": [],
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": null,
+  "power_dynamics": null,
+  "constraints": [
+   "Internet only connects if all four pay",
+   "Each pays $25 if they choose to pay",
+   "Each values internet at up to $40"
+  ],
+  "confidence": 0.9,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": {
+   "counted_action": "Pay $25",
+   "payoffs": [
+    {
+     "action": "Pay $25",
+     "total": 1,
+     "value": -25.0
+    },
+    {
+     "action": "Pay $25",
+     "total": 2,
+     "value": -25.0
+    },
+    {
+     "action": "Pay $25",
+     "total": 3,
+     "value": -25.0
+    },
+    {
+     "action": "Pay $25",
+     "total": 4,
+     "value": 15.0
+    },
+    {
+     "action": "Do not pay",
+     "total": 0,
+     "value": 0.0
+    },
+    {
+     "action": "Do not pay",
+     "total": 1,
+     "value": 0.0
+    },
+    {
+     "action": "Do not pay",
+     "total": 2,
+     "value": 0.0
+    },
+    {
+     "action": "Do not pay",
+     "total": 3,
+     "value": 0.0
+    }
+   ],
+   "group_size": null,
+   "amounts": null
+  },
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "classmates-volunteer": {
+  "raw_scenario": "Three of us need a study room for Thursday. Booking it means about 20 minutes on hold with the library. Having the room saves each of us about an hour, whoever booked it. If nobody books it, we don't get a room. We each decide on our own whether to call, and we can't check with each other first. Should I be the one to call?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "One of three needing a study room"
+   },
+   {
+    "id": "player_2",
+    "label": "Person 2",
+    "role": "One of three needing a study room"
+   },
+   {
+    "id": "player_3",
+    "label": "Person 3",
+    "role": "One of three needing a study room"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Call",
+    "Don't call"
+   ],
+   "player_2": [
+    "Call",
+    "Don't call"
+   ],
+   "player_3": [
+    "Call",
+    "Don't call"
+   ]
+  },
+  "payoffs": [],
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": null,
+  "power_dynamics": null,
+  "constraints": [
+   "Booking costs 20 minutes of time",
+   "Saving an hour of time if room is booked",
+   "No communication before deciding"
+  ],
+  "confidence": 0.9,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": {
+   "counted_action": "Call",
+   "payoffs": [
+    {
+     "action": "Call",
+     "total": 1,
+     "value": 40.0
+    },
+    {
+     "action": "Call",
+     "total": 2,
+     "value": 40.0
+    },
+    {
+     "action": "Call",
+     "total": 3,
+     "value": 40.0
+    },
+    {
+     "action": "Don't call",
+     "total": 0,
+     "value": 0.0
+    },
+    {
+     "action": "Don't call",
+     "total": 1,
+     "value": 60.0
+    },
+    {
+     "action": "Don't call",
+     "total": 2,
+     "value": 60.0
+    }
+   ],
+   "group_size": null,
+   "amounts": null
+  },
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "road-repair": {
+  "raw_scenario": "Four households share a private gravel road that needs repairs. Each household can put in $100 or nothing, and we each decide on our own. The repair needs at least three households to put in; more money doesn't make it any better. Once it's fixed, every household saves about $300 in car repairs this year, whether they paid or not. If fewer than three put in, nothing gets done and the money isn't returned. Should I put in my $100?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "Household 1",
+    "role": "Household deciding whether to contribute to road repair"
+   },
+   {
+    "id": "player_2",
+    "label": "Household 2",
+    "role": "Household deciding whether to contribute to road repair"
+   },
+   {
+    "id": "player_3",
+    "label": "Household 3",
+    "role": "Household deciding whether to contribute to road repair"
+   },
+   {
+    "id": "player_4",
+    "label": "Household 4",
+    "role": "Household deciding whether to contribute to road repair"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Contribute $100",
+    "Contribute nothing"
+   ],
+   "player_2": [
+    "Contribute $100",
+    "Contribute nothing"
+   ],
+   "player_3": [
+    "Contribute $100",
+    "Contribute nothing"
+   ],
+   "player_4": [
+    "Contribute $100",
+    "Contribute nothing"
+   ]
+  },
+  "payoffs": [],
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": null,
+  "power_dynamics": null,
+  "constraints": [
+   "Repair requires at least three contributors",
+   "Contribution is non-refundable",
+   "Savings of $300 occur only if repair is completed"
+  ],
+  "confidence": 0.95,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": {
+   "counted_action": "Contribute $100",
+   "payoffs": [
+    {
+     "action": "Contribute $100",
+     "total": 1,
+     "value": -100.0
+    },
+    {
+     "action": "Contribute $100",
+     "total": 2,
+     "value": -100.0
+    },
+    {
+     "action": "Contribute $100",
+     "total": 3,
+     "value": 200.0
+    },
+    {
+     "action": "Contribute $100",
+     "total": 4,
+     "value": 200.0
+    },
+    {
+     "action": "Contribute nothing",
+     "total": 0,
+     "value": 0.0
+    },
+    {
+     "action": "Contribute nothing",
+     "total": 1,
+     "value": 0.0
+    },
+    {
+     "action": "Contribute nothing",
+     "total": 2,
+     "value": 0.0
+    },
+    {
+     "action": "Contribute nothing",
+     "total": 3,
+     "value": 300.0
+    }
+   ],
+   "group_size": null,
+   "amounts": null
+  },
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "job-signaling": {
+  "raw_scenario": "Employers in my field can't tell from an interview whether someone is highly skilled or average, and about half the applicants are highly skilled. A certification exam costs a highly skilled person about $2,000 in fees and study time, but an average person needs courses and retakes that cost about $25,000. Employers pay $90,000 to people they believe are highly skilled and $70,000 to everyone else, and they want to pay each person what that person is really worth. I'm highly skilled. Should I get certified?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Highly skilled job applicant"
+   },
+   {
+    "id": "player_2",
+    "label": "Employer",
+    "role": "Firm that cannot observe ability directly"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Get certified",
+    "Do not get certified"
+   ],
+   "player_2": [
+    "Offer $90,000",
+    "Offer $70,000"
+   ]
+  },
+  "payoffs": [],
+  "timing": "sequential",
+  "information": "asymmetric",
+  "outside_options": null,
+  "power_dynamics": "Employer has information disadvantage about applicant skill",
+  "constraints": [
+   "Half of applicants are highly skilled",
+   "Employers pay based on perceived skill"
+  ],
+  "confidence": 0.95,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": {
+   "sender": "player_1",
+   "receiver": "player_2",
+   "types": [
+    {
+     "name": "Highly skilled",
+     "prior": 0.5
+    },
+    {
+     "name": "Average",
+     "prior": 0.5
+    }
+   ],
+   "payoffs": [
+    {
+     "type": "Highly skilled",
+     "message": "Get certified",
+     "response": "Offer $90,000",
+     "sender": 88000.0,
+     "receiver": -0.0
+    },
+    {
+     "type": "Highly skilled",
+     "message": "Get certified",
+     "response": "Offer $70,000",
+     "sender": 68000.0,
+     "receiver": -20000.0
+    },
+    {
+     "type": "Highly skilled",
+     "message": "Do not get certified",
+     "response": "Offer $90,000",
+     "sender": 90000.0,
+     "receiver": -0.0
+    },
+    {
+     "type": "Highly skilled",
+     "message": "Do not get certified",
+     "response": "Offer $70,000",
+     "sender": 70000.0,
+     "receiver": -20000.0
+    },
+    {
+     "type": "Average",
+     "message": "Get certified",
+     "response": "Offer $90,000",
+     "sender": 65000.0,
+     "receiver": -20000.0
+    },
+    {
+     "type": "Average",
+     "message": "Get certified",
+     "response": "Offer $70,000",
+     "sender": 45000.0,
+     "receiver": -0.0
+    },
+    {
+     "type": "Average",
+     "message": "Do not get certified",
+     "response": "Offer $90,000",
+     "sender": 90000.0,
+     "receiver": -20000.0
+    },
+    {
+     "type": "Average",
+     "message": "Do not get certified",
+     "response": "Offer $70,000",
+     "sender": 70000.0,
+     "receiver": -0.0
+    }
+   ],
+   "amounts": {
+    "worth": {
+     "Highly skilled": 90000.0,
+     "Average": 70000.0
+    },
+    "response_pay": {
+     "Offer $90,000": 90000.0,
+     "Offer $70,000": 70000.0
+    },
+    "message_cost": [
+     {
+      "type": "Highly skilled",
+      "message": "Get certified",
+      "cost": 2000.0
+     },
+     {
+      "type": "Average",
+      "message": "Get certified",
+      "cost": 25000.0
+     }
+    ],
+    "by_type_response": []
+   }
+  },
+  "parse_corrections": []
+ },
+ "cheap-talk-party": {
+  "raw_scenario": "My friend Jordan and I are deciding whether to go to a party on Saturday or stay in. Only I know whether I'm in the mood for a party; Jordan can't tell. I text Jordan either \"I'm up for it\" or \"let's skip it\", and then Jordan decides whether we go or stay in. If we go and I was in the mood, or we stay in and I wasn't, we both have a great night. Otherwise we both have a bad night. Should I tell Jordan how I really feel, and will Jordan believe me?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Knows whether in the mood for a party"
+   },
+   {
+    "id": "player_2",
+    "label": "Jordan",
+    "role": "Decides whether to go or stay based on message"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "I'm up for it",
+    "let's skip it"
+   ],
+   "player_2": [
+    "Go",
+    "Stay in"
+   ]
+  },
+  "payoffs": [],
+  "timing": "sequential",
+  "information": "asymmetric",
+  "outside_options": null,
+  "power_dynamics": null,
+  "constraints": [],
+  "confidence": 0.95,
+  "ambiguities": [
+   "Great night and bad night are qualitative; assumed to be 10 and 0 on a 0-10 scale"
+  ],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": {
+   "sender": "player_1",
+   "receiver": "player_2",
+   "types": [
+    {
+     "name": "In the mood",
+     "prior": 0.5
+    },
+    {
+     "name": "Not in the mood",
+     "prior": 0.5
+    }
+   ],
+   "payoffs": [
+    {
+     "type": "In the mood",
+     "message": "I'm up for it",
+     "response": "Go",
+     "sender": 10.0,
+     "receiver": 10.0
+    },
+    {
+     "type": "In the mood",
+     "message": "I'm up for it",
+     "response": "Stay in",
+     "sender": 0.0,
+     "receiver": 0.0
+    },
+    {
+     "type": "In the mood",
+     "message": "let's skip it",
+     "response": "Go",
+     "sender": 10.0,
+     "receiver": 10.0
+    },
+    {
+     "type": "In the mood",
+     "message": "let's skip it",
+     "response": "Stay in",
+     "sender": 0.0,
+     "receiver": 0.0
+    },
+    {
+     "type": "Not in the mood",
+     "message": "I'm up for it",
+     "response": "Go",
+     "sender": 0.0,
+     "receiver": 0.0
+    },
+    {
+     "type": "Not in the mood",
+     "message": "I'm up for it",
+     "response": "Stay in",
+     "sender": 10.0,
+     "receiver": 10.0
+    },
+    {
+     "type": "Not in the mood",
+     "message": "let's skip it",
+     "response": "Go",
+     "sender": 0.0,
+     "receiver": 0.0
+    },
+    {
+     "type": "Not in the mood",
+     "message": "let's skip it",
+     "response": "Stay in",
+     "sender": 10.0,
+     "receiver": 10.0
+    }
+   ],
+   "amounts": {
+    "worth": {},
+    "response_pay": {},
+    "message_cost": [],
+    "by_type_response": [
+     {
+      "type": "In the mood",
+      "response": "Go",
+      "sender": 10.0,
+      "receiver": 10.0
+     },
+     {
+      "type": "In the mood",
+      "response": "Stay in",
+      "sender": 0.0,
+      "receiver": 0.0
+     },
+     {
+      "type": "Not in the mood",
+      "response": "Go",
+      "sender": 0.0,
+      "receiver": 0.0
+     },
+     {
+      "type": "Not in the mood",
+      "response": "Stay in",
+      "sender": 10.0,
+      "receiver": 10.0
+     }
+    ]
+   }
+  },
+  "parse_corrections": []
+ },
+ "first-price-auction": {
+  "raw_scenario": "At a school fundraiser there is a silent auction for a weekend at a lake cabin. Each of the 5 bidders, including me, writes one bid on a card without seeing the others. The highest bid wins and pays exactly what they wrote. The weekend is worth $500 to me, so that's the most I'd pay. How much should I write?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Bidder in silent auction"
+   },
+   {
+    "id": "player_2",
+    "label": "Bidder 2",
+    "role": "Bidder in silent auction"
+   },
+   {
+    "id": "player_3",
+    "label": "Bidder 3",
+    "role": "Bidder in silent auction"
+   },
+   {
+    "id": "player_4",
+    "label": "Bidder 4",
+    "role": "Bidder in silent auction"
+   },
+   {
+    "id": "player_5",
+    "label": "Bidder 5",
+    "role": "Bidder in silent auction"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Bid any amount up to $500"
+   ],
+   "player_2": [
+    "Bid any amount up to $500"
+   ],
+   "player_3": [
+    "Bid any amount up to $500"
+   ],
+   "player_4": [
+    "Bid any amount up to $500"
+   ],
+   "player_5": [
+    "Bid any amount up to $500"
+   ]
+  },
+  "payoffs": [],
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": {
+   "player_1": 500.0
+  },
+  "power_dynamics": null,
+  "constraints": [
+   "5 bidders",
+   "Silent auction",
+   "Highest bid wins and pays own bid",
+   "Weekend worth $500 to player_1"
+  ],
+  "confidence": 0.9,
+  "ambiguities": [
+   "Other bidders' valuations are unknown",
+   "Exact bid range not specified beyond $500 cap"
+  ],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "second-price-auction": {
+  "raw_scenario": "I'm bidding on a used camera on eBay against two other people. I enter the most I'm willing to pay, and eBay bids for me automatically: the winner pays just above the second-highest maximum. The camera is worth $450 to me. What maximum should I enter?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Bidder with valuation of $450"
+   },
+   {
+    "id": "player_2",
+    "label": "Bidder 2",
+    "role": "Other eBay bidder"
+   },
+   {
+    "id": "player_3",
+    "label": "Bidder 3",
+    "role": "Other eBay bidder"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Enter maximum bid"
+   ],
+   "player_2": [
+    "Enter maximum bid"
+   ],
+   "player_3": [
+    "Enter maximum bid"
+   ]
+  },
+  "payoffs": [],
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": {
+   "player_1": 450.0
+  },
+  "power_dynamics": null,
+  "constraints": [
+   "Winner pays just above second-highest bid",
+   "Three bidders total"
+  ],
+  "confidence": 0.9,
+  "ambiguities": [
+   "Valuations of other bidders are unknown",
+   "Exact bidding range of others is unspecified"
+  ],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "all-pay-contest": {
+  "raw_scenario": "My company and two others are each preparing a pitch for the same $100,000 contract. Whatever we spend on our pitch is gone whether we win or not, and the client picks the pitch that had the most spent on it. Winning is worth the full $100,000 to each of us. We each decide our budget on our own. How much should we spend?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "My Company",
+    "role": "Company preparing a pitch"
+   },
+   {
+    "id": "player_2",
+    "label": "Other Company 1",
+    "role": "Competing company preparing a pitch"
+   },
+   {
+    "id": "player_3",
+    "label": "Other Company 2",
+    "role": "Competing company preparing a pitch"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Spend high",
+    "Spend low"
+   ],
+   "player_2": [
+    "Spend high",
+    "Spend low"
+   ],
+   "player_3": [
+    "Spend high",
+    "Spend low"
+   ]
+  },
+  "payoffs": [
+   {
+    "player": "player_1",
+    "outcome": "Spend high, Spend high, Spend high",
+    "value": -1.0,
+    "unit": null
+   },
+   {
+    "player": "player_2",
+    "outcome": "Spend high, Spend high, Spend high",
+    "value": -1.0,
+    "unit": null
+   },
+   {
+    "player": "player_3",
+    "outcome": "Spend high, Spend high, Spend high",
+    "value": -1.0,
+    "unit": null
+   },
+   {
+    "player": "player_1",
+    "outcome": "Spend high, Spend high, Spend low",
+    "value": -1.0,
+    "unit": null
+   },
+   {
+    "player": "player_2",
+    "outcome": "Spend high, Spend high, Spend low",
+    "value": -1.0,
+    "unit": null
+   },
+   {
+    "player": "player_3",
+    "outcome": "Spend high, Spend high, Spend low",
+    "value": 0.0,
+    "unit": null
+   },
+   {
+    "player": "player_1",
+    "outcome": "Spend high, Spend low, Spend high",
+    "value": -1.0,
+    "unit": null
+   },
+   {
+    "player": "player_2",
+    "outcome": "Spend high, Spend low, Spend high",
+    "value": 0.0,
+    "unit": null
+   },
+   {
+    "player": "player_3",
+    "outcome": "Spend high, Spend low, Spend high",
+    "value": -1.0,
+    "unit": null
+   },
+   {
+    "player": "player_1",
+    "outcome": "Spend high, Spend low, Spend low",
+    "value": -1.0,
+    "unit": null
+   },
+   {
+    "player": "player_2",
+    "outcome": "Spend high, Spend low, Spend low",
+    "value": 0.0,
+    "unit": null
+   },
+   {
+    "player": "player_3",
+    "outcome": "Spend high, Spend low, Spend low",
+    "value": 0.0,
+    "unit": null
+   },
+   {
+    "player": "player_1",
+    "outcome": "Spend low, Spend high, Spend high",
+    "value": 0.0,
+    "unit": null
+   },
+   {
+    "player": "player_2",
+    "outcome": "Spend low, Spend high, Spend high",
+    "value": -1.0,
+    "unit": null
+   },
+   {
+    "player": "player_3",
+    "outcome": "Spend low, Spend high, Spend high",
+    "value": -1.0,
+    "unit": null
+   },
+   {
+    "player": "player_1",
+    "outcome": "Spend low, Spend high, Spend low",
+    "value": 0.0,
+    "unit": null
+   },
+   {
+    "player": "player_2",
+    "outcome": "Spend low, Spend high, Spend low",
+    "value": -1.0,
+    "unit": null
+   },
+   {
+    "player": "player_3",
+    "outcome": "Spend low, Spend high, Spend low",
+    "value": 0.0,
+    "unit": null
+   },
+   {
+    "player": "player_1",
+    "outcome": "Spend low, Spend low, Spend high",
+    "value": 0.0,
+    "unit": null
+   },
+   {
+    "player": "player_2",
+    "outcome": "Spend low, Spend low, Spend high",
+    "value": 0.0,
+    "unit": null
+   },
+   {
+    "player": "player_3",
+    "outcome": "Spend low, Spend low, Spend high",
+    "value": -1.0,
+    "unit": null
+   },
+   {
+    "player": "player_1",
+    "outcome": "Spend low, Spend low, Spend low",
+    "value": 0.0,
+    "unit": null
+   },
+   {
+    "player": "player_2",
+    "outcome": "Spend low, Spend low, Spend low",
+    "value": 0.0,
+    "unit": null
+   },
+   {
+    "player": "player_3",
+    "outcome": "Spend low, Spend low, Spend low",
+    "value": 0.0,
+    "unit": null
+   }
+  ],
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": null,
+  "power_dynamics": null,
+  "constraints": [
+   "Spending is sunk cost",
+   "Winner is determined by highest spend",
+   "Prize is $100,000"
+  ],
+  "confidence": 0.9,
+  "ambiguities": [
+   "Exact spending levels not specified (only high/low)",
+   "No information on possible budget ranges"
+  ],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "shared-taxi": {
+  "raw_scenario": "Ana, Ben and I are taking one taxi home from the airport. We all live along the same road, so the taxi drops me first, then Ana, then Ben. On my own, a taxi to my place would cost $30, to Ana's $40, and to Ben's $50. Sharing, the whole trip costs $50, the same as Ben's trip alone. How should we split the $50 fare fairly?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "First drop-off"
+   },
+   {
+    "id": "player_2",
+    "label": "Ana",
+    "role": "Second drop-off"
+   },
+   {
+    "id": "player_3",
+    "label": "Ben",
+    "role": "Last drop-off"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Share the ride"
+   ],
+   "player_2": [
+    "Share the ride"
+   ],
+   "player_3": [
+    "Share the ride"
+   ]
+  },
+  "payoffs": [
+   {
+    "player": "player_1",
+    "outcome": "player_1",
+    "value": -30.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "player_2",
+    "value": -40.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_3",
+    "outcome": "player_3",
+    "value": -50.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "player_1,player_2",
+    "value": -40.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "player_1,player_3",
+    "value": -50.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "player_2,player_3",
+    "value": -50.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "player_1,player_2,player_3",
+    "value": -50.0,
+    "unit": "USD"
+   }
+  ],
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": null,
+  "power_dynamics": null,
+  "constraints": [
+   "Taxi drops off in order: You, then Ana, then Ben",
+   "Shared fare equals the cost of the farthest trip"
+  ],
+  "confidence": 0.95,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "family-plan": {
+  "raw_scenario": "Maya, James and I want the same streaming service. A single plan is $10 a month, a plan for two people is $15, and a family plan for three is $18. Each of us would sign up alone if we had to. How should we split the $18 family plan fairly?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Coworker wanting streaming service"
+   },
+   {
+    "id": "player_2",
+    "label": "Maya",
+    "role": "Coworker wanting streaming service"
+   },
+   {
+    "id": "player_3",
+    "label": "James",
+    "role": "Coworker wanting streaming service"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Join family plan"
+   ],
+   "player_2": [
+    "Join family plan"
+   ],
+   "player_3": [
+    "Join family plan"
+   ]
+  },
+  "payoffs": [
+   {
+    "player": "player_1",
+    "outcome": "player_1",
+    "value": -10.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "player_2",
+    "value": -10.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_3",
+    "outcome": "player_3",
+    "value": -10.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "player_1,player_2",
+    "value": -15.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "player_1,player_3",
+    "value": -15.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "player_2,player_3",
+    "value": -15.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "player_1,player_2,player_3",
+    "value": -18.0,
+    "unit": "USD"
+   }
+  ],
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": null,
+  "power_dynamics": null,
+  "constraints": [],
+  "confidence": 0.95,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
+ },
+ "coalition-joint-venture": {
+  "raw_scenario": "I'm a web designer, and I could team up with a copywriter and a photographer I know. Working alone, I make about $10,000 a month, the copywriter $8,000 and the photographer $6,000. The copywriter and I together would bring in about $25,000, the photographer and I $20,000, and the copywriter and photographer $18,000. All three of us together could bring in $40,000 a month. How should we divide the $40,000 so nobody would rather leave?",
+  "players": [
+   {
+    "id": "player_1",
+    "label": "You",
+    "role": "Web designer"
+   },
+   {
+    "id": "player_2",
+    "label": "Copywriter",
+    "role": "Copywriter"
+   },
+   {
+    "id": "player_3",
+    "label": "Photographer",
+    "role": "Photographer"
+   }
+  ],
+  "actions": {
+   "player_1": [
+    "Join full coalition",
+    "Form partial coalition",
+    "Stay independent"
+   ],
+   "player_2": [
+    "Join full coalition",
+    "Form partial coalition",
+    "Stay independent"
+   ],
+   "player_3": [
+    "Join full coalition",
+    "Form partial coalition",
+    "Stay independent"
+   ]
+  },
+  "payoffs": [
+   {
+    "player": "player_1",
+    "outcome": "player_1",
+    "value": 10000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "player_2",
+    "value": 8000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_3",
+    "outcome": "player_3",
+    "value": 6000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "player_1,player_2",
+    "value": 25000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "player_1,player_3",
+    "value": 20000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_2",
+    "outcome": "player_2,player_3",
+    "value": 18000.0,
+    "unit": "USD"
+   },
+   {
+    "player": "player_1",
+    "outcome": "player_1,player_2,player_3",
+    "value": 40000.0,
+    "unit": "USD"
+   }
+  ],
+  "timing": "simultaneous",
+  "information": "complete",
+  "outside_options": {
+   "player_1": 10000.0,
+   "player_2": 8000.0,
+   "player_3": 6000.0
+  },
+  "power_dynamics": "You have the highest standalone value",
+  "constraints": [],
+  "confidence": 0.95,
+  "ambiguities": [],
+  "coercion_warnings": [],
+  "group_payoff_rule": null,
+  "payoff_components": null,
+  "price_negotiation": null,
+  "signaling": null,
+  "parse_corrections": []
  }
 }

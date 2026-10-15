@@ -354,18 +354,36 @@ class CooperativeSolver(SolverBase):
                 computation_time_ms=(time.perf_counter() - t0) * 1000.0,
                 error_message="Shapley value produced empty allocation.",
             )
-        strategies = {p: "Shapley allocation" for p in players}
-        equilibrium = EquilibriumResult(
-            equilibrium_type="shapley_value",
-            strategies=strategies,
-            payoffs=allocation,
-            is_pure_strategy=True,
-            is_pareto_optimal=None,
-            stability_explanation=(
-                "Shapley value: each player receives their average marginal contribution "
-                "to every group they could join. " + _core_note(allocation, char_func, players, labels)
-            ),
-        )
+        core_note = _core_note(allocation, char_func, players, labels)
+        if char_func[grand] < 0 and all(v <= 0 for S, v in char_func.values.items() if S):
+            # Every group value is a cost (a fare, a plan's price, given as a minus amount):
+            # show what each person pays, as the fixed-price cost split does
+            payments = {p: -allocation[p] for p in players}
+            shares = "; ".join(f"{labels[p]} pays {payments[p]:,.2f}" for p in players)
+            equilibrium = EquilibriumResult(
+                equilibrium_type="shapley_value",
+                strategies={p: COST_SHARE_STRATEGY for p in players},
+                payoffs=payments,
+                is_pure_strategy=True,
+                is_pareto_optimal=None,
+                stability_explanation=(
+                    "Shapley cost shares: each person pays the average extra cost they add to "
+                    f"every group they could join, and the payments add up to the full "
+                    f"{-char_func[grand]:,.2f}. {shares}. " + core_note
+                ),
+            )
+        else:
+            equilibrium = EquilibriumResult(
+                equilibrium_type="shapley_value",
+                strategies={p: "Shapley allocation" for p in players},
+                payoffs=allocation,
+                is_pure_strategy=True,
+                is_pareto_optimal=None,
+                stability_explanation=(
+                    "Shapley value: each player receives their average marginal contribution "
+                    "to every group they could join. " + core_note
+                ),
+            )
         elapsed_ms = (time.perf_counter() - t0) * 1000.0
         return SolverResult(
             success=True,

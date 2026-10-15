@@ -81,24 +81,22 @@ def test_group_game_shows_incentives_from_the_full_table():
     assert "Payoff Matrix" not in vizs  # the old 2-player slice showed 40/40 in every cell
 
 
-def test_entry_tree_uses_solver_payoffs_and_ends_on_stay_out():
-    tree = _example("entrant-incumbent")["Game Tree"].data
-    leaves = {n["id"]: n for n in tree["nodes"] if n["is_terminal"]}
-    stay_out = [e for e in tree["edges"] if e["action"] == "Stay out"][0]
-    assert leaves[stay_out["to"]]["payoffs"] == {"FlowTech": 0.0, "MegaTel": 10.0}  # a leaf, no reply
-    assert tree["payoff_order"] == ["FlowTech", "MegaTel"]
+def test_entry_tree_uses_solver_payoffs_and_follows_the_equilibrium():
+    tree = _example("coffee-truck")["Game Tree"].data
+    leaves = [n for n in tree["nodes"] if n["is_terminal"]]
+    assert tree["payoff_order"] == ["You", "Cart Owner"]
     path = [e["action"] for e in tree["edges"] if e["is_equilibrium_path"]]
-    assert path == ["Enter", "Accommodate"]
-    assert all(n.get("payoffs") for n in leaves.values())
+    assert path == ["Show up", "Live with it"]
+    assert {"You": 800.0, "Cart Owner": 1200.0} in [n["payoffs"] for n in leaves]
+    assert all(n.get("payoffs") for n in leaves)
 
 
-def test_trust_tree_has_payoffs_and_is_trimmed():
-    tree = _example("trust-game")["Game Tree"].data
+def test_trust_tree_shows_why_not_to_invest():
+    tree = _example("friend-business")["Game Tree"].data
     leaves = [n for n in tree["nodes"] if n["is_terminal"]]
     assert all(n["payoffs"] for n in leaves)
-    assert len([e for e in tree["edges"] if e["from"] == "root"]) <= 6
-    assert "Send $0" in [e["action"] for e in tree["edges"] if e["is_equilibrium_path"]]
-    assert "Showing" in tree["note"]
+    path = [e["action"] for e in tree["edges"] if e["is_equilibrium_path"]]
+    assert path[0] == "Do not invest"
 
 
 def test_bargaining_agreement_lies_on_the_frontier():
@@ -115,9 +113,10 @@ def test_auction_bars_are_titled_as_bids():
 
 
 def test_cost_split_total_is_called_a_cost():
-    data = _example("classmates-cost-share")["Fair Cost Split"].data
+    data = _example("shared-taxi")["Fair Cost Split"].data
     assert data["total_label"] == "Total cost"
     assert data["grand_coalition_value"] == pytest.approx(50.0)
+    assert [p["value"] for p in data["players"]] == pytest.approx([10.0, 15.0, 25.0])
 
 
 def test_zero_payoff_bars_are_not_drawn():

@@ -263,6 +263,35 @@ Example: 100 people; going pays +10 unless more than 60 go, then −10; staying 
 
 **Tests:** backend 900 → 927 (27 new in `test_large_groups.py`).
 
+## Fix 10 — Examples in everyday words, payoffs that aren't money (15 Oct)
+
+The 24 site examples read like textbook exercises. They used theory terms (BATNA, surplus, Vickrey, all-pay, cheap talk), did the analysis in the question ("$750 minus $600 = $150 surplus"), priced feelings in dollars ("$400 in comfort value", "$80 of enjoyment") and asked for facts a user can't know (a supplier's costs, a rival's profit). All 24 were rewritten:
+- **Wording:** everyday words, with only facts the person would know.
+- **Money:** only where money is real (prices, bills, wages, fares).
+- **Other outcomes:** rankings ("best for me… worst"), ratings out of 10, grades or minutes.
+- **Theory terms:** none, and no hints at the answer.
+
+The two group examples are now exactly solvable too.
+
+| Area | Change |
+| --- | --- |
+| Parse prompt | Outcomes that aren't money: stated ratings, grades and minutes are used as given; word rankings get 0–10 in order (unit "rank"). A worked example of who-chose-what for rankings (give vs. receive help). The narrator ("I") is `player_1`, labelled "You". Auctions list only stated values and no invented "Spend high/low" tables. Shared costs are minus what each group would pay. In a job offer the employer is the buyer. A shared gift card is not a price negotiation. Two new built-in examples: a shared-cost split and a cheap-talk message. |
+| Signaling, code for math | A signal before a payment gives `signaling.amounts` (worth per type, pay per response, message costs), and code computes every payoff: sender gets pay minus cost, receiver loses the pay–worth gap. Cheap talk gives `amounts.by_type_response`, copied to every message. Any amount not stated in the scenario text is rejected (the model had copied an example's $25,000). A table where the receiver's payoff depends on the message is dropped as misread. |
+| Classification | Repetition wording: "every Friday/morning", "day after day", "for as long as". All-pay: "whatever we spend is gone whether we win or not", "the most spent". Second price: "second-highest", "eBay", "proxy bid". |
+| Solvers | Auction: "worth $500 to me" goes to the player labelled You/Me, not the first one listed. Cost games (all group values ≤ 0) report payments ("Pay your Shapley cost share", the "Fair Cost Split" chart). Sequential: when the follower's reply changes nothing on the chosen branch, the reply they make where it matters is shown ("Do not invest / Keep all $3,000", not an arbitrary "Pay back"). |
+| Wording users see | No "BATNA" in errors, sliders, assumptions or the negotiation template. The explanation prompt uses the scenario's own units and never puts "$" on ratings or rankings. The "missing table" error says rankings and ratings work. |
+
+**Live checks** (DeepInfra, metered from token usage, $0.61 in total; cap $1):
+- **Final prompt:** 48 of 48 example runs correct (24 × 2). The full set before the last signaling changes was 70 of 72, and both misses were the cheap-talk example, fixed since.
+- **Every example** is now solved exactly, none by the AI fallback (before, 3 were AI estimates).
+- **60-case corpus:** 59 of 60 acceptable, as before (the centipede goes to the AI by design). The vendor contract and three-friends subscription now match their hand-checked answers. The 100-person bar game, given in words only, is now solved: 60 go, 40 stay home.
+
+**Known limits:**
+- The old certificate scenario never says what certification costs a weaker candidate. The model then assumes the same $2,000 cost for both, and the answer rests on that.
+- The gift-card split prints as a price ("You would pay at most 200…"). The numbers ($100 each) are right.
+
+**Tests:** backend 927 → 946. New: `test_plain_language.py` (17 tests). Rewritten for the new examples: `test_engine_outputs.py`, `test_example_classification.py` and three visualization tests. Corpus fixture regenerated as `live_parses_2026-10-15.json`. Frontend: 109 of 109.
+
 ## How the system works, start to end
 
 ```mermaid

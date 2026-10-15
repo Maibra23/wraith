@@ -6,6 +6,7 @@ from natural language scenarios and the solutions computed.
 """
 
 import logging
+import re
 from itertools import product
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -195,10 +196,46 @@ class SignalType(BaseModel):
 
 class SignalPayoff(BaseModel):
     type: str
-    message: str
+    message: Optional[str] = Field(
+        default=None,
+        description="Message sent; None = the same payoff for every message (cheap talk)",
+    )
     response: str
     sender: float = Field(..., description="Sender's payoff")
     receiver: float = Field(..., description="Receiver's payoff")
+
+
+class SignalCost(BaseModel):
+    type: str
+    message: str
+    cost: float
+
+
+class SignalAmounts(BaseModel):
+    """
+    A signal sent before a payment (a certificate before a wage offer): what each type is really
+    worth, what each response pays, and what each message costs each type. Payoffs follow from
+    these: the sender gets the pay minus their message cost; the receiver, who wants to pay each
+    person what they're worth, loses the gap between pay and worth.
+    """
+
+    worth: Dict[str, float] = Field(default_factory=dict, description="type -> what that type is worth")
+    response_pay: Dict[str, float] = Field(default_factory=dict, description="response -> amount paid")
+    message_cost: List[SignalCost] = Field(default_factory=list, description="cost of a message to a type")
+    by_type_response: List["TypeResponsePayoff"] = Field(
+        default_factory=list,
+        description="Cheap talk: payoffs per type x response, the same for every message",
+    )
+
+
+class TypeResponsePayoff(BaseModel):
+    type: str
+    response: str
+    sender: float
+    receiver: float
+
+
+SignalAmounts.model_rebuild()
 
 
 class SignalingStructure(BaseModel):
@@ -211,6 +248,86 @@ class SignalingStructure(BaseModel):
     receiver: str = Field(..., description="Player id of the receiver")
     types: List[SignalType] = Field(default_factory=list)
     payoffs: List[SignalPayoff] = Field(default_factory=list)
+    amounts: Optional[SignalAmounts] = None
+
+
+_TEXT_NUMBER = re.compile(r"(\d[\d,]*(?:\.\d+)?)\s*(k|thousand|m|million)?\b", re.I)
+_TEXT_SCALE = {"k": 1e3, "thousand": 1e3, "m": 1e6, "million": 1e6}
+
+
+def _numbers_in_text(text: str) -> set:
+    """Every number the text states ("$25,000", "25k", "2 million"), as floats."""
+    found = set()
+    for number, suffix in _TEXT_NUMBER.findall(text or ""):
+        try:
+            value = float(number.replace(",", ""))
+        except ValueError:
+            continue
+        found.add(value)
+        if suffix:
+            found.add(value * _TEXT_SCALE[suffix.lower()])
+    return found
+
+
+def _apply_signal_amounts(sig: "SignalingStructure", actions: Dict[str, List[str]], text: str = "") -> None:
+    """
+    "LLM for language, code for math" for signals before a payment: when the parse gives the
+    amounts (worth per type, pay per response, message costs), every type x message x response
+    payoff is computed here. Hand-written tables mixed up signs and costs. Amounts that don't
+    cover every type and response are ignored, and the listed payoffs stay.
+    """
+    amounts = sig.amounts
+    if amounts is None:
+        return
+    type_names = [t.name for t in sig.types]
+    messages = list(actions.get(sig.sender) or [])
+    responses = list(actions.get(sig.receiver) or [])
+    if amounts.by_type_response:
+        # Cheap talk: the message can't change any payoff, so one table per type x response
+        # is copied to every message
+        table = {(e.type, e.response): e for e in amounts.by_type_response}
+        if messages and all((t, r) in table for t in type_names for r in responses):
+            sig.payoffs = [
+                SignalPayoff(type=t, message=m, response=r,
+                             sender=table[(t, r)].sender, receiver=table[(t, r)].receiver)
+                for t in type_names for m in messages for r in responses
+            ]
+        return
+    if (
+        not type_names or not messages or not responses
+        or any(t not in amounts.worth for t in type_names)
+        or any(r not in amounts.response_pay for r in responses)
+    ):
+        return
+    # Worth, pay and costs must be amounts the scenario states: a number found nowhere in the text
+    # (a cost the user never gave) would be an invented payoff, so the amounts are not used
+    stated = _numbers_in_text(text)
+    used = list(amounts.worth.values()) + list(amounts.response_pay.values())
+    used += [abs(c.cost) for c in amounts.message_cost]
+    if any(v != 0 and abs(v) not in stated for v in used):
+        return
+    cost = {(c.type, c.message): c.cost for c in amounts.message_cost}
+    sig.payoffs = [
+        SignalPayoff(
+            type=t,
+            message=m,
+            response=r,
+            sender=amounts.response_pay[r] - abs(cost.get((t, m), 0.0)),
+            receiver=-abs(amounts.response_pay[r] - amounts.worth[t]),
+        )
+        for t in type_names for m in messages for r in responses
+    ]
+
+
+def _receiver_ignores_message(sig: "SignalingStructure") -> bool:
+    """True when every (type, response) gives the receiver one payoff, whichever message was sent."""
+    seen: Dict[Tuple[str, str], float] = {}
+    for p in sig.payoffs:
+        key = (p.type, p.response)
+        if key in seen and abs(seen[key] - p.receiver) > 1e-9:
+            return False
+        seen.setdefault(key, p.receiver)
+    return True
 
 
 def _player_actions(data: Dict[str, Any]) -> Tuple[List[str], Dict[str, Dict[str, str]]]:
@@ -587,6 +704,42 @@ class GameContext(BaseModel):
         _apply_payoff_components(data)
         _apply_group_rule_amounts(data)
         return data
+
+    @model_validator(mode='after')
+    def expand_message_free_signal_payoffs(self) -> "GameContext":
+        """
+        Cheap talk: the parse may give one payoff per type x response with no message, since the
+        message can't change it. Copying that entry to every message the sender can send is done
+        here, so the parse can't tie a payoff to the message by mistake. An entry that does name a
+        message is kept as given.
+        """
+        sig = self.signaling
+        if sig is None:
+            return self
+        _apply_signal_amounts(sig, self.actions or {}, self.raw_scenario)
+        if not _receiver_ignores_message(sig):
+            # The message can't change who the sender really is, so the receiver's payoff for a
+            # (type, response) must be the same whatever was said. A table that breaks this was
+            # misread: drop it, so no answer is built (and labelled verified) on it.
+            self.signaling = None
+            self.coercion_warnings = list(self.coercion_warnings) + [
+                "The signaling payoffs read from the scenario contradicted each other and were ignored."
+            ]
+            return self
+        if all(p.message is not None for p in sig.payoffs):
+            return self
+        messages = list((self.actions or {}).get(sig.sender) or [])
+        messages += [p.message for p in sig.payoffs if p.message is not None and p.message not in messages]
+        stated = {(p.type, p.message, p.response) for p in sig.payoffs if p.message is not None}
+        expanded = [p for p in sig.payoffs if p.message is not None]
+        for p in sig.payoffs:
+            if p.message is not None:
+                continue
+            for m in messages:
+                if (p.type, m, p.response) not in stated:
+                    expanded.append(p.model_copy(update={"message": m}))
+        sig.payoffs = expanded
+        return self
 
     @model_validator(mode='before')
     @classmethod

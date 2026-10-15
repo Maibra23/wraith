@@ -1,6 +1,8 @@
 /**
- * Comprehensive scenario examples across all 8 game-theory categories.
- * Each scenario includes key classification parameters: players, timing, actions, payoffs, BATNA (when relevant).
+ * Example scenarios across all 8 game-theory categories, written the way someone with no
+ * game-theory background would describe their situation: everyday words, no theory terms, only
+ * facts the person could actually know, and money only where money is really at stake. Other
+ * outcomes are given as rankings ("best for me", "worst"), ratings out of 10, grades or time.
  */
 
 export type ScenarioCategory =
@@ -40,30 +42,30 @@ export const SCENARIO_EXAMPLES: ScenarioExample[] = [
   {
     id: "friends-move",
     category: "classic_2x2",
-    label: "Two friends help with move",
+    label: "Help a friend move?",
     scenario:
-      "Two friends (Alex and Sam) are deciding whether to help each other move on Saturday. Each can Help or Skip. Both Help: the move is efficient, both save on movers (net +$200 each). One Helps, one Skips: helper does all the work alone and is exhausted (net -$100), skipper saves time and gets free help (net +$300). Both Skip: each hires movers individually, manageable but costly (net -$50 each). They decide at the same time without knowing the other's choice. What should each do?",
+      "My friend Sam and I are both moving apartments on the same weekend, and we could help each other. We each have to say by Friday whether we'll help, without knowing what the other will say. For each of us, the best case is getting help without having to give any. Next best is both helping each other: tiring, but both moves go fast. Third is neither helping, so we each hire movers. The worst is helping the other and getting no help back. Should I help Sam?",
   },
   {
-    id: "teammates-presentation",
+    id: "dinner-plans",
     category: "classic_2x2",
-    label: "Teammates prepare or wing it",
+    label: "Where to meet for dinner",
     scenario:
-      "Two teammates, Maya and Jay, are deciding whether to prepare for the quarterly presentation or wing it. If both prepare, they deliver a strong presentation and each gets a $500 bonus. If one prepares while the other wings it, the one who prepared does all the work for a $100 bonus while the slacker gets $400. If both wing it, the presentation bombs and neither gets anything. They each decide without knowing what the other will do. What's the best strategy?",
+      "My partner and I agreed to meet for dinner after work, but both our phones died and we can't reach each other. There are two places we always go: the Thai place and the pizza place. I'd rather have Thai and my partner would rather have pizza, but we'd both much rather eat together than alone. Eating alone is equally bad for both of us, whichever place it is. Where should I go?",
   },
   {
-    id: "two-firms-pricing",
+    id: "bakery-discount",
     category: "classic_2x2",
-    label: "Two firms High or Low price",
+    label: "Run a holiday discount?",
     scenario:
-      "Two competing firms, NexTech and DataCorp, need to set prices for a cloud storage product. Each can price high at $12 per month or low at $6 per month. If both price high, each earns about $10M in quarterly profit. If one goes low while the other stays high, the low-price firm captures more customers and earns $15M while the high-price firm only makes $5M. If both go low, they split the market and each earns around $6M. Both firms decide at the same time. What's the best pricing strategy?",
+      "I run one of the two bakeries on our street, and we're each deciding whether to run a discount for the holiday weekend. Neither of us knows what the other will do until the weekend starts. From past years I know roughly how it goes: if neither of us discounts, we each make about $3,000. If only I discount, I make about $4,000 and she makes about $1,500, and the other way round if only she does. If we both discount, we each make about $2,000. Should I run the discount?",
   },
   {
-    id: "couple-climate",
+    id: "late-pitch",
     category: "classic_2x2",
-    label: "Two countries climate cooperation",
+    label: "Stay late to finish the pitch?",
     scenario:
-      "Two countries (Nordia and Suden) are deciding whether to cooperate on climate policy or defect. Each can Cooperate or Defect. Both Cooperate: both invest $2B and each gains $10B in avoided damage (net $8B each). One Cooperates, one Defects: cooperator spends $2B and gets $4B benefit ($2B net), defector gets $12B benefit ($12B net). Both Defect: no investment, each gets $3B in avoided damage ($3B net). They decide at the same time. What should each do?",
+      "My coworker Dana and I could both stay late tonight to finish a big client pitch. We're in different offices and each decide on our own. Here is how I'd rate each outcome out of 10, and Dana feels the same way. If we both stay, we finish the pitch and win the client: 9 out of 10. If I go home on time, it's a normal evening: 5 out of 10, whatever Dana does. If I stay but Dana goes home, the pitch still isn't finished and I've lost my evening for nothing: 1 out of 10. Should I stay late?",
   },
   // -------------------------------------------------------------------------
   // Bargaining
@@ -71,30 +73,30 @@ export const SCENARIO_EXAMPLES: ScenarioExample[] = [
   {
     id: "roommate-couch",
     category: "bargaining",
-    label: "Roommates split couch cost",
+    label: "Splitting the cost of a couch",
     scenario:
-      "I'm splitting the cost of a new $600 couch with my roommate Jamie. The couch is worth $400 in comfort value to me and $350 to Jamie. My BATNA: keep my old chair (value $0 to me). Jamie's BATNA: keep their current couch (value $50 to them after repairs). If we buy together, total value is $750 minus $600 cost = $150 surplus to split. We take turns making offers. What split should I propose?",
+      "My roommate Jamie and I want to buy a $600 couch for our living room. I'd be willing to pay up to $400 for it on my own, and Jamie says it's worth about $300 to them. If we can't agree, nobody buys it: I keep using my old chair and Jamie keeps their old couch. How should we split the $600?",
   },
   {
-    id: "couple-gift-card",
+    id: "gift-card",
     category: "bargaining",
-    label: "Couple split gift card",
+    label: "Sharing a gift card",
     scenario:
-      "Jordan and Taylor have a $200 gift card expiring this month. Jordan prefers dining at Bistro Max (values dining at $180, streaming at $50). Taylor prefers a year of StreamPlus (values streaming at $180, dining at $50). If they can't agree, the card expires worthless (BATNA = $0 each). They can split the $200 any way: all dining, all streaming, or some mix. They negotiate back and forth. What's a fair division?",
+      "My sister and I were given a $200 gift card to share. I want to spend it on clothes and she wants to spend it on books, and the store lets us split it into two cards in any amounts. The card expires at the end of the month, so if we can't agree by then, it's wasted for both of us. How much of it should each of us get?",
   },
   {
     id: "salary-negotiation",
     category: "bargaining",
-    label: "Salary negotiation with BATNA",
+    label: "Asking for a higher salary",
     scenario:
-      "I'm negotiating my starting salary with Maria Chen at TechVenture Inc. They offered $85,000, but the market rate for this role is $95,000. I also have another offer from DataFlow at $80,000, which is my backup if negotiations fall through. TechVenture estimates that hiring me could generate roughly $110,000 in productivity gains, and if I walk away, they would need to restart their search, which could delay their project. Given these circumstances, we're in a sequential negotiation where they make offers and I respond. What salary should I propose?",
+      "A company offered me a job at $85,000 a year. I have another offer at $80,000, which I'd take if this one falls through. Similar jobs in my city pay about $95,000, so if I say no, they'd have to hire someone else at around that rate. What salary should I ask for?",
   },
   {
-    id: "vendor-contract",
+    id: "used-car",
     category: "bargaining",
-    label: "Contract terms with vendor",
+    label: "Haggling over a used car",
     scenario:
-      "I work in procurement at Ridgewood Hospital and I'm negotiating a 2-year contract with SupplyCo for medical supplies. They quoted $120,000, but I have an alternative supplier, MedSource, offering $108,000 for the same scope. SupplyCo's cost to fulfill this contract is around $95,000, and they need to close by March 31 for their quarterly targets, which gives me some time leverage. We have two rounds of offers to reach an agreement. What negotiation strategy should I use?",
+      "I'm buying a used car from a private seller who is asking $9,000. A dealer nearby has a very similar car for $8,500, so that's the most I'd pay. The seller mentioned that a dealer offered them $7,000 for it as a trade-in, so they won't go below that. What price should I offer?",
   },
   // -------------------------------------------------------------------------
   // Sequential
@@ -102,23 +104,23 @@ export const SCENARIO_EXAMPLES: ScenarioExample[] = [
   {
     id: "classmates-project",
     category: "sequential",
-    label: "Classmates group project",
+    label: "Who does the hard part?",
     scenario:
-      "Two classmates, Priya and Marcus, have a group project due Friday. Priya decides first whether to handle the hard part or leave it. Marcus then sees what Priya did and decides whether to pick up the slack or just do his own share. If Priya does the hard work and Marcus helps, both get 85%. If Priya skips but Marcus covers, Priya gets 90% while Marcus gets only 70%. If Priya works but Marcus slacks, Priya gets 75% and Marcus gets 90%. If both slack, the project fails and both get 40%. What will happen?",
+      "Priya and Marcus are writing a report together, and each gets their own grade for their part. Priya picks first whether to take on the hard section or leave it, and Marcus sees her choice before he decides whether to help with it. If Priya takes it and Marcus helps, they both get 85%. If Priya takes it and Marcus doesn't help, Priya gets 75% and Marcus gets 90%. If Priya leaves it and Marcus does it himself, Priya gets 90% and Marcus gets 70%. If nobody does it, they both get 40%. What will happen?",
   },
   {
-    id: "entrant-incumbent",
+    id: "coffee-truck",
     category: "sequential",
-    label: "Startup enters market",
+    label: "Opening next to a rival",
     scenario:
-      "FlowTech, a startup, is considering entering the Denver broadband market where MegaTel dominates. FlowTech decides first whether to enter or stay out. If FlowTech enters, MegaTel will respond by either accommodating the new competitor or fighting with aggressive price cuts. If FlowTech stays out, MegaTel keeps making $10M per quarter. If FlowTech enters and MegaTel accommodates, FlowTech makes $4M and MegaTel makes $6M. But if MegaTel fights, both companies lose money: FlowTech loses $2M and MegaTel earns only $2M. Should FlowTech enter this market?",
+      "I'm thinking about parking my coffee truck outside an office park where one coffee cart already sells. If I stay away, the cart keeps making about $2,000 a week. If I show up and the cart owner lives with it, I'd make about $800 a week and the cart would make about $1,200. If the cart owner starts a price war instead, I'd lose about $300 a week and the cart would make only $400. The cart owner will see whether I show up before deciding. Should I park there?",
   },
   {
-    id: "trust-game",
+    id: "friend-business",
     category: "sequential",
-    label: "Trust game investment",
+    label: "Investing in a friend's stall",
     scenario:
-      "Riley and Morgan are in a trust game. Riley starts with $10 and can send any amount to Morgan. Whatever Riley sends gets tripled before reaching Morgan. Then Morgan decides how much to return to Riley: nothing, half, or all of what they received. For example, if Riley sends $10, Morgan receives $30 and can return $0, $15, or $30. The dilemma is that pure self-interest would lead Morgan to keep everything, but if both cooperate, they can both end up better off. What should Riley send, and what will Morgan do?",
+      "My friend wants me to put $1,000 into her market stall. She says that with my money she can turn it into $3,000 by the end of the season. After that, she decides whether to pay me back $1,500 and keep $1,500, or keep all $3,000. Nothing is in writing, and we'd each just look out for our own money. If I don't invest, I keep my $1,000 and she gets nothing extra. Should I invest?",
   },
   // -------------------------------------------------------------------------
   // Repeated
@@ -126,16 +128,16 @@ export const SCENARIO_EXAMPLES: ScenarioExample[] = [
   {
     id: "friends-weekend",
     category: "repeated",
-    label: "Two friends every weekend",
+    label: "Movie night every Friday",
     scenario:
-      "Jordan and Casey meet every weekend for the foreseeable future. Each week they both decide whether to show up at the movies or bail for other plans. When both show up, they each enjoy the outing and value it at $80. If one bails while the other shows up, the person left alone only gets $20 of enjoyment, while the one who bailed gets $100 doing their own thing. If both bail, each ends up with a mediocre $30 alternative. This happens every week with no end in sight. In a single weekend, bailing seems tempting. But since this repeats, both friends might find ways to encourage each other to keep showing up. What strategy helps them maintain their friendship?",
+      "My friend Casey and I plan a movie night every Friday, and we'll keep doing it for as long as we live in the same town. Each week either of us can show up or cancel at the last minute. Out of 10, a night where we both show up is an 8 for each of us. If I show up and Casey cancels, I'm stuck alone: 2 for me, while Casey gets a 10 doing something else, and the same the other way round. If we both cancel, we each get a 3. How can we keep movie night going?",
   },
   {
     id: "gas-stations",
     category: "repeated",
-    label: "Two gas stations daily price",
+    label: "Gas prices every day",
     scenario:
-      "QuickFill and GasStop are two gas stations on the same corner in Springfield. Every day, each station sets its price either high at $4.29 per gallon or low at $3.89. When both price high, each earns about $5,200 that day. When both price low, each only earns about $2,100. But if one undercuts the other, the cheap station earns about $8,400 while the expensive one makes just $1,000. This happens every single day, indefinitely. What's the best pricing approach?",
+      "I own one of the two gas stations at the same crossing. Every morning we each put up our price, either $4.29 or $3.89 a gallon, without knowing the other's price first, and this goes on day after day. When we both charge $4.29, we each make about $5,200 that day. When we both charge $3.89, we each make about $2,100. If one of us charges $3.89 and the other $4.29, the cheaper one makes about $8,400 and the other only $1,000. What price should I set?",
   },
   // -------------------------------------------------------------------------
   // Multi-player
@@ -143,23 +145,23 @@ export const SCENARIO_EXAMPLES: ScenarioExample[] = [
   {
     id: "roommates-internet",
     category: "multiplayer",
-    label: "Four roommates internet bill",
+    label: "Paying for the internet",
     scenario:
-      "Four roommates, Sam, Jordan, Alex, and Taylor, need to fund a $100 monthly fiber connection. Each can either contribute $25 or skip paying. The internet only works if they collectively cover the full bill. If all four pay, everyone enjoys fast internet worth about $40 in value to each person. If only three pay, the bill comes up short and they can only afford a slower plan worth $25 each. If two or fewer pay, there's no internet at all. Everyone decides at the same time without knowing what the others will do. What's the best approach, and what will likely happen?",
+      "Four of us live together, and fast internet costs $100 a month. Each of us decides on our own whether to pay $25 toward it; whoever pays doesn't get the money back. The internet only gets connected if all four of us pay. Each of us would happily pay up to $40 a month for it. What will happen, and should I pay?",
   },
   {
     id: "classmates-volunteer",
     category: "multiplayer",
-    label: "Three classmates volunteer to submit",
+    label: "Who books the study room?",
     scenario:
-      "Three classmates, Morgan, Riley, and Quinn, need to submit their group report by 5pm. Submitting takes about 2 hours of effort, which costs whoever does it about $20 in lost time. If at least one person handles the submission, everyone passes and gets a grade worth $60. If more people help, the work gets split and costs less for each volunteer. But if nobody steps up, everyone fails. Each person decides whether to volunteer or wait, all at the same time. The dilemma is that everyone benefits if someone else does it, but if everyone thinks that way, nothing gets done. What's the best strategy?",
+      "Three of us need a study room for Thursday. Booking it means about 20 minutes on hold with the library. Having the room saves each of us about an hour, whoever booked it. If nobody books it, we don't get a room. We each decide on our own whether to call, and we can't check with each other first. Should I be the one to call?",
   },
   {
-    id: "farmers-commons",
+    id: "road-repair",
     category: "multiplayer",
-    label: "Farmers shared irrigation",
+    label: "Fixing our shared road",
     scenario:
-      "Four neighboring farmers, Garcia, Chen, O'Brien, and Patel, share an irrigation canal that needs $400 annually for maintenance. Each farmer can contribute $100 or skip. When fully funded, each farmer's crops yield $300 in profit. With only three contributors, the canal runs at reduced capacity and yields drop to $200 per farmer. With two contributors, yields fall to $100 each. If only one or no one contributes, the canal fails completely and crops die, causing each farmer to lose $200. Everyone decides at the same time. What should each farmer do?",
+      "Four households share a private gravel road that needs repairs. Each household can put in $100 or nothing, and we each decide on our own. The repair needs at least three households to put in; more money doesn't make it any better. Once it's fixed, every household saves about $300 in car repairs this year, whether they paid or not. If fewer than three put in, nothing gets done and the money isn't returned. Should I put in my $100?",
   },
   // -------------------------------------------------------------------------
   // Signaling
@@ -167,16 +169,16 @@ export const SCENARIO_EXAMPLES: ScenarioExample[] = [
   {
     id: "job-signaling",
     category: "signaling",
-    label: "Job candidate certificate",
+    label: "Is a certificate worth it?",
     scenario:
-      "I'm applying to TechVenture Inc, but they can't directly observe my true ability level. I'm considering getting the AWS Solutions Architect certification to signal my skills. The certification would cost me around $2,000 and 80 hours of study, but it's much harder for less qualified candidates to obtain. TechVenture pays $120,000 to certified candidates and $70,000 to those without certification. The question is whether getting certified will help me stand out, or if everyone will end up getting certified anyway, making it less valuable as a signal. Should I invest in the certificate?",
+      "Employers in my field can't tell from an interview whether someone is highly skilled or average, and about half the applicants are highly skilled. A certification exam costs a highly skilled person about $2,000 in fees and study time, but an average person needs courses and retakes that cost about $25,000. Employers pay $90,000 to people they believe are highly skilled and $70,000 to everyone else, and they want to pay each person what that person is really worth. I'm highly skilled. Should I get certified?",
   },
   {
     id: "cheap-talk-party",
     category: "signaling",
-    label: "Two friends cheap talk before party",
+    label: "Saying how I feel about a party",
     scenario:
-      "Sam and Jordan are deciding whether to go to Blake's party Saturday. Sam privately knows their mood, either good or bad, but Jordan doesn't. Sam can send a message saying they're up for it or would rather skip. Jordan then suggests going to the party or staying in. Both would be happiest if Jordan's suggestion matches Sam's true mood, since they enjoy doing things together. The interesting question is whether Sam's message will actually be believed, since there's no cost to saying anything. Will Sam tell the truth about their mood, and will Jordan trust what Sam says?",
+      "My friend Jordan and I are deciding whether to go to a party on Saturday or stay in. Only I know whether I'm in the mood for a party; Jordan can't tell. I text Jordan either \"I'm up for it\" or \"let's skip it\", and then Jordan decides whether we go or stay in. If we go and I was in the mood, or we stay in and I wasn't, we both have a great night. Otherwise we both have a bad night. Should I tell Jordan how I really feel, and will Jordan believe me?",
   },
   // -------------------------------------------------------------------------
   // Auction
@@ -184,46 +186,46 @@ export const SCENARIO_EXAMPLES: ScenarioExample[] = [
   {
     id: "first-price-auction",
     category: "auction",
-    label: "First-price sealed-bid auction",
+    label: "Silent auction bid",
     scenario:
-      "I'm bidding in a first-price sealed-bid auction for a Department of Transport road-maintenance contract. My firm values this contract at $500,000, since our cost to complete the work is $300,000 and winning at any price above that would be profitable. There are 4 other bidders competing. All bidders submit sealed bids at the same time, and the highest bidder wins and pays their bid. The challenge is that if I bid my full value, I win more often but make no profit. If I bid too low, I might lose. How much should I bid?",
+      "At a school fundraiser there is a silent auction for a weekend at a lake cabin. Each of the 5 bidders, including me, writes one bid on a card without seeing the others. The highest bid wins and pays exactly what they wrote. The weekend is worth $500 to me, so that's the most I'd pay. How much should I write?",
   },
   {
     id: "second-price-auction",
     category: "auction",
-    label: "Second-price (Vickrey) auction",
+    label: "Bidding on eBay",
     scenario:
-      "Three bidders (me, Valerie, and Tom) are in a second-price (Vickrey) auction for a 1967 Ford Mustang. My private value is $45,000. I don't know their values. Highest bidder wins but pays the second-highest bid. All bid at once. What should I bid?",
+      "I'm bidding on a used camera on eBay against two other people. I enter the most I'm willing to pay, and eBay bids for me automatically: the winner pays just above the second-highest maximum. The camera is worth $450 to me. What maximum should I enter?",
   },
   {
     id: "all-pay-contest",
     category: "auction",
-    label: "All-pay contest / lobbying",
+    label: "Spending on a pitch",
     scenario:
-      "My firm NexGen is competing for a $100,000 government grant against Omega Corp and Delta Labs. This is an all-pay contest, meaning everyone pays whatever they bid regardless of whether they win. Only the highest bidder gets the grant. We value the grant at $100,000, Omega values it at $90,000, and Delta at $80,000. The tricky part is that any predictable bid can be exploited by competitors. All firms submit bids at the same time. How should I approach this strategically?",
+      "My company and two others are each preparing a pitch for the same $100,000 contract. Whatever we spend on our pitch is gone whether we win or not, and the client picks the pitch that had the most spent on it. Winning is worth the full $100,000 to each of us. We each decide our budget on our own. How much should we spend?",
   },
   // -------------------------------------------------------------------------
   // Cooperative / Coalition
   // -------------------------------------------------------------------------
   {
-    id: "three-friends-subscription",
+    id: "shared-taxi",
     category: "cooperative",
-    label: "Three friends shared subscription",
+    label: "Sharing a taxi home",
     scenario:
-      "Maya, James, and Sam want to share a StreamPlus family plan that costs $40. Maya values the service at $20, James at $15, and Sam at $10. Together they get $45 in total value, leaving $5 in surplus after paying for the plan. The question is how to fairly split the cost or divide the benefit. Each person contributes different value to the group, and any two of them could form a smaller group instead. How should they divide things up fairly?",
+      "Ana, Ben and I are taking one taxi home from the airport. We all live along the same road, so the taxi drops me first, then Ana, then Ben. On my own, a taxi to my place would cost $30, to Ana's $40, and to Ben's $50. Sharing, the whole trip costs $50, the same as Ben's trip alone. How should we split the $50 fare fairly?",
   },
   {
-    id: "classmates-cost-share",
+    id: "family-plan",
     category: "cooperative",
-    label: "Three classmates cost sharing",
+    label: "Splitting a streaming plan",
     scenario:
-      "Priya, Marcus, and Jordan are sharing a group project tool subscription that costs $50. Priya values the tool at $35, Marcus at $30, and Jordan at $25. Together they get $90 in value, leaving $40 in surplus after paying. Each person values the tool differently, and any pair could form their own smaller group. How should they fairly split the $50 cost based on what each person brings to the group?",
+      "Maya, James and I want the same streaming service. A single plan is $10 a month, a plan for two people is $15, and a family plan for three is $18. Each of us would sign up alone if we had to. How should we split the $18 family plan fairly?",
   },
   {
     id: "coalition-joint-venture",
     category: "cooperative",
-    label: "Three firms coalition",
+    label: "Freelancers teaming up",
     scenario:
-      "TechCorp, DataFlow, and CloudNine are considering forming a data-sharing alliance. Working alone, TechCorp makes $10M, DataFlow makes $8M, and CloudNine makes $6M. But partnerships create more value: TechCorp and DataFlow together make $25M, TechCorp and CloudNine make $20M, and DataFlow and CloudNine make $18M. If all three join forces, they can generate $40M total. The question is how to fairly divide this $40M so that no company feels they'd be better off breaking away to form a smaller partnership. What's a fair division that keeps everyone in the alliance?",
+      "I'm a web designer, and I could team up with a copywriter and a photographer I know. Working alone, I make about $10,000 a month, the copywriter $8,000 and the photographer $6,000. The copywriter and I together would bring in about $25,000, the photographer and I $20,000, and the copywriter and photographer $18,000. All three of us together could bring in $40,000 a month. How should we divide the $40,000 so nobody would rather leave?",
   },
 ];

@@ -53,10 +53,9 @@ _USER_FRIENDLY_ERRORS = {
         "pricing, auctions or shared costs."
     ),
     "Cannot build PayoffMatrix": (
-        "We couldn't extract a complete payoff structure from this scenario. "
-        "Try describing payoffs more explicitly using the format: "
-        "'If Alice cooperates and Bob defects, Alice gets 0 and Bob gets 5.' "
-        "Make sure to specify payoffs for all combinations of actions."
+        "We couldn't tell how good every outcome is for each side. Say what happens for each "
+        "combination of choices, in money, a rating out of 10, or words like 'best for me' and "
+        "'worst', for example: 'If I help and Sam doesn't, that's the worst for me and the best for Sam.'"
     ),
     "No equilibrium found": (
         "The solver couldn't find a stable equilibrium (a point where no player wants to change). "
@@ -84,9 +83,9 @@ _USER_FRIENDLY_ERRORS = {
         "Please try again — results may vary between attempts."
     ),
     "Bargaining requires outside_options": (
-        "This looks like a negotiation but we couldn't identify the fallback options (BATNAs). "
-        "A BATNA (best alternative to negotiated agreement) is what each party gets if no deal is reached. "
-        "Try specifying: 'If no agreement, I keep my current job at $50k.'"
+        "This looks like a negotiation, but the scenario doesn't say what happens if you can't agree. "
+        "Add what each side ends up with if there's no deal, for example: 'If we can't agree, I keep "
+        "my current job at $50k' or 'if we can't agree, nobody gets anything.'"
     ),
     "must have at least 2 players": (
         "Game theory analysis requires at least 2 decision-makers (players). "

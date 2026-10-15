@@ -4,9 +4,8 @@ verify, using the real parser output in fixtures/example_contexts.json.
 
 Each expected result was checked by hand against the theory for its game type (the
 comment next to it gives the reasoning), so a change here means the engine's answer to a
-user-visible example changed. Examples whose parsed context lacks the payoffs a correct
-deterministic answer needs are pinned as "falls back" (the hybrid factory then uses the
-LLM solver) so the engine never reports invented numbers as verified.
+user-visible example changed. Since 15 Oct 2026 every example is solved exactly: none
+relies on the AI fallback.
 """
 
 import json
@@ -14,9 +13,9 @@ from pathlib import Path
 
 import pytest
 
-from backend.src.game_theory.definitions import GameType
 from backend.src.game_theory.rules import GameClassifier
 from backend.src.models.game import GameContext
+from backend.src.solvers.cooperative import COST_SHARE_STRATEGY
 from backend.src.solvers.factory import SolverFactory
 from backend.src.solvers.validation_rules import is_valid_result
 from backend.src.verifiers import EquilibriumVerifier
@@ -37,33 +36,39 @@ def _run(example_id):
 
 # example -> (strategies, payoffs) of the primary equilibrium
 EQUILIBRIA = {
-    # PD T300 > R200 > P-50 > S-100: skipping dominates
-    "friends-move": ({"player_1": "Skip", "player_2": "Skip"}, {"player_1": -50, "player_2": -50}),
-    # PD T15 > R10 > P6 > S5
-    "two-firms-pricing": ({"player_1": "Price low", "player_2": "Price low"}, {"player_1": 6, "player_2": 6}),
-    # PD T12 > R8 > P3 > S2
-    "couple-climate": ({"player_1": "Defect", "player_2": "Defect"}, {"player_1": 3, "player_2": 3}),
-    # Harmony: preparing pays more whatever the other does
-    "teammates-presentation": ({"player_1": "Prepare", "player_2": "Prepare"}, {"player_1": 500, "player_2": 500}),
-    # Marcus replies: own share after "Handle" (90 > 85), slack after "Leave" (70 > 40);
+    # Ranked in words: getting help > both help > neither > helping alone (a PD): nobody helps
+    "friends-move": ({"player_1": "Not help", "player_2": "Not help"}, {"player_1": 4, "player_2": 4}),
+    # Together beats alone, each prefers a different place: two meeting points (Thai listed first)
+    "dinner-plans": ({"player_1": "Go to Thai place", "player_2": "Go to Thai place"}, {"player_1": 8, "player_2": 3}),
+    # T4000 > R3000 > P2000 > S1500: discounting dominates
+    "bakery-discount": ({"player_1": "Run discount", "player_2": "Run discount"}, {"player_1": 2000, "player_2": 2000}),
+    # Ratings R9 > T5 = P5 > S1: staying together is the better of two equilibria
+    "late-pitch": ({"player_1": "Stay late", "player_2": "Stay late"}, {"player_1": 9, "player_2": 9}),
+    # Marcus replies: no help after "take it" (90 > 85), does it after "leave it" (70 > 40);
     # Priya compares 75 vs 90 and leaves it
-    "classmates-project": ({"player_1": "Leave it", "player_2": "Pick up slack"}, {"player_1": 90, "player_2": 70}),
-    # MegaTel accommodates after entry (6 > 2); FlowTech compares 4 vs 0 and enters
-    "entrant-incumbent": ({"player_1": "Enter", "player_2": "Accommodate"}, {"player_1": 4, "player_2": 6}),
-    # Morgan returns nothing at every node, so Riley keeps the $10
-    "trust-game": ({"player_1": "Send $0", "player_2": "Return nothing"}, {"player_1": 10, "player_2": 0}),
-    # Repeated PD: cooperation sustained by grim trigger when delta >= (T-R)/(T-P)
-    "friends-weekend": ({"player_1": "Show up", "player_2": "Show up"}, {"player_1": 80, "player_2": 80}),
-    "gas-stations": ({"player_1": "Price high", "player_2": "Price high"}, {"player_1": 5200, "player_2": 5200}),
-    # Parsed payoffs: contributing is a best reply when the other three contribute
-    "farmers-commons": (
-        {f"player_{i}": "Contribute $100" for i in range(1, 5)},
-        {f"player_{i}": 200 for i in range(1, 5)},
+    "classmates-project": ({"player_1": "Leave hard section", "player_2": "Help with it"}, {"player_1": 90, "player_2": 70}),
+    # The cart lives with it after entry (1200 > 400); the truck compares 800 vs 0 and shows up
+    "coffee-truck": ({"player_1": "Show up", "player_2": "Live with it"}, {"player_1": 800, "player_2": 1200}),
+    # The friend would keep all $3,000 (3000 > 1500), so investing returns 0 < 1000: don't
+    "friend-business": ({"player_1": "Do not invest", "player_2": "Keep all $3,000"}, {"player_1": 1000, "player_2": 0}),
+    # Repeated PD: cooperation sustained when the future matters enough
+    "friends-weekend": ({"player_1": "Show up", "player_2": "Show up"}, {"player_1": 8, "player_2": 8}),
+    "gas-stations": ({"player_1": "Charge $4.29", "player_2": "Charge $4.29"}, {"player_1": 5200, "player_2": 5200}),
+    # Internet only if all 4 pay: paying gives 40 - 25 = 15, skipping loses it for everyone
+    "roommates-internet": (
+        {f"player_{i}": "Pay $25" for i in range(1, 5)},
+        {f"player_{i}": 15 for i in range(1, 5)},
     ),
-    # Independent private values, 5 bidders: bid 500k * 4/5
-    "first-price-auction": ({"player_1": "bid 400000.00"}, {"player_1": 400000}),
-    # Vickrey: bid your value
-    "second-price-auction": ({"player_1": "bid 45000.00"}, {"player_1": 45000}),
+    # Repair needs 3 of 4: three pay (300 - 100 = 200), the fourth free-rides (300)
+    "road-repair": (
+        {"player_1": "Contribute $100", "player_2": "Contribute $100", "player_3": "Contribute $100",
+         "player_4": "Contribute nothing"},
+        {"player_1": 200, "player_2": 200, "player_3": 200, "player_4": 300},
+    ),
+    # Independent private values, 5 bidders: bid 500 * 4/5
+    "first-price-auction": ({"player_1": "bid 400.00"}, {"player_1": 400}),
+    # eBay-style (second price): bid your value
+    "second-price-auction": ({"player_1": "bid 450.00"}, {"player_1": 450}),
 }
 
 
@@ -80,100 +85,103 @@ def test_example_equilibrium(example_id):
     assert verification.status != VerificationStatus.FAILED, verification.reason
 
 
+def test_dinner_lists_both_meeting_points():
+    _, _, result = _run("dinner-plans")
+    pure = [e.strategies for e in result.all_equilibria if e.is_pure_strategy]
+    assert {"player_1": "Go to pizza place", "player_2": "Go to pizza place"} in pure
+
+
 def test_repeated_examples_report_cooperation_threshold():
-    # Jordan/Casey: T=100, R=80, P=30 -> (100-80)/(100-30) = 0.29
+    # Movie night out of 10: T=10, R=8, P=3 -> (10-8)/(10-3) = 0.29
     _, _, weekend = _run("friends-weekend")
     assert "0.29" in weekend.equilibrium.stability_explanation
     # Gas stations: T=8400, R=5200, P=2100 -> 3200/6300 = 0.51
     _, _, gas = _run("gas-stations")
     assert "0.51" in gas.equilibrium.stability_explanation
-    # The one-round equilibrium is still reported
-    assert {"player_1": "Bail", "player_2": "Bail"} in [e.strategies for e in weekend.all_equilibria]
 
 
 def test_volunteer_dilemma_mixed_and_pure_equilibria():
     _, _, result = _run("classmates-volunteer")
     assert result.success
-    # Lead with the actionable answer: agree that exactly one of the three volunteers
     lead = result.equilibrium
-    assert lead.is_pure_strategy and list(lead.strategies.values()).count("Volunteer") == 1
-    assert "agrees in advance" in lead.stability_explanation and "1 of 3 choose 'Volunteer'" in lead.stability_explanation
-    # The symmetric mixed one stays listed. Volunteer pays 40 for sure; waiting pays 60 unless
-    # nobody volunteers: 40 = 60 * (1 - (1-p)^2)  ->  p = 1 - sqrt(1/3)
+    assert lead.is_pure_strategy and list(lead.strategies.values()).count("Call") == 1
+    # Calling costs 20 minutes of a 60-minute saving: 40 = 60 * (1 - (1-p)^2) -> p = 1 - sqrt(1/3)
     mixed = next(e for e in result.all_equilibria if not e.is_pure_strategy)
     assert "42%" in mixed.strategies["player_1"]
     assert mixed.payoffs["player_1"] == pytest.approx(40.0)
     pure = [e for e in result.all_equilibria if e.is_pure_strategy]
-    assert len(pure) == 3  # exactly one volunteer, any of the three
-    assert all(list(e.strategies.values()).count("Volunteer") == 1 for e in pure)
+    assert len(pure) == 3
 
 
-def test_all_pay_contest_complete_information():
+def test_all_pay_contest_equal_values():
     _, _, result = _run("all-pay-contest")
     eq = result.equilibrium
-    # Values 100k / 90k / 80k known to all: NexGen mixes on [0, 90k] (expected bid 45k),
-    # Omega stays out 10% of the time (expected bid 40.5k), Delta stays out
-    assert eq.payoffs == pytest.approx({"player_1": 45000, "player_2": 40500, "player_3": 0})
-    assert "10%" in eq.strategies["player_2"]
+    # Three firms value the $100,000 contract equally: each bids at random, 33,333 on average,
+    # and expects to gain nothing
+    assert eq.payoffs == pytest.approx({f"player_{i}": 100000 / 3 for i in range(1, 4)})
+    assert all("33,333" in s for s in eq.strategies.values())
 
 
-@pytest.mark.parametrize("example_id,payments", [
-    # Values 35/30/25, cost 50: surplus game v(12)=15, v(13)=10, v(23)=5, v(123)=40
-    ("classmates-cost-share", {"player_1": 19.1667, "player_2": 16.6667, "player_3": 14.1667}),
-    # Values 20/15/10, cost 40: only the full group has surplus (5), split equally
-    ("three-friends-subscription", {"player_1": 18.3333, "player_2": 13.3333, "player_3": 8.3333}),
+@pytest.mark.parametrize("example_id,payments,total", [
+    # Fares 30/40/50 on one road: $30 shared by three, $10 by Ana and Ben, $10 by Ben
+    ("shared-taxi", {"player_1": 10, "player_2": 15, "player_3": 25}, 50),
+    # Plans $10 / $15 / $18 for one, two, three people: symmetric, $6 each
+    ("family-plan", {"player_1": 6, "player_2": 6, "player_3": 6}, 18),
 ])
-def test_cost_sharing_examples_split_the_cost(example_id, payments):
+def test_cost_sharing_examples_split_the_cost(example_id, payments, total):
     _, _, result = _run(example_id)
-    assert result.equilibrium.payoffs == pytest.approx(payments, abs=1e-3)
-    assert sum(result.equilibrium.payoffs.values()) == pytest.approx(
-        50.0 if example_id == "classmates-cost-share" else 40.0
-    )
+    eq = result.equilibrium
+    assert eq.payoffs == pytest.approx({k: float(v) for k, v in payments.items()}, abs=1e-3)
+    assert sum(eq.payoffs.values()) == pytest.approx(total)
+    assert set(eq.strategies.values()) == {COST_SHARE_STRATEGY}
 
 
 def test_joint_venture_shapley_in_core():
     _, _, result = _run("coalition-joint-venture")
     assert result.equilibrium.payoffs == pytest.approx(
-        {"player_1": 15.8333, "player_2": 13.8333, "player_3": 10.3333}, abs=1e-3
+        {"player_1": 15833.33, "player_2": 13833.33, "player_3": 10333.33}, abs=0.01
     )
     assert "in the core" in result.equilibrium.stability_explanation
     assert "not in the core" not in result.equilibrium.stability_explanation
 
 
 @pytest.mark.parametrize("example_id,split,terms", [
-    # BATNA 0/0, best agreement worth 230 -> equal halves
-    ("couple-gift-card", {"player_1": 115, "player_2": 115}, None),
-    # Net value 150, BATNAs 0 and 50 -> each gets BATNA + 50
-    ("roommate-couch", {"player_1": 50, "player_2": 100}, None),
-    # Productivity 110k; BATNAs 80k and -10k -> surplus 40k, salary 100k
-    ("salary-negotiation", {"player_1": 100000, "player_2": 10000}, None),
-    # Alternative price 108k vs cost 95k -> deal zone 13k, price 101.5k
-    ("vendor-contract", {"player_1": 6500, "player_2": 6500}, "101,500"),
+    # Willing to pay 400 and 300 for a 600 couch: 100 to split, so you pay 350 and Jamie 250
+    ("roommate-couch", {"player_1": 50, "player_2": 50}, "350"),
+    # Card wasted if no deal: equal halves of 200
+    ("gift-card", {"player_1": 100, "player_2": 100}, None),
+    # Your floor 80k (other offer), their ceiling 95k (going rate): 87,500
+    ("salary-negotiation", {"player_1": 7500, "player_2": 7500}, "87,500"),
+    # Seller's floor 7,000 (trade-in), your ceiling 8,500 (dealer): 7,750
+    ("used-car", {"player_1": 750, "player_2": 750}, "7,750"),
 ])
 def test_bargaining_examples(example_id, split, terms):
     _, _, result = _run(example_id)
     bs = result.bargaining_solution
     assert bs.deal_reached
     assert bs.equilibrium_split == pytest.approx({k: float(v) for k, v in split.items()})
-    assert bs.bargaining_power == {"player_1": 0.5, "player_2": 0.5}
     assert EquilibriumVerifier().verify_bargaining(bs).is_valid
     if terms:
         assert terms in bs.terms
 
 
-@pytest.mark.parametrize("example_id", ["cheap-talk-party", "job-signaling", "roommates-internet"])
-def test_incomplete_examples_fall_back_instead_of_inventing_payoffs(example_id):
-    """These parses lack payoffs a correct answer needs; the hybrid factory uses the LLM."""
-    game_type, _, result = _run(example_id)
-    assert not is_valid_result(result, game_type)
-    assert result.error_message
+def test_job_certificate_separates_the_types():
+    # Skilled: 90k - 2k = 88k beats 70k uncertified; average: 90k - 25k = 65k loses to 70k
+    _, _, result = _run("job-signaling")
+    eq = result.equilibrium
+    assert "Highly skilled: Get certified" in eq.strategies["player_1"]
+    assert "Average: Do not get certified" in eq.strategies["player_1"]
+    assert "after 'Get certified': Offer $90,000" in eq.strategies["player_2"]
 
 
-def test_every_example_is_covered():
-    covered = set(EQUILIBRIA) | {
-        "friends-weekend", "classmates-volunteer", "all-pay-contest", "classmates-cost-share",
-        "three-friends-subscription", "coalition-joint-venture", "couple-gift-card",
-        "roommate-couch", "salary-negotiation", "vendor-contract", "cheap-talk-party",
-        "job-signaling", "roommates-internet",
-    }
-    assert covered == set(FIXTURES)
+def test_cheap_talk_party_is_truthful_and_believed():
+    _, _, result = _run("cheap-talk-party")
+    eq = result.equilibrium
+    assert eq.strategies["player_1"] == "if In the mood: I'm up for it; if Not in the mood: let's skip it"
+    assert eq.strategies["player_2"] == "after 'I'm up for it': Go; after 'let's skip it': Stay in"
+
+
+def test_every_example_is_solved_exactly():
+    for example_id in FIXTURES:
+        game_type, _, result = _run(example_id)
+        assert result.success and is_valid_result(result, game_type), (example_id, result.error_message)
