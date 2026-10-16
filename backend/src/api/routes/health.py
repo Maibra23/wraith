@@ -10,6 +10,12 @@ router = APIRouter(tags=["Health"])
 rate_limits = get_rate_limits()
 
 
+@router.get("/health/live")
+async def liveness():
+    """Machine check for Fly (every 30s): the server answers. Never calls the AI, so it costs nothing."""
+    return {"status": "ok"}
+
+
 @router.get("/health")
 @limiter.limit(rate_limits["health"])
 async def health_check(request: Request, response: Response):

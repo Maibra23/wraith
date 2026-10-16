@@ -22,6 +22,7 @@ api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 PUBLIC_ENDPOINTS = {
     "/",
     "/health",
+    "/health/live",  # Fly's machine check: no API key, no AI call
     "/docs",
     "/openapi.json",
     "/redoc",

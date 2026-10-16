@@ -18,11 +18,10 @@ logger = logging.getLogger(__name__)
 
 HF_ROUTER_CHAT_URL = "/v1/chat/completions"
 
-# /health reuses the outcome of real calls for this long before probing the AI itself
-# (Fly checks every 30s; a probe per check would be ~2,900 calls a day).
-HEALTH_SUCCESS_FRESH_SECONDS = 300.0
-# A failure is reported for a shorter time so recovery shows up quickly.
-HEALTH_FAILURE_FRESH_SECONDS = 60.0
+# /health reports the outcome of the latest AI call (a real analysis or a probe) and sends its
+# own 5-token probe only when there has been no call for this long: at most 2 probes a day.
+# Fly's 30s machine check uses /health/live, which never calls the AI.
+HEALTH_PROBE_INTERVAL_SECONDS = 12 * 3600.0
 # Below Fly's 10s check timeout, so /health always answers.
 HEALTH_PROBE_TIMEOUT_SECONDS = 8.0
 
@@ -485,18 +484,16 @@ class HFServerlessProvider(LLMBase):
         return True
 
     def _fresh_verdict(self) -> Optional[bool]:
-        """Health from the latest real call, or None when it is too old to trust."""
-        now = time.monotonic()
-        if self._last_call_ok is False and self._last_failure_at is not None:
-            return False if now - self._last_failure_at < HEALTH_FAILURE_FRESH_SECONDS else None
-        if self._last_call_ok and self._last_success_at is not None:
-            return True if now - self._last_success_at < HEALTH_SUCCESS_FRESH_SECONDS else None
-        return None
+        """Health from the latest AI call, or None when there was none in the probe interval."""
+        last = self._last_success_at if self._last_call_ok else self._last_failure_at
+        if self._last_call_ok is None or last is None:
+            return None
+        return self._last_call_ok if time.monotonic() - last < HEALTH_PROBE_INTERVAL_SECONDS else None
 
     async def health_check(self) -> bool:
         """
-        True only if the AI answered recently. Uses the latest real call when it is fresh,
-        otherwise sends a 5-token probe (one at a time, at most every few minutes).
+        True only if the AI answered recently. Uses the latest AI call when it is fresh,
+        otherwise sends a 5-token probe (one at a time, at most once per HEALTH_PROBE_INTERVAL_SECONDS).
         """
         if not self._config.token:
             return False

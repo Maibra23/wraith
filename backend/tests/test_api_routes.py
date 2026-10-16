@@ -1123,3 +1123,15 @@ class TestExampleResultCache:
         for _ in range(2):
             assert client.post("/analyze/", json={"scenario": valid_scenario}).status_code == 200
         assert calls["analyze"] == 2
+
+
+def test_liveness_check_needs_no_key_and_no_ai(client: TestClient):
+    """Fly checks /health/live every 30s: it must answer without an API key or any AI call."""
+    from backend.src.api.middleware.auth import PUBLIC_ENDPOINTS
+
+    with patch("backend.src.api.routes.health.get_llm_provider") as provider:
+        response = client.get("/health/live")
+    assert response.status_code == 200
+    assert response.json() == {"status": "ok"}
+    provider.assert_not_called()
+    assert "/health/live" in PUBLIC_ENDPOINTS

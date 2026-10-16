@@ -349,9 +349,17 @@ class TestHealthReflectsRealCalls:
         provider, client = self._provider_with([_ok_response(), _status_error(402)])
         with patch.object(provider, "_ensure_client", new_callable=AsyncMock, return_value=client):
             assert _run(provider.health_check()) is True
-            provider._last_success_at -= 10_000  # long ago
+            provider._last_success_at -= 13 * 3600  # older than the 12-hour probe interval
             assert _run(provider.health_check()) is False
         assert client.post.call_count == 2
+
+    def test_probes_at_most_once_per_interval_even_after_a_failure(self):
+        """Fly's 30s check no longer probes; repeated /health calls within 12h reuse the answer."""
+        provider, client = self._provider_with([_status_error(503), _ok_response()])
+        with patch.object(provider, "_ensure_client", new_callable=AsyncMock, return_value=client):
+            for _ in range(5):
+                assert _run(provider.health_check()) is False
+        assert client.post.call_count == 1
 
     def test_no_token_is_unhealthy_without_a_call(self):
         provider, client = self._provider_with([_ok_response()])

@@ -56,7 +56,7 @@ primary_region = "arn"  # Stockholm, Sweden
   grace_period = "30s"
   interval = "30s"
   method = "GET"
-  path = "/health"
+  path = "/health/live"  # no AI call; /health probes the AI at most every 12 hours
   timeout = "10s"
 
 [[vm]]
