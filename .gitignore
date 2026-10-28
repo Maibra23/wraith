@@ -125,3 +125,6 @@ graphify-out/*
 # Local development settings
 .cursor/
 .claude/
+
+# Self-signed dev certificate: make it with infrastructure/scripts/generate-ssl.sh
+infrastructure/nginx/ssl/*.pem

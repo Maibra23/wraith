@@ -22,12 +22,13 @@ primary_region = "arn"  # Stockholm, Sweden
   HF_MODEL_FALLBACKS = "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra,Qwen/Qwen3.5-9B:deepinfra"
   HF_TIMEOUT = "90"
   HF_TOTAL_TIMEOUT = "120"  # one AI call, across the whole model chain
-  HF_MAX_RETRIES = "3"
+  HF_MAX_RETRIES = "1"  # one JSON re-prompt per step
+  HF_DAILY_REQUEST_LIMIT = "1500"  # every AI request, all visitors together; see backend/src/llm/budget.py
 
   # Rate Limiting
   RATE_LIMIT_STORAGE = "memory://"
   RATE_LIMIT_DEFAULT = "100/minute"
-  RATE_LIMIT_ANALYZE = "10/minute"
+  RATE_LIMIT_ANALYZE = "10/minute;100/day"  # per visitor (Fly-Client-IP)
   RATE_LIMIT_HEALTH = "60/minute"
 
   # Secrets Backend
@@ -37,7 +38,8 @@ primary_region = "arn"  # Stockholm, Sweden
 # - HF_TOKEN: HuggingFace API token (required)
 # - HF_TOKEN_FALLBACK: Optional second token; used on 401 when main token fails
 # - ALLOWED_ORIGINS: Comma-separated list of allowed CORS origins (required)
-# - API_KEYS: Optional API key authentication
+# - API_KEYS: Keys for scripts and the diagnostic harness. The site itself needs none:
+#   /analyze is open and limited per visitor. Without keys every other route is closed.
 
 [http_service]
   internal_port = 8000

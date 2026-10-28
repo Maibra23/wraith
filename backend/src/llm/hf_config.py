@@ -38,7 +38,7 @@ class HFConfig:
         suffix = os.getenv("HF_MODEL_SUFFIX", "").strip()
         base_url = os.getenv("HF_BASE_URL", "https://router.huggingface.co").rstrip("/")
         timeout = float(os.getenv("HF_TIMEOUT", "60"))
-        max_retries = int(os.getenv("HF_MAX_RETRIES", "3"))
+        max_retries = int(os.getenv("HF_MAX_RETRIES", "1"))
         total_timeout = float(os.getenv("HF_TOTAL_TIMEOUT", "120"))
         return cls(
             token=token,

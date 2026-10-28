@@ -19,3 +19,7 @@ class ExplanationError(LLMError):
 
 class LLMConnectionError(LLMError):
     """Failed to connect to LLM (use this instead of built-in ConnectionError)."""
+
+
+class DailyBudgetExceeded(LLMError):
+    """The day's budget of paid AI requests is used up."""

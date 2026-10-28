@@ -1,6 +1,7 @@
 """Input sanitization utilities to prevent prompt injection attacks."""
 
 import re
+import zlib
 from typing import Optional
 
 
@@ -115,6 +116,21 @@ _INJECTION_PATTERNS = [
 ]
 
 
+def _is_repetitive(scenario: str) -> bool:
+    """
+    True when the text is mostly the same passage over and over.
+
+    Measured by how well it compresses, which takes linear time. The regex this replaces,
+    (.{10,})\1{5,}, backtracked for about half a second on 5,000 characters of
+    non-repeating text and blocked the single worker meanwhile. Real scenarios compress
+    to about half their size; a passage pasted six times compresses to a fifth.
+    """
+    data = scenario.encode("utf-8")
+    if len(data) < 200:
+        return False
+    return len(zlib.compress(data)) / len(data) < 0.25
+
+
 def _blocked_phrase(scenario: str) -> Optional[str]:
     """The first phrase that looks like an instruction to the model, or None."""
     for pattern in _INJECTION_PATTERNS:
@@ -144,7 +160,7 @@ def validate_scenario_safety(scenario: str) -> tuple[bool, list[str]]:
         warnings.append(f'Detected potential prompt injection: "{blocked}"')
 
     # Check for extremely long repeated patterns (DoS attempt)
-    if re.search(r'(.{10,})\1{5,}', scenario):
+    if _is_repetitive(scenario):
         warnings.append("Detected suspicious repeated patterns")
 
     # Check for excessive special characters

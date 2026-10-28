@@ -1,5 +1,6 @@
 """Rate limiting configuration using slowapi."""
 
+import hashlib
 import os
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -8,35 +9,39 @@ from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
 from ...utils.logging_config import get_logger, get_security_logger
+from .auth import is_valid_api_key
 
 logger = get_logger(__name__)
 security_logger = get_security_logger()
 
 
+def client_ip(request: Request) -> str:
+    """
+    The visitor's own address.
+
+    On Fly.io every connection arrives from Fly's proxy, so request.client is the same
+    address for all visitors. Fly's edge sets Fly-Client-IP to the real one. The header is
+    only read when running on Fly (FLY_APP_NAME is set by Fly), where the edge supplies
+    it; anywhere else a client could forge it.
+    """
+    if os.getenv("FLY_APP_NAME"):
+        fly_ip = request.headers.get("fly-client-ip", "").strip()
+        if fly_ip:
+            return fly_ip
+    return get_remote_address(request)
+
+
 def get_api_key_or_ip(request: Request) -> str:
     """
-    Get identifier for rate limiting - prefer API key, fallback to IP.
+    Identifier for rate limiting: a valid API key, otherwise the visitor's IP.
 
-    This allows:
-    - Different rate limits per API key
-    - IP-based rate limiting when no API key is provided
-    - Better tracking of usage per client
-
-    Args:
-        request: FastAPI request object
-
-    Returns:
-        API key (if present) or IP address
+    Only a key that passes validation gets its own bucket. A made-up key falls back to
+    the IP, so sending a new random key on each request does not reset the limit.
     """
-    # Try to get API key from header
     api_key = request.headers.get("X-API-Key")
-
-    if api_key:
-        # Rate limit by API key (truncated for logging)
-        return f"key:{api_key[:16]}"
-
-    # Fall back to IP address
-    return get_remote_address(request)
+    if is_valid_api_key(api_key):
+        return "key:" + hashlib.sha256(api_key.encode()).hexdigest()[:16]
+    return "ip:" + client_ip(request)
 
 
 # Create limiter instance
