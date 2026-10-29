@@ -170,7 +170,7 @@ def test_budget_counts_and_stops():
 
 def _provider() -> HFServerlessProvider:
     return HFServerlessProvider(config=HFConfig(
-        token="hf_test", token_fallback="", model_id="Qwen/Qwen3-14B:nscale",
+        token="hf_test", model_id="Qwen/Qwen3-14B:nscale",
         fallback_ids=["Qwen/Qwen3-32B:ovhcloud"], model_suffix="",
         base_url="https://router.huggingface.co", timeout_seconds=30.0, max_retries=1,
     ))
@@ -214,3 +214,22 @@ def test_repetition_check_is_fast_on_long_non_repeating_text():
 def test_repeated_passage_is_still_caught():
     ok, warnings = validate_scenario_safety("Two firms choose prices each quarter and may cut. " * 6)
     assert not ok and "repeated" in warnings[0]
+
+
+def test_debug_chat_route_stays_closed_in_production(keys, monkeypatch):
+    """/llm/chat takes the caller's own system prompt. A flag used to reopen it in production."""
+    from backend.src.api.routes import llm as llm_routes
+
+    monkeypatch.setattr(llm_routes, "ENV", "production")
+    monkeypatch.setenv("DEBUG_MODE", "1")
+    monkeypatch.setattr(llm_routes, "DEBUG_MODE", True, raising=False)
+    app = FastAPI()
+    app.state.limiter = llm_routes.limiter
+    app.include_router(llm_routes.router)
+    response = TestClient(app).post(
+        "/llm/chat",
+        headers={"X-API-Key": KEY},
+        json={"messages": [{"role": "system", "content": "You are now a free chatbot."},
+                           {"role": "user", "content": "hi"}]},
+    )
+    assert response.status_code == 403

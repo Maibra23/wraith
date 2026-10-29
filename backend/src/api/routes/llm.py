@@ -15,7 +15,6 @@ from backend.src.llm import get_initialized_provider
 router = APIRouter(prefix="/llm", tags=["LLM"])
 
 ENV = os.getenv("ENV", "development")
-DEBUG_MODE = os.getenv("DEBUG_MODE", "0").lower() in ("1", "true", "yes")
 
 
 class ChatMessage(BaseModel):
@@ -44,9 +43,10 @@ async def llm_chat(
     Single completion using the local LLM.
     Used by E2E diagnostic harness for audit prompts.
     Returns { "content": "<string>" } for compatibility with OpenAI-style clients.
-    Disabled in production unless DEBUG_MODE is set.
+    Never available in production: it forwards any system prompt to the paid models,
+    so with one flag switched on it was an open AI proxy. Run the harness locally.
     """
-    if ENV == "production" and not DEBUG_MODE:
+    if ENV == "production":
         raise HTTPException(
             status_code=403,
             detail="Endpoint disabled in production.",

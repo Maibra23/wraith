@@ -201,7 +201,6 @@ class HFServerlessProvider(LLMBase):
     def __init__(self, config: Optional[HFConfig] = None) -> None:
         self._config = config or HFConfig.from_env()
         self._client: Optional[httpx.AsyncClient] = None
-        self._effective_token: Optional[str] = None  # overrides config.token after successful fallback
         self._model_chain: List[str] = self._config.model_chain()
         self._current_model_index: int = 0
         self._active_model_name: str = self._model_chain[0] if self._model_chain else "none"
@@ -224,7 +223,7 @@ class HFServerlessProvider(LLMBase):
         return self._config.full_model_id(self._current_model_id())
 
     def _auth_token(self) -> str:
-        return self._effective_token or self._config.token
+        return self._config.token
 
     async def _ensure_client(self) -> httpx.AsyncClient:
         if self._client is None:
@@ -330,12 +329,6 @@ class HFServerlessProvider(LLMBase):
             if self._client is not None:
                 await self._client.aclose()
                 self._client = None
-            if self._config.token_fallback:
-                self._effective_token = self._config.token_fallback
-                logger.info("HF 401: trying fallback token (HF_TOKEN_FALLBACK)")
-                return await self._request(
-                    messages, temperature, max_tokens, _retry_401=True
-                )
             from pathlib import Path
 
             from dotenv import load_dotenv
