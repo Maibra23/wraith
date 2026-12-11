@@ -121,3 +121,7 @@ tests/e2e_diagnostic/results/
 # graphify: commit only the interactive map
 graphify-out/*
 !graphify-out/graph.html
+
+# Local development settings
+.cursor/
+.claude/

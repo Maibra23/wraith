@@ -1,0 +1,4 @@
+# Optional model-provider configuration in the application (not development-tool attribution)
+ANTHROPIC_API_KEY
+Anthropic API key
+claude-sonnet-4
