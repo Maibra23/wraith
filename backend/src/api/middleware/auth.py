@@ -67,12 +67,24 @@ def get_valid_api_keys() -> set[str]:
 VALID_API_KEYS = get_valid_api_keys()
 
 
+def api_key_slot(provided: Optional[str]) -> Optional[int]:
+    """Position (from 1) of the configured key that matches, or None.
+
+    Every key is compared, in constant time, so the response time does not show which
+    one matched. The position names a key without exposing anything derived from it.
+    """
+    if not provided:
+        return None
+    slot = None
+    for i, key in enumerate(sorted(VALID_API_KEYS), start=1):
+        if hmac.compare_digest(provided, key):
+            slot = i
+    return slot
+
+
 def is_valid_api_key(provided: Optional[str]) -> bool:
     """Compare provided key against valid keys in constant time to prevent timing attacks."""
-    if not provided:
-        return False
-    # Check every key: any() stops at the first match, so timing would show which key matched
-    return bool(sum(hmac.compare_digest(provided, k) for k in VALID_API_KEYS))
+    return api_key_slot(provided) is not None
 
 
 def is_visitor_route(path: str) -> bool:

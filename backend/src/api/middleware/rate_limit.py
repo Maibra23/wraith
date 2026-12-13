@@ -1,6 +1,5 @@
 """Rate limiting configuration using slowapi."""
 
-import hashlib
 import os
 from slowapi import Limiter
 from slowapi.util import get_remote_address
@@ -9,7 +8,7 @@ from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
 from ...utils.logging_config import get_logger, get_security_logger
-from .auth import is_valid_api_key
+from .auth import api_key_slot
 
 logger = get_logger(__name__)
 security_logger = get_security_logger()
@@ -38,9 +37,9 @@ def get_api_key_or_ip(request: Request) -> str:
     Only a key that passes validation gets its own bucket. A made-up key falls back to
     the IP, so sending a new random key on each request does not reset the limit.
     """
-    api_key = request.headers.get("X-API-Key")
-    if is_valid_api_key(api_key):
-        return "key:" + hashlib.sha256(api_key.encode()).hexdigest()[:16]
+    slot = api_key_slot(request.headers.get("X-API-Key"))
+    if slot is not None:
+        return f"key:{slot}"
     return "ip:" + client_ip(request)
 
 
