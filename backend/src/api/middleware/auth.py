@@ -71,7 +71,8 @@ def is_valid_api_key(provided: Optional[str]) -> bool:
     """Compare provided key against valid keys in constant time to prevent timing attacks."""
     if not provided:
         return False
-    return any(hmac.compare_digest(provided, k) for k in VALID_API_KEYS)
+    # Check every key: any() stops at the first match, so timing would show which key matched
+    return bool(sum(hmac.compare_digest(provided, k) for k in VALID_API_KEYS))
 
 
 def is_visitor_route(path: str) -> bool:
