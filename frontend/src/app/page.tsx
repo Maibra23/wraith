@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Container } from "@/components/layout/container";
@@ -79,6 +79,7 @@ export default function InputPage() {
   const router = useRouter();
   const [scenario, setScenario] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const analysisRunRef = useRef(0);
   const [analyzeStartTime, setAnalyzeStartTime] = useState<number | null>(null);
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
@@ -105,16 +106,20 @@ export default function InputPage() {
     const trimmed = scenario.trim();
     if (trimmed.length < MIN_SCENARIO_LENGTH || isLoading) return;
 
+    // Cancel bumps the counter, so a response for an abandoned run is ignored
+    const runId = ++analysisRunRef.current;
     setIsLoading(true);
     setAnalyzeStartTime(Date.now());
     try {
       const data = await analyzeScenario(trimmed);
+      if (runId !== analysisRunRef.current) return;
       if (data.analysis_id) {
         router.push(`/results/${data.analysis_id}`);
       } else {
         throw new Error("No session ID in response");
       }
     } catch (e) {
+      if (runId !== analysisRunRef.current) return;
       const raw = e instanceof ApiError ? e.message : e instanceof Error ? e.message : "";
       const retryable = e instanceof ApiError ? e.retryable : false;
       const title = retryable ? "Temporary issue" : "Analysis could not complete";
@@ -166,6 +171,7 @@ export default function InputPage() {
             <AnalysisProgress
               startTime={analyzeStartTime}
               onCancel={() => {
+                analysisRunRef.current += 1;
                 setIsLoading(false);
                 setAnalyzeStartTime(null);
               }}
