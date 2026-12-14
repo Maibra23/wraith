@@ -21,7 +21,7 @@ const ValidationDialog = dynamic(
   { ssr: false }
 );
 import { toast } from "@/hooks/use-toast";
-import { analyzeScenario, ApiError } from "@/lib/api";
+import { analyzeScenario, ApiError, isUneditedExample } from "@/lib/api";
 import { motion } from "framer-motion";
 import { fadeIn, slideUp } from "@/lib/animations";
 import { cn } from "@/lib/utils";
@@ -139,9 +139,10 @@ export default function InputPage() {
     if (trimmed.length < MIN_SCENARIO_LENGTH || isLoading) return;
 
     // Only numbers are essential (the answer is computed from them); everything else has
-    // sensible defaults, so the dialog appears only when the text has no numbers at all
+    // sensible defaults, so the dialog appears only when the text has no numbers at all.
+    // The site's own examples skip it: three rank their outcomes in words, which works.
     const validation = validateScenario(trimmed);
-    if (validation.hasNumbers) {
+    if (validation.hasNumbers || isUneditedExample(trimmed)) {
       runAnalysis();
     } else {
       setValidationOpen(true);
