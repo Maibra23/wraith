@@ -65,10 +65,9 @@ async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) 
     Returns:
         JSON response with 429 status code
     """
-    identifier = get_api_key_or_ip(request)
-
+    # Log the address only: nothing derived from an API key goes into the logs
     security_logger.warning(
-        f"Rate limit exceeded for {identifier} on {request.url.path} - {exc.detail}"
+        f"Rate limit exceeded for {client_ip(request)} on {request.url.path} - {exc.detail}"
     )
 
     return JSONResponse(
