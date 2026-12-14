@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
 import { ChevronLeft, ChevronRight, X, Sparkles, Users, Zap, DollarSign, Clock } from "lucide-react";
+import { possessive, verbFor } from "@/lib/player-names";
 
 interface GuidedWizardProps {
   open: boolean;
@@ -92,7 +93,7 @@ export function GuidedWizard({ open, onOpenChange, onComplete }: GuidedWizardPro
     if (state.timing === "simultaneous") {
       scenario += "They decide at the same time, without knowing each other's choice.\n\n";
     } else if (state.timing === "sequential") {
-      scenario += `${p1} moves first. ${p2} observes the choice and then responds.\n\n`;
+      scenario += `${p1} ${verbFor(p1, "move")} first. ${p2} ${verbFor(p2, "observe")} the choice and then ${verbFor(p2, "respond")}.\n\n`;
     } else {
       scenario += "This decision is repeated over multiple rounds.\n\n";
     }
@@ -105,15 +106,15 @@ export function GuidedWizard({ open, onOpenChange, onComplete }: GuidedWizardPro
       scenario += `${p2} can choose: ${p2Actions.join(" or ")}.\n`;
     }
 
-    // Payoffs
-    const payoffEntries = Object.entries(state.payoffs).filter(
-      ([, v]) => v.p1 || v.p2
-    );
+    // Payoffs, read from the current actions: splitting the "a1-a2" keys would break on
+    // actions that contain a hyphen, and keys of renamed actions would linger
+    const payoffEntries = p1Actions.flatMap((a1) =>
+      p2Actions.map((a2) => ({ a1, a2, value: state.payoffs[`${a1}-${a2}`] }))
+    ).filter(({ value }) => value && (value.p1 || value.p2));
     if (payoffEntries.length > 0) {
       scenario += "\nPayoffs:\n";
-      payoffEntries.forEach(([key, value]) => {
-        const [a1, a2] = key.split("-");
-        scenario += `- If ${p1} chooses ${a1} and ${p2} chooses ${a2}: ${p1} gets ${value.p1 || "?"}, ${p2} gets ${value.p2 || "?"}.\n`;
+      payoffEntries.forEach(({ a1, a2, value }) => {
+        scenario += `- If ${p1} ${verbFor(p1, "choose")} ${a1} and ${p2} ${verbFor(p2, "choose")} ${a2}: ${p1} ${verbFor(p1, "get")} ${value.p1 || "?"}, ${p2} ${verbFor(p2, "get")} ${value.p2 || "?"}.\n`;
       });
     }
 
@@ -221,7 +222,7 @@ export function GuidedWizard({ open, onOpenChange, onComplete }: GuidedWizardPro
                   <div className="space-y-4">
                     <div>
                       <label className="text-xs text-foreground-muted mb-2 block">
-                        {state.player1Name || "Player 1"}&apos;s options
+                        {possessive(state.player1Name || "Player 1")} options
                       </label>
                       <div className="flex gap-2">
                         <Input
@@ -246,7 +247,7 @@ export function GuidedWizard({ open, onOpenChange, onComplete }: GuidedWizardPro
                     </div>
                     <div>
                       <label className="text-xs text-foreground-muted mb-2 block">
-                        {state.player2Name || "Player 2"}&apos;s options
+                        {possessive(state.player2Name || "Player 2")} options
                       </label>
                       <div className="flex gap-2">
                         <Input
