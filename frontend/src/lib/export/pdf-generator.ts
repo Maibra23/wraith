@@ -1,6 +1,7 @@
 import type { ExportSections } from "@/types/export";
 import { PDF_SETTINGS } from "./print-styles";
-import { isSvgVizType, getSvgFromElement, getSvgDimensions } from "./svg-extractor";
+import { planPageSlices, quietRowTester } from "./page-breaks";
+import { isSvgVizType, getSvgFromElement, getSvgDimensions, findChartSvgIndex } from "./svg-extractor";
 
 export type PdfQualityPreset = "draft" | "standard" | "print" | "press";
 
@@ -103,6 +104,18 @@ async function renderSvgToCanvas(
 }
 
 /**
+ * Chart libraries size the boxes around a chart in on-screen pixels (Recharts sets the
+ * width of its wrapper). The PDF is laid out narrower, so those boxes would push the chart
+ * image past the page edge. Let them follow the container instead.
+ */
+function fitChartToContainer(svg: Element, container: HTMLElement): void {
+  for (let el = svg.parentElement; el && el !== container; el = el.parentElement) {
+    if (el.style.width.endsWith("px")) el.style.width = "100%";
+    if (el.style.height.endsWith("px")) el.style.height = "auto";
+  }
+}
+
+/**
  * Process visualization containers: extract SVGs and render to high-quality canvas.
  * Supports all SVG-based visualization types for optimal PDF quality.
  */
@@ -182,7 +195,7 @@ export async function generatePdf(options: GeneratePdfOptions): Promise<Blob> {
   onProgress?.("Preparing document...", 5);
   await yieldToMain();
 
-  const html2canvas = (await import("html2canvas")).default;
+  const html2canvas = (await import("html2canvas-pro")).default;
   const { jsPDF } = await import("jspdf");
   await yieldToMain();
 
@@ -232,8 +245,9 @@ export async function generatePdf(options: GeneratePdfOptions): Promise<Blob> {
         if (!highResCanvas) return;
 
         // Replace SVG with img from high-res canvas
-        const svg = clonedContainer.querySelector("svg");
+        const svg = clonedContainer.querySelectorAll("svg")[findChartSvgIndex(originalContainer)];
         if (svg) {
+          fitChartToContainer(svg, clonedContainer);
           const img = clonedDoc.createElement("img");
           // Use PNG for charts to preserve quality (no JPEG artifacts on lines/text)
           img.src = highResCanvas.toDataURL("image/png");
@@ -254,8 +268,14 @@ export async function generatePdf(options: GeneratePdfOptions): Promise<Blob> {
   }
   svgCanvasMap.clear();
 
-  const imgHeightMm = (canvas.height * contentWidth) / canvas.width;
-  const pageCount = Math.ceil(imgHeightMm / contentHeight);
+  const pageHeightPx = Math.floor((contentHeight * canvas.width) / contentWidth);
+  const captureCtx = canvas.getContext("2d");
+  const slices = planPageSlices(
+    canvas.height,
+    pageHeightPx,
+    captureCtx ? quietRowTester(captureCtx, canvas.width, canvas.height) : () => false
+  );
+  const pageCount = slices.length;
 
   const pdf = new jsPDF({
     orientation: PDF_SETTINGS.orientation,
@@ -277,8 +297,7 @@ export async function generatePdf(options: GeneratePdfOptions): Promise<Blob> {
       pdf.addPage();
     }
 
-    const sourceY = page * (canvas.height / pageCount);
-    const sourceHeight = canvas.height / pageCount;
+    const { y: sourceY, height: sourceHeight } = slices[page];
 
     // Use pooled canvas for page slicing
     const pageCanvas = getPooledCanvas();
@@ -365,7 +384,7 @@ export async function captureToPdfPayload(options: GeneratePdfOptions): Promise<
   onProgress?.("Preparing document...", 5);
   await yieldToMain();
 
-  const html2canvas = (await import("html2canvas")).default;
+  const html2canvas = (await import("html2canvas-pro")).default;
   await yieldToMain();
 
   onProgress?.("Extracting charts...", 10);
@@ -404,8 +423,9 @@ export async function captureToPdfPayload(options: GeneratePdfOptions): Promise<
         if (!(originalContainer instanceof HTMLElement)) return;
         const highResCanvas = svgCanvasMap.get(originalContainer);
         if (!highResCanvas) return;
-        const svg = clonedContainer.querySelector("svg");
+        const svg = clonedContainer.querySelectorAll("svg")[findChartSvgIndex(originalContainer)];
         if (svg) {
+          fitChartToContainer(svg, clonedContainer);
           const img = clonedDoc.createElement("img");
           img.src = highResCanvas.toDataURL("image/png");
           img.style.width = "100%";

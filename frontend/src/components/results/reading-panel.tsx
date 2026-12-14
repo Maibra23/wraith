@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ChevronDown, ClipboardCheck, RotateCcw } from "lucide-react";
 import type { Reading, ReadingEntry } from "@/types/analysis";
+import { possessive } from "@/lib/player-names";
 
 interface ReadingPanelProps {
   reading: Reading;
@@ -125,7 +126,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
             <div className="overflow-x-auto">
               <table className="text-sm">
                 <caption className="pb-2 text-left text-xs text-foreground-muted">
-                  Each cell: {matrix.row_player}&apos;s payoff, then {matrix.col_player}&apos;s
+                  Each cell: {possessive(matrix.row_player)} payoff, then {possessive(matrix.col_player, false)} payoff
                 </caption>
                 <thead>
                   <tr>
@@ -150,7 +151,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
                               original={byId[cell.p1]?.value ?? 0}
                               onChange={setValue}
                               disabled={isCorrecting}
-                              label={`${matrix.row_player}'s payoff for ${r} and ${matrix.cols[j]}`}
+                              label={`${possessive(matrix.row_player)} payoff for ${r} and ${matrix.cols[j]}`}
                             />
                             <span className="text-foreground-muted">,</span>
                             <NumberCell
@@ -159,7 +160,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
                               original={byId[cell.p2]?.value ?? 0}
                               onChange={setValue}
                               disabled={isCorrecting}
-                              label={`${matrix.col_player}'s payoff for ${r} and ${matrix.cols[j]}`}
+                              label={`${possessive(matrix.col_player)} payoff for ${r} and ${matrix.cols[j]}`}
                             />
                           </div>
                         </td>

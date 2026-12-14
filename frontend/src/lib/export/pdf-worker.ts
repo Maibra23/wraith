@@ -5,6 +5,7 @@
  */
 
 import { jsPDF } from "jspdf";
+import { planPageSlices, quietRowTester } from "./page-breaks";
 
 export interface PdfWorkerPayload {
   blob: Blob;
@@ -31,8 +32,22 @@ self.onmessage = async (e: MessageEvent<PdfWorkerPayload>) => {
 
   try {
     const bitmap = await createImageBitmap(blob);
-    const imgHeightMm = (height * contentWidthMm) / width;
-    const pageCount = Math.ceil(imgHeightMm / contentHeightMm);
+    const pageHeightPx = Math.floor((contentHeightMm * width) / contentWidthMm);
+
+    // Pixel reads for the page-break search, one band of the image at a time
+    const band = new OffscreenCanvas(width, 1);
+    const bandCtx = band.getContext("2d", { willReadFrequently: true });
+    if (!bandCtx) {
+      throw new Error("OffscreenCanvas 2d context failed");
+    }
+    const bandSource = {
+      getImageData: (sx: number, sy: number, sw: number, sh: number) => {
+        band.height = sh; // resizing also clears it
+        bandCtx.drawImage(bitmap, sx, sy, sw, sh, 0, 0, sw, sh);
+        return bandCtx.getImageData(0, 0, sw, sh);
+      },
+    };
+    const slices = planPageSlices(height, pageHeightPx, quietRowTester(bandSource, width, height));
 
     const pdf = new jsPDF({
       orientation: "portrait",
@@ -46,13 +61,12 @@ self.onmessage = async (e: MessageEvent<PdfWorkerPayload>) => {
       subject: "Game Theory Analysis",
     });
 
-    for (let page = 0; page < pageCount; page++) {
+    for (let page = 0; page < slices.length; page++) {
       if (page > 0) {
         pdf.addPage();
       }
 
-      const sourceY = page * (height / pageCount);
-      const sourceHeight = height / pageCount;
+      const { y: sourceY, height: sourceHeight } = slices[page];
 
       const offscreen = new OffscreenCanvas(width, Math.ceil(sourceHeight));
       const ctx = offscreen.getContext("2d", { alpha: false });
@@ -74,13 +88,12 @@ self.onmessage = async (e: MessageEvent<PdfWorkerPayload>) => {
       );
 
       const sliceHeightMm = (sourceHeight * contentWidthMm) / width;
-      const pageDataUrl = (offscreen as unknown as HTMLCanvasElement).toDataURL(
-        "image/jpeg",
-        jpegQuality
-      );
+      // OffscreenCanvas has no toDataURL; convertToBlob is its JPEG encoder
+      const pageJpeg = await offscreen.convertToBlob({ type: "image/jpeg", quality: jpegQuality });
+      const pageBytes = new Uint8Array(await pageJpeg.arrayBuffer());
 
       pdf.addImage(
-        pageDataUrl,
+        pageBytes,
         "JPEG",
         marginsLeft,
         marginsTop,

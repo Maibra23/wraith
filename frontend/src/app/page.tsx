@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Container } from "@/components/layout/container";
@@ -21,7 +21,7 @@ const ValidationDialog = dynamic(
   { ssr: false }
 );
 import { toast } from "@/hooks/use-toast";
-import { analyzeScenario, ApiError } from "@/lib/api";
+import { analyzeScenario, ApiError, isUneditedExample } from "@/lib/api";
 import { motion } from "framer-motion";
 import { fadeIn, slideUp } from "@/lib/animations";
 import { cn } from "@/lib/utils";
@@ -84,14 +84,16 @@ export default function InputPage() {
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
-  const [beginnerMode, setBeginnerMode] = useState(() => {
-    if (typeof window === "undefined") return false;
+  // Starts off, as on the server; the saved choice is read after mount. Reading
+  // localStorage during the first render made the page differ from the server's HTML.
+  const [beginnerMode, setBeginnerMode] = useState(false);
+  useEffect(() => {
     try {
-      return localStorage.getItem("wraith:beginnerMode") === "true";
+      if (localStorage.getItem("wraith:beginnerMode") === "true") setBeginnerMode(true);
     } catch {
-      return false;
+      // storage unavailable: keep guidance off
     }
-  });
+  }, []);
 
   const setBeginnerModePersisted = (value: boolean) => {
     setBeginnerMode(value);
@@ -139,9 +141,10 @@ export default function InputPage() {
     if (trimmed.length < MIN_SCENARIO_LENGTH || isLoading) return;
 
     // Only numbers are essential (the answer is computed from them); everything else has
-    // sensible defaults, so the dialog appears only when the text has no numbers at all
+    // sensible defaults, so the dialog appears only when the text has no numbers at all.
+    // The site's own examples skip it: three rank their outcomes in words, which works.
     const validation = validateScenario(trimmed);
-    if (validation.hasNumbers) {
+    if (validation.hasNumbers || isUneditedExample(trimmed)) {
       runAnalysis();
     } else {
       setValidationOpen(true);
