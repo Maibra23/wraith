@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Container } from "@/components/layout/container";
@@ -84,14 +84,16 @@ export default function InputPage() {
   const [selectedTemplate, setSelectedTemplate] = useState<string | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [validationOpen, setValidationOpen] = useState(false);
-  const [beginnerMode, setBeginnerMode] = useState(() => {
-    if (typeof window === "undefined") return false;
+  // Starts off, as on the server; the saved choice is read after mount. Reading
+  // localStorage during the first render made the page differ from the server's HTML.
+  const [beginnerMode, setBeginnerMode] = useState(false);
+  useEffect(() => {
     try {
-      return localStorage.getItem("wraith:beginnerMode") === "true";
+      if (localStorage.getItem("wraith:beginnerMode") === "true") setBeginnerMode(true);
     } catch {
-      return false;
+      // storage unavailable: keep guidance off
     }
-  });
+  }, []);
 
   const setBeginnerModePersisted = (value: boolean) => {
     setBeginnerMode(value);
