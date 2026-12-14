@@ -1,6 +1,7 @@
 import type { AnalysisResult } from "@/types/analysis";
 import type { ExportSections } from "@/types/export";
 import { normalizeDisplayText } from "@/lib/normalize-display-text";
+import { saveBlob } from "@/lib/download";
 import type { PdfQualityPreset } from "@/lib/export/pdf-generator";
 
 export type { PdfQualityPreset } from "@/lib/export/pdf-generator";
@@ -45,12 +46,7 @@ export function exportToJSON(result: AnalysisResult): void {
   const blob = new Blob([JSON.stringify(payload, null, 2)], {
     type: "application/json",
   });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `wraith-analysis-${result.analysis_id}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlob(blob, `wraith-analysis-${result.analysis_id}.json`);
 }
 
 /**

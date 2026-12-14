@@ -6,6 +6,7 @@ import type { AnalysisResult } from "@/types/analysis";
 import type { ExportSections } from "@/types/export";
 import type { PdfQualityPreset } from "@/lib/export/pdf-generator";
 import { generatePdf, captureToPdfPayload } from "@/lib/export/pdf-generator";
+import { saveBlob } from "@/lib/download";
 
 export type { PdfQualityPreset };
 
@@ -33,12 +34,7 @@ export async function exportToPDF(
     onProgress,
   });
 
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `wraith-analysis-${result.analysis_id}.pdf`;
-  a.click();
-  URL.revokeObjectURL(url);
+  saveBlob(blob, `wraith-analysis-${result.analysis_id}.pdf`);
 }
 
 export async function exportToPDFViaWorker(
@@ -83,15 +79,11 @@ export async function exportToPDFViaWorker(
           worker.onmessage = (e: MessageEvent<{ success: boolean; blob?: Blob; error?: string }>) => {
             worker.terminate();
             if (e.data.success && e.data.blob) {
-              const url = URL.createObjectURL(e.data.blob);
-              const a = document.createElement("a");
-              a.href = url;
-              a.download = `wraith-analysis-${result.analysis_id}.pdf`;
-              a.click();
-              URL.revokeObjectURL(url);
+              saveBlob(e.data.blob, `wraith-analysis-${result.analysis_id}.pdf`);
               resolve();
             } else {
-              reject(new Error(e.data.error ?? "PDF assembly failed"));
+              // The worker could not build the PDF; build it on the main thread instead
+              exportToPDF(result, printDocumentElement, options).then(resolve).catch(reject);
             }
           };
           worker.onerror = () => {

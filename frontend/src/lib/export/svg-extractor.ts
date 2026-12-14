@@ -88,8 +88,28 @@ function sanitizeSvg(svg: SVGElement): void {
  * Find first <svg> in container, clone, inline computed styles, sanitize, serialize.
  * Returns SVG string or null if none found.
  */
+/**
+ * Index of the chart's own SVG in a container: the largest one on screen. A chart
+ * container also holds icons and legend swatches, which are SVGs too and often come first.
+ * With nothing laid out, it falls back to the first SVG.
+ */
+export function findChartSvgIndex(container: Element): number {
+  const svgs = Array.from(container.querySelectorAll("svg"));
+  let best = -1;
+  let bestArea = 0;
+  svgs.forEach((svg, i) => {
+    const rect = svg.getBoundingClientRect();
+    const area = rect.width * rect.height;
+    if (area > bestArea) {
+      bestArea = area;
+      best = i;
+    }
+  });
+  return best >= 0 ? best : svgs.length > 0 ? 0 : -1;
+}
+
 export function getSvgFromElement(container: HTMLElement): string | null {
-  const svg = container.querySelector("svg");
+  const svg = container.querySelectorAll("svg")[findChartSvgIndex(container)];
   if (!svg) return null;
 
   const clone = svg.cloneNode(true) as SVGElement;
