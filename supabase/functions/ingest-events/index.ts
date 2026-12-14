@@ -6,8 +6,18 @@
 
 import { serve } from 'https://deno.land/std@0.177.0/http/server.ts';
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2.38.4';
-import { corsHeaders, handleCors } from '../_shared/cors.ts';
-import { validateEventBatch, AnalyticsEvent } from '../_shared/validation.ts';
+import { allowedOrigins, corsHeadersFor, handleCors } from '../_shared/cors.ts';
+import {
+  cleanSessionInfo,
+  clientIp,
+  MAX_BODY_BYTES,
+  originAllowed,
+  WindowLimiter,
+} from '../_shared/guard.ts';
+import { validateEventBatch, validateUUID, AnalyticsEvent } from '../_shared/validation.ts';
+
+// The frontend flushes a batch every few seconds; 30 a minute leaves room for that.
+const limiter = new WindowLimiter(30, 60_000);
 
 interface IngestRequest {
   events: AnalyticsEvent[];
@@ -30,9 +40,23 @@ interface IngestResponse {
 }
 
 serve(async (req: Request) => {
+  const corsHeaders = corsHeadersFor(req);
+  const reject = (status: number, error: string) =>
+    new Response(JSON.stringify({ error }), {
+      status,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    });
+
   // Handle CORS preflight
   const corsResponse = handleCors(req);
   if (corsResponse) return corsResponse;
+
+  if (!originAllowed(req.headers.get('origin'), allowedOrigins)) {
+    return reject(403, 'Origin not allowed');
+  }
+  if (!limiter.allow(clientIp(req.headers))) {
+    return reject(429, 'Too many requests');
+  }
 
   // Only accept POST
   if (req.method !== 'POST') {
@@ -43,8 +67,29 @@ serve(async (req: Request) => {
   }
 
   try {
-    // Parse request body
-    const body: IngestRequest = await req.json();
+    // Parse request body, refusing anything larger than a full batch could be
+    const declared = Number(req.headers.get('content-length') ?? '0');
+    if (declared > MAX_BODY_BYTES) {
+      return reject(413, 'Request body too large');
+    }
+    const raw = await req.text();
+    if (raw.length > MAX_BODY_BYTES) {
+      return reject(413, 'Request body too large');
+    }
+    const body = JSON.parse(raw) as IngestRequest;
+    if (!body || typeof body !== 'object') {
+      return reject(400, 'Request body must be a JSON object');
+    }
+
+    // The ids go straight into the database calls below, so they are checked here and
+    // not only inside each event.
+    if (
+      typeof body.user_id !== 'string' || !validateUUID(body.user_id) ||
+      typeof body.client_session_id !== 'string' || !validateUUID(body.client_session_id)
+    ) {
+      return reject(400, 'user_id and client_session_id must be UUIDs');
+    }
+    const sessionInfo = cleanSessionInfo(body.session_info);
 
     if (!body.events || !Array.isArray(body.events)) {
       return new Response(
@@ -108,11 +153,11 @@ serve(async (req: Request) => {
     const { error: sessionError } = await supabase.rpc('analytics.upsert_client_session', {
       p_client_session_id: body.client_session_id,
       p_user_id: body.user_id,
-      p_entry_path: body.session_info?.entry_path,
-      p_referrer: body.session_info?.referrer,
-      p_device_family: body.session_info?.device_family,
-      p_os_family: body.session_info?.os_family,
-      p_browser_family: body.session_info?.browser_family,
+      p_entry_path: sessionInfo.entry_path,
+      p_referrer: sessionInfo.referrer,
+      p_device_family: sessionInfo.device_family,
+      p_os_family: sessionInfo.os_family,
+      p_browser_family: sessionInfo.browser_family,
       p_country_code: countryCode,
     });
 
@@ -132,7 +177,7 @@ serve(async (req: Request) => {
           success: false,
           accepted: 0,
           rejected: body.events.length,
-          errors: [insertError.message],
+          errors: ['Could not store events'],
         } as IngestResponse),
         {
           status: 500,
@@ -160,7 +205,7 @@ serve(async (req: Request) => {
         success: false,
         accepted: 0,
         rejected: 0,
-        errors: [(error as Error).message],
+        errors: [error instanceof SyntaxError ? 'Invalid JSON' : 'Ingestion failed'],
       } as IngestResponse),
       {
         status: 500,

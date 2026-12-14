@@ -18,6 +18,21 @@
 https://dfcdhlmrwsmwicckbirq.supabase.co/functions/v1/ingest-events
 ```
 
+### Abuse limits
+
+The function is called with the public anon key, so anyone can reach it. It refuses
+bodies over 64 KB, accepts 30 requests a minute per visitor address (counted per warm
+instance) and checks that `user_id` and `client_session_id` are UUIDs. Set the site's
+origins so other websites cannot send events from their visitors' browsers:
+
+```bash
+supabase secrets set ALLOWED_ORIGINS=https://your-site.vercel.app
+supabase functions deploy ingest-events
+```
+
+Without `ALLOWED_ORIGINS` every origin is accepted and the function logs a warning.
+The guards are tested with `node --test supabase/functions/_shared/guard.test.ts`.
+
 ---
 
 ## Table of Contents

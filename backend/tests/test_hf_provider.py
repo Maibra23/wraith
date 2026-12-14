@@ -39,29 +39,26 @@ def test_hf_config_from_env(monkeypatch):
     monkeypatch.setenv("HF_TOKEN", "hf_abc")
     monkeypatch.setenv("HF_MODEL_ID", "Qwen/Qwen3-14B:nscale")
     monkeypatch.setenv("HF_MODEL_FALLBACKS", "Qwen/Qwen3-32B:ovhcloud")
-    for key in ("HF_TOKEN_FALLBACK", "HUGGINGFACE_TOKEN_FALLBACK", "hf_token_fallback"):
-        monkeypatch.delenv(key, raising=False)
     cfg = HFConfig.from_env()
     assert cfg.token == "hf_abc"
-    assert cfg.token_fallback == ""
     assert cfg.model_id == "Qwen/Qwen3-14B:nscale"
     assert "Qwen/Qwen3-32B:ovhcloud" in cfg.fallback_ids
     assert cfg.model_chain()[0] == "Qwen/Qwen3-14B:nscale"
 
 
-def test_hf_config_fallback_token_from_env(monkeypatch):
+def test_no_backup_token_takes_over_after_revocation(monkeypatch):
+    """Revoking a leaked token must stop the spending; a backup token would carry on."""
     monkeypatch.setenv("HF_TOKEN", "hf_primary")
-    monkeypatch.setenv("HF_TOKEN_FALLBACK", "hf_fallback")
+    monkeypatch.setenv("HF_TOKEN_FALLBACK", "hf_backup")
     cfg = HFConfig.from_env()
     assert cfg.token == "hf_primary"
-    assert cfg.token_fallback == "hf_fallback"
+    assert "hf_backup" not in repr(cfg)
 
 
 def test_hf_provider_complete_mocked():
     async def _test():
         config = HFConfig(
             token="hf_test",
-            token_fallback="",
             model_id="Qwen/Qwen3-14B:nscale",
             fallback_ids=[],
             model_suffix="",
@@ -92,7 +89,6 @@ def test_hf_provider_initialize():
     async def _test():
         config = HFConfig(
             token="hf_ok",
-            token_fallback="",
             model_id="Qwen/Qwen3-14B:nscale",
             fallback_ids=[],
             model_suffix="",
@@ -106,7 +102,6 @@ def test_hf_provider_initialize():
         assert provider.is_loaded
         config_empty = HFConfig(
             token="",
-            token_fallback="",
             model_id="Qwen/Qwen3-14B:nscale",
             fallback_ids=[],
             model_suffix="",
@@ -128,7 +123,6 @@ def test_complete_json_surfaces_provider_http_errors():
     async def _test():
         config = HFConfig(
             token="hf_ok",
-            token_fallback="",
             model_id="Qwen/Qwen3-14B:deepinfra",
             fallback_ids=[],
             model_suffix="",
@@ -192,7 +186,7 @@ class TestThinkingControls:
         chain = ["Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra",
                  "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra",
                  "Qwen/Qwen3.5-9B:deepinfra"]
-        config = HFConfig(token="hf_test", token_fallback="", model_id=chain[0], fallback_ids=chain[1:],
+        config = HFConfig(token="hf_test", model_id=chain[0], fallback_ids=chain[1:],
                           model_suffix="", base_url="https://router.huggingface.co",
                           timeout_seconds=30.0, max_retries=2)
         provider = HFServerlessProvider(config=config)
@@ -247,7 +241,6 @@ def test_model_chain_is_deepinfra_only(monkeypatch):
 def _cfg(**overrides) -> HFConfig:
     base = dict(
         token="hf_test",
-        token_fallback="",
         model_id="Qwen/A:deepinfra",
         fallback_ids=["Qwen/B:deepinfra", "Qwen/C:deepinfra"],
         model_suffix="",

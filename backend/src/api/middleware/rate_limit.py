@@ -8,35 +8,39 @@ from fastapi import Request, Response
 from fastapi.responses import JSONResponse
 
 from ...utils.logging_config import get_logger, get_security_logger
+from .auth import api_key_slot
 
 logger = get_logger(__name__)
 security_logger = get_security_logger()
 
 
+def client_ip(request: Request) -> str:
+    """
+    The visitor's own address.
+
+    On Fly.io every connection arrives from Fly's proxy, so request.client is the same
+    address for all visitors. Fly's edge sets Fly-Client-IP to the real one. The header is
+    only read when running on Fly (FLY_APP_NAME is set by Fly), where the edge supplies
+    it; anywhere else a client could forge it.
+    """
+    if os.getenv("FLY_APP_NAME"):
+        fly_ip = request.headers.get("fly-client-ip", "").strip()
+        if fly_ip:
+            return fly_ip
+    return get_remote_address(request)
+
+
 def get_api_key_or_ip(request: Request) -> str:
     """
-    Get identifier for rate limiting - prefer API key, fallback to IP.
+    Identifier for rate limiting: a valid API key, otherwise the visitor's IP.
 
-    This allows:
-    - Different rate limits per API key
-    - IP-based rate limiting when no API key is provided
-    - Better tracking of usage per client
-
-    Args:
-        request: FastAPI request object
-
-    Returns:
-        API key (if present) or IP address
+    Only a key that passes validation gets its own bucket. A made-up key falls back to
+    the IP, so sending a new random key on each request does not reset the limit.
     """
-    # Try to get API key from header
-    api_key = request.headers.get("X-API-Key")
-
-    if api_key:
-        # Rate limit by API key (truncated for logging)
-        return f"key:{api_key[:16]}"
-
-    # Fall back to IP address
-    return get_remote_address(request)
+    slot = api_key_slot(request.headers.get("X-API-Key"))
+    if slot is not None:
+        return f"key:{slot}"
+    return "ip:" + client_ip(request)
 
 
 # Create limiter instance
@@ -61,10 +65,9 @@ async def rate_limit_exceeded_handler(request: Request, exc: RateLimitExceeded) 
     Returns:
         JSON response with 429 status code
     """
-    identifier = get_api_key_or_ip(request)
-
+    # Log the address only: nothing derived from an API key goes into the logs
     security_logger.warning(
-        f"Rate limit exceeded for {identifier} on {request.url.path} - {exc.detail}"
+        f"Rate limit exceeded for {client_ip(request)} on {request.url.path} - {exc.detail}"
     )
 
     return JSONResponse(

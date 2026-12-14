@@ -6,13 +6,15 @@ The backend uses a **local LLM** (GGUF models via llama-cpp-python). No Hugging 
 
 ## Authentication
 
-No authentication is required by default. If `API_KEYS` is set on the server, send a valid key in the header:
+The `/analyze` routes are what the website calls from the browser, so they need no key. Each visitor is limited per IP (`RATE_LIMIT_ANALYZE`, read from `Fly-Client-IP` on Fly), and all visitors together share a daily budget of AI requests (`HF_DAILY_REQUEST_LIMIT`). When it is spent, `/analyze` answers 503 until midnight UTC.
+
+Every other route (for example `/llm/chat`) needs a key from `API_KEYS`. In production with no keys set, those routes stay closed. Origin and Referer headers are never trusted. A key that is sent must be valid on every route, the `/analyze` routes included:
 
 ```http
 X-API-Key: <your_api_key>
 ```
 
-Multiple keys can be configured as a comma-separated list in `API_KEYS`; rate limiting can be applied per API key or per IP when no key is provided.
+Multiple keys can be configured as a comma-separated list in `API_KEYS`. A valid key gets its own rate-limit bucket; without one, the visitor's IP is used.
 
 ## Endpoints
 

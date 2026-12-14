@@ -33,6 +33,7 @@ from backend.src.models.responses import (
 )
 from backend.src.api.reading import build_reading
 from backend.src.api.visualization_builder import build_visualizations, build_visualizations_async
+from backend.src.llm.budget import daily_budget
 from backend.src.llm.payoff_extractor import LLMPayoffExtractor
 from backend.src.utils.sanitize import validate_scenario_safety
 
@@ -484,6 +485,7 @@ async def analyze_scenario(
         stored = cache.get(example_key)
         if stored is not None:
             return JSONResponse(content=_reuse_example(stored, session_store))
+    _require_ai_budget()
     try:
         analysis_result = await asyncio.wait_for(
             analyzer.analyze(scenario),
@@ -500,6 +502,15 @@ async def analyze_scenario(
     if example_key and analysis_result.success:
         cache.set(example_key, (copy.deepcopy(analysis_result), copy.deepcopy(response_dict)), TTL_EXAMPLE_RESULT)
     return JSONResponse(content=response_dict)
+
+
+def _require_ai_budget() -> None:
+    """Stop before the pipeline starts when today's AI budget is spent, with a clear message."""
+    if daily_budget.exhausted():
+        raise HTTPException(
+            status_code=503,
+            detail="Today's AI capacity is used up. Try again tomorrow, or open one of the examples.",
+        )
 
 
 def _example_key(scenario: str) -> str:
@@ -591,6 +602,7 @@ async def refine_analysis(
     if not previous_result:
         raise SessionNotFoundError("Session not found")
 
+    _require_ai_budget()
     try:
         refined_result = await asyncio.wait_for(
             analyzer.refine(session_id, refine_request.param_adjustments),

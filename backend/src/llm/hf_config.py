@@ -12,7 +12,6 @@ class HFConfig:
     """Configuration for HuggingFace serverless inference."""
 
     token: str
-    token_fallback: str  # optional; used on 401 when main token fails
     model_id: str
     fallback_ids: List[str]
     model_suffix: str
@@ -26,23 +25,16 @@ class HFConfig:
     @classmethod
     def from_env(cls) -> "HFConfig":
         token = (os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACE_TOKEN") or "").strip()
-        token_fallback = (
-            os.getenv("HF_TOKEN_FALLBACK")
-            or os.getenv("HUGGINGFACE_TOKEN_FALLBACK")
-            or os.getenv("hf_token_fallback")
-            or ""
-        ).strip()
         model_id = os.getenv("HF_MODEL_ID", "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra").strip()
         fallbacks_str = os.getenv("HF_MODEL_FALLBACKS", "Qwen/Qwen3-235B-A22B-Instruct-2507:deepinfra,Qwen/Qwen3.5-9B:deepinfra").strip()
         fallback_ids = [f.strip() for f in fallbacks_str.split(",") if f.strip()]
         suffix = os.getenv("HF_MODEL_SUFFIX", "").strip()
         base_url = os.getenv("HF_BASE_URL", "https://router.huggingface.co").rstrip("/")
         timeout = float(os.getenv("HF_TIMEOUT", "60"))
-        max_retries = int(os.getenv("HF_MAX_RETRIES", "3"))
+        max_retries = int(os.getenv("HF_MAX_RETRIES", "1"))
         total_timeout = float(os.getenv("HF_TOTAL_TIMEOUT", "120"))
         return cls(
             token=token,
-            token_fallback=token_fallback,
             model_id=model_id,
             fallback_ids=fallback_ids,
             model_suffix=suffix,

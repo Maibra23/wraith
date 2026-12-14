@@ -12,6 +12,8 @@ from typing import Any, AsyncIterator, Dict, List, Optional
 import httpx
 
 from .base import LLMBase
+from .budget import daily_budget
+from .exceptions import LLMError
 from .hf_config import HFConfig
 
 logger = logging.getLogger(__name__)
@@ -199,7 +201,6 @@ class HFServerlessProvider(LLMBase):
     def __init__(self, config: Optional[HFConfig] = None) -> None:
         self._config = config or HFConfig.from_env()
         self._client: Optional[httpx.AsyncClient] = None
-        self._effective_token: Optional[str] = None  # overrides config.token after successful fallback
         self._model_chain: List[str] = self._config.model_chain()
         self._current_model_index: int = 0
         self._active_model_name: str = self._model_chain[0] if self._model_chain else "none"
@@ -222,7 +223,7 @@ class HFServerlessProvider(LLMBase):
         return self._config.full_model_id(self._current_model_id())
 
     def _auth_token(self) -> str:
-        return self._effective_token or self._config.token
+        return self._config.token
 
     async def _ensure_client(self) -> httpx.AsyncClient:
         if self._client is None:
@@ -294,6 +295,7 @@ class HFServerlessProvider(LLMBase):
                 "stream": False,
                 **_thinking_controls(self._current_model_id()),
             }
+            daily_budget.spend()
             try:
                 self._cloud_request_count += 1
                 resp = await client.post(
@@ -327,12 +329,6 @@ class HFServerlessProvider(LLMBase):
             if self._client is not None:
                 await self._client.aclose()
                 self._client = None
-            if self._config.token_fallback:
-                self._effective_token = self._config.token_fallback
-                logger.info("HF 401: trying fallback token (HF_TOKEN_FALLBACK)")
-                return await self._request(
-                    messages, temperature, max_tokens, _retry_401=True
-                )
             from pathlib import Path
 
             from dotenv import load_dotenv
@@ -354,6 +350,7 @@ class HFServerlessProvider(LLMBase):
         self, client: httpx.AsyncClient, payload: Dict[str, Any]
     ) -> AsyncIterator[str]:
         payload["stream"] = True
+        daily_budget.spend()
         self._cloud_request_count += 1
         async with client.stream("POST", HF_ROUTER_CHAT_URL, json=payload) as resp:
             resp.raise_for_status()
@@ -394,8 +391,10 @@ class HFServerlessProvider(LLMBase):
         system_prompt: Optional[str] = None,
         temperature: float = 0.3,
         max_tokens: Optional[int] = None,
-        max_retries: int = 3,
+        max_retries: Optional[int] = None,
     ) -> Dict[str, Any]:
+        if max_retries is None:
+            max_retries = self._config.max_retries
         schema_text = json.dumps(schema, indent=2)
         tokens = max_tokens if max_tokens is not None else 2048
         instructions = [
@@ -444,6 +443,8 @@ class HFServerlessProvider(LLMBase):
                 # and masking this as a JSON error hides provider outages.
                 logger.error("HF provider request failed: %s", e)
                 raise RuntimeError(f"LLM provider unavailable: {e}") from e
+            except LLMError:
+                raise  # e.g. the daily budget is used up; re-prompting would only fail again
             except Exception as e:
                 logger.error("JSON attempt %d error: %s", attempt + 1, e)
                 continue
