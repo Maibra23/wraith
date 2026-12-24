@@ -112,6 +112,23 @@ function isEquilibriumCell(
   return false;
 }
 
+/** Marks for older results, where the backend did not list the equilibrium cells itself. */
+export function equilibriumMarks(
+  equilibrium: EquilibriumResult | null | undefined,
+  rows: string[],
+  cols: string[],
+  player1Id?: string,
+  player2Id?: string,
+): MatrixMark[] {
+  return rows.flatMap((_, row) =>
+    cols.flatMap((_, col) =>
+      isEquilibriumCell(equilibrium, row, col, rows, cols, player1Id, player2Id)
+        ? [{ row, col, label: "Equilibrium" }]
+        : []
+    )
+  );
+}
+
 /** Get payoff at the equilibrium cell for deviation comparison. */
 function getEquilibriumCellPayoffs(
   equilibrium: EquilibriumResult | null | undefined,
@@ -229,7 +246,7 @@ export function PayoffMatrix({
           {/* Row 0: Player 2 label spanning above column strategies */}
           <div className="col-span-2" /> {/* Empty space for Player 1 label area */}
           <div
-            className={cn("text-xs font-medium py-1", !printMode && "text-warning")}
+            className={cn("text-xs font-medium py-1", !printMode && "text-player-b")}
             style={{ gridColumn: `span ${cols.length}`, ...(printMode ? { color: PRINT_COLORS.text.primary } : {}) }}
           >
             {player2Label}
@@ -241,7 +258,7 @@ export function PayoffMatrix({
           {cols.map((col, j) => (
             <div
               key={j}
-              className={cn("text-xs font-medium truncate px-1.5 py-1", !printMode && "text-warning")}
+              className={cn("text-xs font-medium truncate px-1.5 py-1", !printMode && "text-player-b")}
               style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}
               title={col}
             >
@@ -255,7 +272,7 @@ export function PayoffMatrix({
               {/* Player 1 label - only on first row, spans all rows */}
               {i === 0 && (
                 <div
-                  className={cn("flex items-center justify-center text-xs font-medium pr-2", !printMode && "text-blue-400")}
+                  className={cn("flex items-center justify-center text-xs font-medium pr-2", !printMode && "text-player-a")}
                   style={{ gridRow: `span ${rows.length}`, ...(printMode ? { color: PRINT_COLORS.accent.primary } : {}) }}
                 >
                   <span
@@ -271,7 +288,7 @@ export function PayoffMatrix({
               )}
               {/* Row strategy label */}
               <div
-                className={cn("text-xs font-medium truncate py-1.5 pr-2 flex items-center justify-end", !printMode && "text-blue-400/90")}
+                className={cn("text-xs font-medium truncate py-1.5 pr-2 flex items-center justify-end", !printMode && "text-player-a")}
                 style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined}
                 title={rowLabel}
               >
@@ -312,7 +329,7 @@ export function PayoffMatrix({
                     className={cn(
                       "border rounded-md p-2 min-h-[44px] min-w-[56px] flex flex-col justify-center transition-colors cursor-default",
                       !printMode && (isEq
-                        ? "border-line-strong bg-line-strong/15 ring-2 ring-line-strong shadow-md shadow-zinc-950/50"
+                        ? "border-line-strong bg-line-strong/15 ring-2 ring-line-strong"
                         : isPositiveVsEq
                           ? "border-line-strong bg-success/10 hover:bg-success/10"
                           : isNegativeVsEq

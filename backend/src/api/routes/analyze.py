@@ -305,7 +305,7 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
                 surplus_str = str(int(bs.total_surplus)) if abs(bs.total_surplus - round(bs.total_surplus)) < 1e-9 else f"{bs.total_surplus:.1f}"
                 solution_response_outcome = f"Both parties gain from this deal. The total value created is {surplus_str}."
             else:
-                solution_response_outcome = "No deal is possible — both parties are better off with their backup options."
+                solution_response_outcome = "No deal is possible. Both parties are better off with their backup options."
             if getattr(bs, "terms", None):
                 # e.g. the agreement price in a price negotiation
                 solution_response_outcome = f"{bs.terms} {solution_response_outcome}"

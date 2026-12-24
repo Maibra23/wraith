@@ -1,7 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { PayoffMatrix } from "@/components/visualization/payoff-matrix";
+import { PayoffBoard } from "@/components/visualization/payoff-board";
+import { PayoffMatrix, equilibriumMarks, type MatrixMark } from "@/components/visualization/payoff-matrix";
 import { LazyPayoffChart } from "@/components/visualization/lazy-chart";
 import { GameTree } from "@/components/visualization/game-tree";
 import { ParetoFrontier } from "@/components/visualization/pareto-frontier";
@@ -30,6 +31,8 @@ interface VisualizationTabsProps {
   className?: string;
   /** Total count for section header badge (e.g. "1 of 3") */
   onCountChange?: (visible: number, total: number) => void;
+  /** Shown right under the first chart, before the charts that are folded away. */
+  afterPrimary?: React.ReactNode;
 }
 
 const TYPE_LABELS: Record<VisualizationType, string> = {
@@ -47,7 +50,7 @@ const TYPE_LABELS: Record<VisualizationType, string> = {
 /** User-centric explanations for each visualization type. Shown below the chart to help users interpret results. */
 const TYPE_EXPLANATIONS: Record<VisualizationType, { how: string; why: string }> = {
   matrix: {
-    how: "Each cell shows the payoffs (row player first) for one combination of choices. Marked cells are equilibria: neither player gains by switching on their own. An equilibrium is stable, not necessarily the best outcome for either player.",
+    how: "The circle marks the player who picks a row, the square the player who picks a column. Each cell shows what both get, row player first. An underlined number is that player's best reply to the other's choice. A bold frame marks an equilibrium: neither player gains by switching on their own. It is stable, not necessarily the best outcome for either player.",
     why: "Use this to see whether your best choice depends on the other side's choice, or if one choice is always better.",
   },
   bar: {
@@ -55,11 +58,11 @@ const TYPE_EXPLANATIONS: Record<VisualizationType, { how: string; why: string }>
     why: "Quickly see who benefits most, or which choice pays more in each situation.",
   },
   game_tree: {
-    how: "Read from the top: each level is one player's move. Solid lines show each responder's best reply; the blue path is what happens in equilibrium. Leaves show the final payoffs in the order stated above the tree.",
+    how: "Read from the top: each level is one player's move. Thick lines show what happens in equilibrium, thin solid lines each responder's best reply elsewhere, dashed lines the moves not chosen. Leaves show the final payoffs in the order stated above the tree.",
     why: "See why the first mover chooses as they do: they anticipate how the other side will reply to each move.",
   },
   pareto_frontier: {
-    how: "The green line is every way to split the value at stake with nothing wasted. The star is the agreed split; the diamond is where each side ends up if there is no deal. Grey points are offers mentioned in the scenario.",
+    how: "The line is every way to split the value at stake with nothing wasted. The star is the agreed split; the diamond is where each side ends up if there is no deal. Small points are offers mentioned in the scenario.",
     why: "See whether the recommended deal is fair and how much room exists for negotiation.",
   },
   timeline: {
@@ -151,50 +154,56 @@ export function renderVisualization(
         cells.length === rows.length &&
         cells.every((cellRow) => Array.isArray(cellRow) && cellRow.length === cols.length);
 
-      if (!validDimensions) {
-        // Attempt to fix: pad missing cells with empty objects
-        const fixedCells: Array<Array<{ p1?: number; p2?: number; [key: string]: number | undefined }>> = [];
-        for (let i = 0; i < rows.length; i++) {
-          const existingRow = cells[i] || [];
-          const fixedRow: Array<{ p1?: number; p2?: number; [key: string]: number | undefined }> = [];
-          for (let j = 0; j < cols.length; j++) {
-            fixedRow.push(existingRow[j] || {});
-          }
-          fixedCells.push(fixedRow);
-        }
+      // Pad missing cells with empty objects
+      const allCells = validDimensions ? cells : rows.map((_, i) => cols.map((_, j) => cells[i]?.[j] ?? {}));
+      const player1Id = d.player1_id as string | undefined;
+      const player2Id = d.player2_id as string | undefined;
+      const extraPlayers = d.extra_players as Array<{ id: string; name: string; actions: string[]; fixed_action: string }> | undefined;
+      const marks = d.equilibria as MatrixMark[] | undefined;
+
+      if (printMode) {
         return (
           <PayoffMatrix
             rows={rows}
             cols={cols}
-            cells={fixedCells}
+            cells={allCells}
             equilibrium={equilibrium}
             pulseEquilibrium={highlightedEquilibrium}
-            player1Id={d.player1_id as string | undefined}
-            player2Id={d.player2_id as string | undefined}
+            player1Id={player1Id}
+            player2Id={player2Id}
             player1Label={d.player1_label as string}
             player2Label={d.player2_label as string}
-            extraPlayers={d.extra_players as Array<{ id: string; name: string; actions: string[]; fixed_action: string }> | undefined}
-            marks={d.equilibria as Array<{ row: number; col: number; label: string }> | undefined}
-            printMode={printMode}
+            extraPlayers={extraPlayers}
+            marks={marks}
+            printMode
           />
         );
       }
 
+      const shownMarks = marks ?? equilibriumMarks(equilibrium, rows, cols, player1Id, player2Id);
       return (
-        <PayoffMatrix
-          rows={rows}
-          cols={cols}
-          cells={cells}
-          equilibrium={equilibrium}
-          pulseEquilibrium={highlightedEquilibrium}
-          player1Id={d.player1_id as string | undefined}
-          player2Id={d.player2_id as string | undefined}
-          player1Label={d.player1_label as string}
-          player2Label={d.player2_label as string}
-          extraPlayers={d.extra_players as Array<{ id: string; name: string; actions: string[]; fixed_action: string }> | undefined}
-          marks={d.equilibria as Array<{ row: number; col: number; label: string }> | undefined}
-          printMode={printMode}
-        />
+        <div className="space-y-2">
+          <PayoffBoard
+            rows={rows}
+            cols={cols}
+            cells={allCells}
+            marks={shownMarks}
+            player1Label={(d.player1_label as string | undefined) ?? "Player 1"}
+            player2Label={(d.player2_label as string | undefined) ?? "Player 2"}
+            extraPlayers={extraPlayers}
+            pulse={!!highlightedEquilibrium}
+          />
+          {shownMarks.some((m) => m.label === "Sustained by repetition") && (
+            <p className="text-center text-sm text-foreground-muted">
+              Stable only because the game repeats: cheating now would cost future cooperation.
+            </p>
+          )}
+          {!!extraPlayers?.length && (
+            <p className="text-center text-sm text-foreground-muted">
+              The full game has {2 + extraPlayers.length} players. Results may differ under other fixed strategies.
+            </p>
+          )}
+        </div>
       );
     }
 
@@ -389,12 +398,12 @@ function VizBlock({
       {(displayTitle || displayDescription) && (
         <div className="flex flex-wrap items-baseline gap-2 gap-y-0 mb-1.5">
           {displayTitle && (
-            <h3 className="text-sm font-medium text-foreground shrink-0">
+            <h3 className="text-base font-semibold text-foreground">
               {displayTitle}
             </h3>
           )}
           {displayDescription && (
-            <p className="text-xs text-foreground-muted max-w-full">
+            <p className="text-sm text-foreground-muted max-w-full">
               {displayDescription}
             </p>
           )}
@@ -407,13 +416,13 @@ function VizBlock({
   const explanationContent = hasExplanation && (
     <div className="space-y-1.5 lg:pt-0 pt-2">
       {explanation.how && (
-        <p className="text-xs text-foreground-muted/80 italic leading-relaxed">
+        <p className="text-sm text-foreground-muted leading-relaxed">
           {explanation.how}
         </p>
       )}
       {explanation.why && (
-        <p className="text-xs text-primary/70 leading-relaxed">
-          <span className="font-medium text-primary/90">Why it matters:</span>{" "}
+        <p className="text-sm text-foreground-muted leading-relaxed">
+          <span className="font-medium text-foreground">Why it matters:</span>{" "}
           {explanation.why}
         </p>
       )}
@@ -422,12 +431,12 @@ function VizBlock({
 
   const explanationBlock =
     hasExplanation &&
-    (explanationCollapsible ? (
+    (explanationCollapsible || (viz.type === "matrix" && layout === "side-by-side") ? (
       <div className="pt-2">
         <button
           type="button"
           onClick={() => setExplanationOpen((o) => !o)}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground-muted hover:text-foreground transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-primary/50 rounded"
+          className="inline-flex items-center gap-1.5 text-sm font-medium text-foreground-muted hover:text-foreground transition-colors focus-ring rounded-sm"
           aria-expanded={explanationOpen}
         >
           {explanationOpen ? (
@@ -444,7 +453,20 @@ function VizBlock({
       explanationContent
     ));
 
-  if (layout === "side-by-side" && hasExplanation && !explanationCollapsible) {
+  // The board comes straight after the verdict, so its texts go below it
+  if (viz.type === "matrix" && layout === "side-by-side") {
+    return (
+      <div className="space-y-2 text-center">
+        <h3 className="sr-only">{displayTitle ?? TYPE_LABELS.matrix}</h3>
+        {renderVisualization(viz, equilibrium, highlightedEquilibrium)}
+        {displayDescription && <p className="mx-auto max-w-2xl text-sm text-foreground-muted">{displayDescription}</p>}
+        <div className="mx-auto max-w-2xl">{explanationBlock}</div>
+      </div>
+    );
+  }
+
+  // Trees are wide: they get the full width, with the explanation below
+  if (layout === "side-by-side" && hasExplanation && !explanationCollapsible && viz.type !== "game_tree") {
     return (
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_minmax(220px,280px)] gap-4 lg:gap-6 items-start">
         <div className="min-w-0">{chartBlock}</div>
@@ -469,6 +491,7 @@ export function VisualizationTabs({
   highlightedEquilibrium,
   className,
   onCountChange,
+  afterPrimary,
 }: VisualizationTabsProps) {
   const visualizations = React.useMemo(
     () => normaliseViz(data, equilibrium),
@@ -495,8 +518,9 @@ export function VisualizationTabs({
 
   if (visualizations.length === 0) {
     return (
-      <div className={cn("w-full", className)}>
+      <div className={cn("w-full space-y-6", className)}>
         <EmptyState message="No visualizations available for this analysis. Try providing more specific payoff values or scenario details." />
+        {afterPrimary}
       </div>
     );
   }
@@ -504,8 +528,9 @@ export function VisualizationTabs({
   if (visualizations.length === 1) {
     const viz = visualizations[0];
     return (
-      <div className={cn("w-full", className)}>
+      <div className={cn("w-full space-y-6", className)}>
         <VizBlock viz={viz} equilibrium={equilibrium ?? null} highlightedEquilibrium={highlightedEquilibrium ?? null} layout="side-by-side" />
+        {afterPrimary}
       </div>
     );
   }
@@ -515,7 +540,7 @@ export function VisualizationTabs({
   const hasAdvanced = advanced.length > 0;
 
   return (
-    <div className={cn("w-full space-y-4", className)}>
+    <div className={cn("w-full space-y-6", className)}>
       {/* Primary: always visible, side-by-side on large screens */}
       {primaryViz && (
         <div className="w-full min-w-0">
@@ -523,15 +548,17 @@ export function VisualizationTabs({
         </div>
       )}
 
+      {afterPrimary}
+
       {/* Secondary: collapsed by default, one-click expand */}
       {hasSecondary && (
-        <div className="rounded-lg border border-line bg-background-card overflow-hidden">
+        <div className="rounded-2xl border border-line bg-background-card overflow-hidden">
           <button
             type="button"
             onClick={() => setSecondaryOpen((o) => !o)}
             className={cn(
               "w-full flex items-center gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-background-elevated transition-colors",
-              "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             )}
             aria-expanded={secondaryOpen}
             aria-controls="viz-secondary-content"
@@ -571,13 +598,13 @@ export function VisualizationTabs({
 
       {/* Advanced: hidden behind toggle */}
       {hasAdvanced && (
-        <div className="rounded-lg border border-line bg-background-card overflow-hidden">
+        <div className="rounded-2xl border border-line bg-background-card overflow-hidden">
           <button
             type="button"
             onClick={() => setAdvancedOpen((o) => !o)}
             className={cn(
               "w-full flex items-center gap-2 px-4 py-3 text-left text-sm font-medium text-foreground-muted hover:bg-background-elevated hover:text-foreground transition-colors",
-              "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             )}
             aria-expanded={advancedOpen}
             aria-controls="viz-advanced-content"
@@ -588,7 +615,7 @@ export function VisualizationTabs({
             ) : (
               <ChevronRight className="h-4 w-4 shrink-0" />
             )}
-            Advanced ({advanced.length}) — for users familiar with game theory
+            Advanced ({advanced.length}), for users familiar with game theory
           </button>
           <div
             id="viz-advanced-content"

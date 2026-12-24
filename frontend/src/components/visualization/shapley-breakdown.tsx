@@ -178,9 +178,11 @@ export function ShapleyBreakdown({
                 outerRadius={80}
                 innerRadius={40}
                 paddingAngle={2}
+                // On screen the names are in the bars and the list below; here they would be cut off
                 label={({ name, percent }) =>
-                  `${name} ${formatDisplayPercent(percent ?? 0)}`
+                  printMode ? `${name} ${formatDisplayPercent(percent ?? 0)}` : formatDisplayPercent(percent ?? 0)
                 }
+                fontSize={printMode ? undefined : 13}
                 labelLine={false}
               >
                 {pieData.map((_, i) => (

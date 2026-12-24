@@ -1,16 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { motion, useScroll, useTransform, useMotionValueEvent } from "framer-motion";
+import { useReducedMotion, useScroll, useMotionValueEvent } from "framer-motion";
 import { cn } from "@/lib/utils";
-import type { ClassificationResult } from "@/types/analysis";
 
 interface StickyNavProps {
-  classification?: ClassificationResult;
-  confidence?: number;
-  onSectionClick?: (sectionId: number) => void;
-  /** When false, What-if section is hidden and nav item is omitted */
+  /** When false, the sliders section is hidden and its nav item is omitted */
   showWhatIf?: boolean;
+  left?: React.ReactNode;
+  right?: React.ReactNode;
 }
 
 const ALL_SECTIONS = [
@@ -20,84 +18,66 @@ const ALL_SECTIONS = [
   { id: 4, label: "Adjust assumptions" },
 ];
 
-export function StickyNav({ classification, confidence, onSectionClick, showWhatIf = true }: StickyNavProps) {
+/** Takes over from the page header once that has scrolled away. */
+export function StickyNav({ showWhatIf = true, left, right }: StickyNavProps) {
   const sections = React.useMemo(
     () => (showWhatIf ? ALL_SECTIONS : ALL_SECTIONS.filter((s) => s.id !== 4)),
     [showWhatIf]
   );
   const [activeSection, setActiveSection] = React.useState(1);
-  const { scrollY } = useScroll();
-  const headerOpacity = useTransform(scrollY, [0, 80], [0, 1]);
-  const headerY = useTransform(scrollY, [0, 80], [-12, 0]);
   const [navVisible, setNavVisible] = React.useState(false);
+  const reducedMotion = useReducedMotion();
+  const { scrollY } = useScroll();
   useMotionValueEvent(scrollY, "change", (v) => setNavVisible(v > 60));
 
   React.useEffect(() => {
-    const observers: IntersectionObserver[] = [];
-    const sectionElements = sections.map((s) =>
-      document.getElementById(`section-${s.id}`)
-    ).filter(Boolean);
-
-    if (sectionElements.length === 0) return;
-
-    const callback = (entries: IntersectionObserverEntry[]) => {
-      entries.forEach((entry) => {
-        if (entry.isIntersecting) {
-          const id = entry.target.id.replace("section-", "");
-          setActiveSection(Number(id));
-        }
-      });
-    };
-
-    const observer = new IntersectionObserver(callback, {
-      threshold: 0.3,
-      rootMargin: "-100px 0px -60% 0px",
-    });
-
-    sectionElements.forEach((el) => {
+    // The active section is the one crossing a line 30% down the screen, however tall it is
+    const observer = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (entry.isIntersecting) setActiveSection(Number(entry.target.id.replace("section-", "")));
+        });
+      },
+      { rootMargin: "-30% 0px -69% 0px" }
+    );
+    sections.forEach((s) => {
+      const el = document.getElementById(`section-${s.id}`);
       if (el) observer.observe(el);
     });
-    observers.push(observer);
-
-    return () => {
-      observers.forEach((obs) => obs.disconnect());
-    };
+    return () => observer.disconnect();
   }, [sections]);
 
-  const handleSectionClick = (id: number) => {
-    const element = document.getElementById(`section-${id}`);
-    if (element) {
-      element.scrollIntoView({ behavior: "smooth", block: "start" });
-    }
-    onSectionClick?.(id);
-  };
+  if (!navVisible) return null;
 
   return (
-    <motion.div
-      style={{ opacity: headerOpacity, y: headerY }}
-      className="fixed top-0 left-0 right-0 z-40 pointer-events-none"
-    >
-      <div className={cn("bg-background/95 border-b border-line shadow-lg", navVisible ? "pointer-events-auto" : "pointer-events-none")}>
-        <div className="max-w-4xl mx-auto px-2 sm:px-4 py-2 sm:py-3 flex items-center justify-center gap-1 sm:gap-4 overflow-x-auto">
+    <nav aria-label="Sections of this analysis" className="fixed inset-x-0 top-0 z-40 border-b border-line bg-background">
+      <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:px-6 lg:px-8">
+        <div className="hidden shrink-0 md:block">{left}</div>
+        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-1 md:justify-center sm:gap-2">
           {sections.map((section) => (
             <button
               key={section.id}
               type="button"
-              onClick={() => handleSectionClick(section.id)}
+              onClick={() =>
+                document
+                  .getElementById(`section-${section.id}`)
+                  ?.scrollIntoView({ behavior: reducedMotion ? "auto" : "smooth", block: "start" })
+              }
               className={cn(
-                "text-xs sm:text-sm font-medium transition-colors rounded-md px-2 py-1 whitespace-nowrap shrink-0",
+                "shrink-0 whitespace-nowrap rounded-md px-2 py-1 text-sm font-medium transition-colors",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 activeSection === section.id
-                  ? "text-primary bg-primary/10"
-                  : "text-foreground-muted hover:text-foreground hover:bg-background-elevated"
+                  ? "bg-background-elevated text-foreground"
+                  : "text-foreground-muted hover:text-foreground"
               )}
-              aria-label={`Go to ${section.label}`}
               aria-current={activeSection === section.id ? "true" : undefined}
             >
               {section.label}
             </button>
           ))}
         </div>
+        <div className="shrink-0">{right}</div>
       </div>
-    </motion.div>
+    </nav>
   );
 }

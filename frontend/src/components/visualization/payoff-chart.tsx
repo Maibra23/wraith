@@ -64,6 +64,8 @@ export function PayoffChart({
   }));
 
   const theme = chartTheme(printMode);
+  // Recharts drops labels that don't fit; on screen a few long ones wrap instead
+  const wrapLabels = !printMode && data.length <= 6 && data.some((d) => String(d.name).length > 16);
 
   if (data.length === 0) {
     const EmptyWrapper = printMode ? "div" : GlassCard;
@@ -80,12 +82,13 @@ export function PayoffChart({
 
   return (
     <ChartWrapper className={cn("p-4", className)} style={chartWrapperStyle}>
-      <ResponsiveContainer width="100%" height={280}>
+      <ResponsiveContainer width="100%" height={wrapLabels ? 320 : 280}>
         <BarChart data={data} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
           <CartesianGrid strokeDasharray="3 3" stroke={theme.grid} />
           <XAxis
             dataKey="name"
-            tick={{ fill: theme.tick, fontSize: 12 }}
+            tick={{ fill: theme.tick, fontSize: 12, ...(wrapLabels && { width: 72 }) }}
+            {...(wrapLabels && { interval: 0, height: 64 })}
             stroke={theme.axis}
           />
           {/* Always include 0: otherwise a bar of -50 is drawn as a stub hanging from -48 */}

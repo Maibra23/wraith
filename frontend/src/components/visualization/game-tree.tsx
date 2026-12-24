@@ -257,23 +257,23 @@ function Tooltip({ t, printMode }: { t: TipState; printMode?: boolean }) {
     >
       <div className="flex items-start gap-2 mb-2">
         <span
-          className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-mono font-bold leading-tight"
+          className="shrink-0 rounded px-1.5 py-0.5 text-xs font-mono font-bold leading-tight"
           style={{ color: t.codeColor, background: `color-mix(in srgb, ${t.codeColor} 13%, transparent)` }}
         >
           {t.code}
         </span>
-        <span className={cn("min-w-0 text-[11px] font-medium leading-snug break-words", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
+        <span className={cn("min-w-0 text-xs font-medium leading-snug break-words", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
           {t.title}
         </span>
       </div>
 
       {t.lines.map((line, i) => (
-        <p key={i} className={cn("text-[10px] leading-relaxed mt-0.5", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>{line}</p>
+        <p key={i} className={cn("text-xs leading-relaxed mt-0.5", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>{line}</p>
       ))}
 
       {t.prob != null && (
         <div className="mt-2.5">
-          <div className={cn("flex justify-between text-[9px] mb-1", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
+          <div className={cn("flex justify-between text-xs mb-1", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
             <span>Posterior confidence</span>
             <span className="font-mono">{Math.round(t.prob * 100)}%</span>
           </div>
@@ -290,7 +290,7 @@ function Tooltip({ t, printMode }: { t: TipState; printMode?: boolean }) {
       )}
 
       {t.isEq && (
-        <div className={cn("mt-2 flex items-center gap-1.5 text-[9px] font-semibold", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined}>
+        <div className={cn("mt-2 flex items-center gap-1.5 text-xs font-semibold", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined}>
           <span className="text-[8px]">&#9670;</span>
           <span>Equilibrium path</span>
         </div>
@@ -329,7 +329,9 @@ const ZOOM_MAX = 3.0;
 const ZOOM_STEP = 0.25;
 
 export function GameTree({ nodes, edges, payoffOrder, note, className, printMode = false }: GameTreeProps) {
-  const { laid, svgW, svgH } = React.useMemo(() => buildLayout(nodes, edges), [nodes, edges]);
+  const { laid, svgW, svgH: printH } = React.useMemo(() => buildLayout(nodes, edges), [nodes, edges]);
+  // On screen the drawing ends just below the lowest node; the PDF keeps its old height
+  const svgH = printMode ? printH : Math.max(...laid.map((n) => n.y), 0) + NODE_H;
 
   const nodeMap = React.useMemo(() => {
     const m = new Map<string, LayoutNode>();
@@ -344,10 +346,12 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
     const m = new Map<string, string>();
     let i = 0;
     for (const n of nodes) {
-      if (n.player && !m.has(n.player)) m.set(n.player, colors.players[i++ % colors.players.length]);
+      // On screen a chance move is not a player and takes no player colour
+      if (!printMode && n.player === "Chance") m.set(n.player, colors.chance);
+      else if (n.player && !m.has(n.player)) m.set(n.player, colors.players[i++ % colors.players.length]);
     }
     return m;
-  }, [nodes, colors]);
+  }, [nodes, colors, printMode]);
 
   const [tip, setTip] = React.useState<TipState | null>(null);
 
@@ -438,16 +442,23 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
 
   return (
     <Wrapper className={cn("p-4", className)} style={wrapperStyle}>
-      <div className="mb-2 space-y-0.5 text-[11px]" role="note">
+      <div className={cn("mb-2 space-y-0.5", printMode ? "text-[11px]" : "text-xs")} role="note">
         {payoffOrder && payoffOrder.length > 0 && (
           <p className={cn(!printMode && "text-foreground-muted")}>
             Leaves show payoffs as ({payoffOrder.join(", ")})
           </p>
         )}
-        <p className={cn(!printMode && "text-foreground-muted")}>
-          <span className={cn("font-medium", !printMode && "text-foreground")}>Thick line</span> = equilibrium play
-          {" \u00b7 "}thin solid line = best reply off that path{" \u00b7 "}dashed line = not chosen
-        </p>
+        {printMode ? (
+          <p>
+            <span className="font-medium" style={{ color: "#60a5fa" }}>Blue path</span> = equilibrium play
+            {" \u00b7 "}solid grey = best reply off that path{" \u00b7 "}dashed = not chosen
+          </p>
+        ) : (
+          <p className="text-foreground-muted">
+            <span className="font-medium text-foreground">Thick line</span> = equilibrium play
+            {" \u00b7 "}thin solid line = best reply off that path{" \u00b7 "}dashed line = not chosen
+          </p>
+        )}
         {note && <p className={cn("italic", !printMode && "text-foreground-muted")}>{note}</p>}
       </div>
 
@@ -464,7 +475,7 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
           </button>
           <button
             onClick={handleZoomReset}
-            className="h-7 px-2 flex items-center justify-center rounded-md border border-line bg-background-elevated text-foreground-muted hover:bg-accent hover:text-foreground transition-colors text-[10px] font-mono"
+            className="h-7 px-2 flex items-center justify-center rounded-md border border-line bg-background-elevated text-foreground-muted hover:bg-accent hover:text-foreground transition-colors text-xs font-mono"
             title="Reset zoom"
             aria-label="Reset zoom"
           >
@@ -478,7 +489,7 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
           >
             +
           </button>
-          <span className="text-[10px] text-foreground-muted ml-1.5">Scroll to zoom &middot; Drag to pan</span>
+          <span className={cn("text-foreground-muted ml-1.5", printMode ? "text-[10px]" : "text-xs")}>Scroll to zoom &middot; Drag to pan</span>
         </div>
       )}
 
@@ -522,8 +533,10 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
             const x1 = from.x, y1 = from.y + NODE_H / 2;
             const x2 = to.x,   y2 = to.y - NODE_H / 2;
 
-            // Action label at 60% (nearer the child, where siblings are spread out), belief at 80%
-            const ax = x1 + (x2 - x1) * 0.6, ay = y1 + (y2 - y1) * 0.6;
+            // Action label at 60% (nearer the child, where siblings are spread out), belief at 80%.
+            // Without a second label it moves further down, so long sibling labels stay apart.
+            const at = printMode || e.belief_label || e.probability != null ? 0.6 : 0.78;
+            const ax = x1 + (x2 - x1) * at, ay = y1 + (y2 - y1) * at;
             const bx = x1 + (x2 - x1) * 0.82, by = y1 + (y2 - y1) * 0.82;
 
             const hasBelief = !!e.belief_label;
@@ -752,7 +765,7 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
       {tip && <Tooltip t={tip} printMode={printMode} />}
 
       {needsZoom && zoom !== 1 && (
-        <p className="text-[10px] text-foreground-muted mt-1.5 text-center">
+        <p className={cn("text-foreground-muted mt-1.5 text-center", printMode ? "text-[10px]" : "text-xs")}>
           Viewing at {zoomPct}%. Click the percentage to reset.
         </p>
       )}

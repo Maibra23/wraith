@@ -5,6 +5,7 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ChevronDown, ClipboardCheck, RotateCcw } from "lucide-react";
+import { PlayerToken } from "@/components/visualization/payoff-board";
 import type { Reading, ReadingEntry } from "@/types/analysis";
 import { possessive } from "@/lib/player-names";
 
@@ -32,14 +33,23 @@ export function parseDraftNumber(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
-/** What the header claims about the numbers. It never says "from your text" about an inferred one. */
+const countNumbers = (n: number) => `${n} number${n === 1 ? "" : "s"}`;
+
+/** What the header claims about the numbers. It says "from your text" only about numbers recorded as such. */
 export function readingSummary(entries: ReadingEntry[]): string {
-  const inferred = entries.filter((e) => e.source === "inferred").length;
-  const written = entries.length - inferred;
-  if (inferred === 0) return `${written} numbers taken from your text`;
-  if (written === 0) return `${inferred} numbers inferred from your description`;
-  return `${written} numbers taken from your text, ${inferred} inferred`;
+  const count = (source: ReadingEntry["source"]) => entries.filter((e) => e.source === source).length;
+  const text = count("text");
+  const inferred = count("inferred");
+  const changed = count("changed");
+  if (text + inferred + changed < entries.length) return `${countNumbers(entries.length)} used for the answer`;
+  const parts: string[] = [];
+  if (text > 0) parts.push(`${countNumbers(text)} taken from your text`);
+  if (inferred > 0) parts.push(text > 0 ? `${inferred} inferred` : `${countNumbers(inferred)} inferred from your description`);
+  if (changed > 0) parts.push(parts.length > 0 ? `${changed} changed by you` : `${countNumbers(changed)} changed by you`);
+  return parts.join(", ");
 }
+
+const SOURCE_NOTES: Record<string, string> = { inferred: "inferred", changed: "changed by you" };
 
 function NumberCell({
   id,
@@ -47,6 +57,7 @@ function NumberCell({
   original,
   onChange,
   label,
+  source,
   disabled,
 }: {
   id: string;
@@ -54,23 +65,36 @@ function NumberCell({
   original: number;
   onChange: (id: string, value: string) => void;
   label: string;
+  source: ReadingEntry["source"];
   disabled: boolean;
 }) {
+  const noteId = React.useId();
   const parsed = parseDraftNumber(value);
   const changed = parsed !== null && parsed !== original;
+  const note = source ? SOURCE_NOTES[source] : undefined;
   return (
-    <input
-      aria-label={label}
-      inputMode="decimal"
-      value={value}
-      disabled={disabled}
-      onChange={(e) => onChange(id, e.target.value)}
-      className={cn(
-        "w-20 rounded-md border bg-transparent px-2 py-1 text-center text-sm tabular-nums",
-        "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        parsed === null ? "border-destructive/60" : changed ? "border-warning/70 text-warning" : "border-line"
+    <span className="inline-flex flex-col items-center gap-0.5">
+      <input
+        aria-label={label}
+        aria-describedby={note ? noteId : undefined}
+        aria-invalid={parsed === null}
+        inputMode="decimal"
+        value={value}
+        disabled={disabled}
+        onChange={(e) => onChange(id, e.target.value)}
+        className={cn(
+          "w-24 rounded-md border bg-background px-1 py-1 text-center font-mono text-sm tabular-nums max-sm:[td_&]:w-16",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          source === "inferred" && "border-dashed",
+          parsed === null ? "border-destructive" : changed ? "border-warning/70 text-warning" : "border-line-strong"
+        )}
+      />
+      {note && (
+        <span id={noteId} className="whitespace-nowrap text-xs text-foreground-muted">
+          {note}
+        </span>
       )}
-    />
+    </span>
   );
 }
 
@@ -112,16 +136,16 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-background-elevated transition-colors"
+        className="flex w-full items-center justify-between gap-3 rounded-2xl px-5 py-4 text-left hover:bg-background-elevated transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
       >
-        <span className="flex items-center gap-2">
-          <ClipboardCheck className="h-4 w-4 text-primary" />
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <ClipboardCheck className="h-4 w-4 text-foreground-muted" aria-hidden />
           <span className="font-medium text-foreground">Check our reading</span>
-          <span className="text-xs text-foreground-muted">
+          <span className="text-sm text-foreground-muted">
             {edited ? "Numbers corrected by you" : readingSummary(reading.entries)}
           </span>
         </span>
-        <ChevronDown className={cn("h-4 w-4 text-foreground-muted transition-transform", open && "rotate-180")} />
+        <ChevronDown aria-hidden className={cn("h-4 w-4 shrink-0 text-foreground-muted transition-transform", open && "rotate-180")} />
       </button>
 
       {open && (
@@ -146,30 +170,38 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
                       {matrix.row_player} ↓ / {matrix.col_player} →
                     </th>
                     {matrix.cols.map((c) => (
-                      <th key={c} className="px-2 py-1 text-center text-xs font-medium text-warning">{c}</th>
+                      <th key={c} className="px-2 py-1 text-center text-xs font-medium text-player-b">
+                        <PlayerToken player="b" />
+                        {c}
+                      </th>
                     ))}
                   </tr>
                 </thead>
                 <tbody>
                   {matrix.rows.map((r, i) => (
                     <tr key={r}>
-                      <th className="px-2 py-1 text-left text-xs font-medium text-blue-300/90">{r}</th>
+                      <th className="px-2 py-1 text-left text-xs font-medium text-player-a">
+                        <PlayerToken player="a" />
+                        {r}
+                      </th>
                       {matrix.cells[i].map((cell, j) => (
                         <td key={j} className="px-2 py-1">
-                          <div className="flex items-center gap-1">
+                          <div className="flex items-start gap-1">
                             <NumberCell
                               id={cell.p1}
                               value={draft[cell.p1] ?? ""}
                               original={byId[cell.p1]?.value ?? 0}
+                              source={byId[cell.p1]?.source}
                               onChange={setValue}
                               disabled={isCorrecting}
                               label={`${possessive(matrix.row_player)} payoff for ${r} and ${matrix.cols[j]}`}
                             />
-                            <span className="text-foreground-muted">,</span>
+                            <span className="pt-1 text-foreground-muted">,</span>
                             <NumberCell
                               id={cell.p2}
                               value={draft[cell.p2] ?? ""}
                               original={byId[cell.p2]?.value ?? 0}
+                              source={byId[cell.p2]?.source}
                               onChange={setValue}
                               disabled={isCorrecting}
                               label={`${possessive(matrix.col_player)} payoff for ${r} and ${matrix.cols[j]}`}
@@ -186,18 +218,16 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
 
           {Object.entries(groups).map(([group, entries]) => (
             <div key={group} className="space-y-2">
-              <h4 className="text-xs font-medium uppercase tracking-wide text-foreground-muted">{group}</h4>
+              <h4 className="text-sm font-semibold text-foreground">{group}</h4>
               <ul className="space-y-1.5">
                 {entries.map((e) => (
                   <li key={e.id} className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-foreground">
-                      {e.label}
-                      {e.source === "inferred" && <span className="ml-2 text-xs text-warning">inferred</span>}
-                    </span>
+                    <span className="text-sm text-foreground">{e.label}</span>
                     <NumberCell
                       id={e.id}
                       value={draft[e.id] ?? ""}
                       original={e.value}
+                      source={e.source}
                       onChange={setValue}
                       disabled={isCorrecting}
                       label={e.label}

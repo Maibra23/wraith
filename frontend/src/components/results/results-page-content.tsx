@@ -3,10 +3,11 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { motion, useInView, AnimatePresence } from "framer-motion";
+import { motion, useInView, useReducedMotion } from "framer-motion";
 import { Container } from "@/components/layout/container";
-import { RecommendationCard } from "@/components/results/recommendation-card";
-import { GameTypeBadge } from "@/components/results/game-type-badge";
+import { Header } from "@/components/layout/header";
+import { RecommendationDetails, Verdict } from "@/components/results/recommendation-card";
+import { formatGameType } from "@/components/results/game-type-badge";
 import { ExplanationPanel } from "@/components/results/explanation-panel";
 import { AssumptionSliders } from "@/components/results/assumption-sliders";
 import { ReadingPanel } from "@/components/results/reading-panel";
@@ -39,8 +40,7 @@ import {
 } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 import type { AnalysisResult, EquilibriumResult } from "@/types/analysis";
-import { sectionReveal, fadeIn, heroEntrance, highlightPulse } from "@/lib/animations";
-import { GlassCard } from "@/components/ui/glass-card";
+import { sectionReveal, highlightPulse } from "@/lib/animations";
 import { ArrowLeft, AlertTriangle, X } from "lucide-react";
 
 interface ResultsPageContentProps {
@@ -133,6 +133,29 @@ function getCompatInfo(gameType: string): CompatInfo {
   };
 }
 
+/**
+ * How many equilibria the solver found, for the line above the verdict. Null when a count would
+ * mislead: other solution types have no count, and group games list the same outcome once per person.
+ */
+function countEquilibria(solution: AnalysisResult["solution"], solverType?: string): number | null {
+  const { equilibrium } = solution;
+  if (solverType === "llm_fallback" || !["nash", "minimax"].includes(equilibrium?.type ?? "")) return null;
+  if (Object.keys(equilibrium.strategies ?? {}).length !== 2) return null;
+  return 1 + (solution.other_equilibria?.length ?? 0);
+}
+
+function BackLink() {
+  return (
+    <Link
+      href="/"
+      className="focus-ring flex items-center gap-1.5 rounded-sm text-sm text-foreground-muted no-underline transition-colors hover:text-foreground"
+    >
+      <ArrowLeft className="h-4 w-4" aria-hidden />
+      New situation
+    </Link>
+  );
+}
+
 /** Wrapper that animates children when scrolled into view */
 function RevealSection({
   children,
@@ -143,6 +166,9 @@ function RevealSection({
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
   const isInView = useInView(ref, { once: true, margin: "-60px" });
+  const reducedMotion = useReducedMotion();
+
+  if (reducedMotion) return <div className={className}>{children}</div>;
 
   return (
     <motion.div
@@ -167,6 +193,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
   const [highlightRecommendation, setHighlightRecommendation] = React.useState(false);
   const [highlightedEquilibrium, setHighlightedEquilibrium] = React.useState<EquilibriumResult | null>(null);
   const [warningsDismissed, setWarningsDismissed] = React.useState(false);
+  const reducedMotion = useReducedMotion();
 
   // Track previous equilibrium for comparison overlay
   const [previousEquilibrium, setPreviousEquilibrium] =
@@ -287,7 +314,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
           </div>
         </TooltipTrigger>
         <TooltipContent side="bottom" className="max-w-xs">
-          <p className="text-xs">Export or share results (PDF, JSON, Markdown)</p>
+          <p className="text-xs">Export results (PDF, JSON)</p>
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
@@ -295,20 +322,19 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background">
-        <div className="fixed top-4 left-4 z-50 pointer-events-auto">
-          <Button variant="ghost" size="icon" asChild>
-            <Link href="/" aria-label="Back to home">
-              <ArrowLeft className="h-5 w-5" />
-            </Link>
-          </Button>
-        </div>
-        <main className="pt-12">
-          <Container className="py-8 max-w-4xl mx-auto space-y-6 pt-14">
-            <Skeleton className="h-48 w-full rounded-2xl" />
-            <Skeleton className="h-64 w-full rounded-2xl" />
-            <Skeleton className="h-40 w-full rounded-2xl" />
-            <Skeleton className="h-32 w-full rounded-2xl" />
+      <div className="min-h-screen bg-background board-grid">
+        <Header>
+          <BackLink />
+        </Header>
+        <main aria-busy="true">
+          <Container className="pt-8 pb-16 sm:pt-12">
+            <p role="status" className="sr-only">Loading the analysis</p>
+            <Skeleton className="mx-auto h-48 w-full max-w-2xl rounded-2xl" />
+            <div className="mx-auto mt-12 max-w-5xl space-y-6">
+              <Skeleton className="h-64 w-full rounded-2xl" />
+              <Skeleton className="h-40 w-full rounded-2xl" />
+              <Skeleton className="h-32 w-full rounded-2xl" />
+            </div>
           </Container>
         </main>
       </div>
@@ -318,10 +344,13 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
   if (error) {
     const isExpired = error === "This analysis has expired. Please run a new analysis.";
     return (
-      <div className="min-h-screen bg-background">
-        <main className="pt-12">
-          <Container className="py-12 max-w-md mx-auto text-center space-y-4">
-            <p className="text-foreground-muted">{error}</p>
+      <div className="min-h-screen bg-background board-grid">
+        <Header>
+          <BackLink />
+        </Header>
+        <main>
+          <Container className="py-20 text-center space-y-5">
+            <h1 className="mx-auto max-w-md text-xl font-semibold text-foreground">{error}</h1>
             <div className="flex flex-wrap justify-center gap-2">
               {isExpired ? (
                 <Button asChild>
@@ -375,215 +404,167 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
       Object.fromEntries(data.players.map((p) => [p.id, p.name ?? p.id])) :
       undefined;
 
+  const paramCount = Object.keys(interactive_params).length;
+  const compat = getCompatInfo(classification.primary_classification);
+  const equilibriumCount = countEquilibria(solution, metadata.solver_type);
+
   return (
-    <div className="min-h-screen bg-background">
-      {/* Sticky navigation header; hide What-if nav item when no adjustable params */}
-      <StickyNav
-        classification={classification}
-        confidence={classification.confidence}
-        showWhatIf={Object.keys(interactive_params).length > 0}
-      />
+    <div className="min-h-screen bg-background board-grid">
+      <Header>
+        <BackLink />
+        {exportButton}
+      </Header>
+      <StickyNav showWhatIf={paramCount > 0} left={<BackLink />} right={exportButton} />
 
-      {/* Floating controls: back + export */}
-      <div className="fixed top-4 left-4 right-4 z-50 flex items-center justify-between pointer-events-none">
-        <div className="pointer-events-auto">
-          <Button variant="ghost" size="icon" asChild>
-            <Link href="/" aria-label="Back to home">
-              <ArrowLeft className="h-5 w-5" />
-            </Link>
-          </Button>
-        </div>
-        <div className="pointer-events-auto">{exportButton}</div>
-      </div>
-
-      {/* Dismissible warnings banner at top */}
-      {warnings.length > 0 && !warningsDismissed && (
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -20 }}
-          className="fixed top-16 left-4 right-4 z-30 max-w-4xl mx-auto"
-        >
-          <div className="bg-warning/10 border border-warning/30 rounded-lg p-4 shadow-lg">
-            <div className="flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" />
-              <div className="flex-1 min-w-0">
-                <h3 className="text-sm font-semibold text-warning mb-1">
-                  Analysis Warnings
-                </h3>
-                <ul className="space-y-1">
-                  {warnings.slice(0, 2).map((w, i) => (
-                    <li key={i} className="text-xs text-foreground-muted">
-                      {w}
-                    </li>
-                  ))}
-                  {warnings.length > 2 && (
-                    <li className="text-xs text-warning">
-                      +{warnings.length - 2} more
-                    </li>
-                  )}
-                </ul>
+      <main>
+        <Container className="pt-8 pb-16 sm:pt-12">
+          {warnings.length > 0 && !warningsDismissed && (
+            <div className="mx-auto mb-10 max-w-3xl rounded-2xl border border-warning/40 bg-background-card p-4">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" aria-hidden />
+                <div className="flex-1 min-w-0">
+                  <h2 className="text-sm font-semibold text-warning mb-1">Analysis Warnings</h2>
+                  <ul className="space-y-1 text-sm text-foreground-muted">
+                    {warnings.slice(0, 2).map((w, i) => (
+                      <li key={i}>{w}</li>
+                    ))}
+                    {warnings.length > 2 && <li className="text-warning">+{warnings.length - 2} more</li>}
+                  </ul>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setWarningsDismissed(true)}
+                  className="focus-ring shrink-0 rounded-md p-1 text-foreground-muted transition-colors hover:text-foreground"
+                  aria-label="Dismiss warnings"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                onClick={() => setWarningsDismissed(true)}
-                className="shrink-0 p-1 hover:bg-warning/20 rounded transition-colors"
-                aria-label="Dismiss warnings"
-              >
-                <X className="h-4 w-4 text-warning" />
-              </button>
             </div>
-          </div>
-        </motion.div>
-      )}
+          )}
 
-      <main className="pt-14 sm:pt-12">
-        <AnimatePresence mode="wait">
-          <motion.div
-            key="content"
-            initial="hidden"
-            animate="visible"
-            variants={fadeIn}
-          >
-            <Container className="py-8 max-w-4xl mx-auto space-y-10 pt-14 scroll-mt-20">
-              <h1 className="text-lg sm:text-xl font-semibold text-foreground mb-2">
-                Analysis Results
-              </h1>
+          {/* Section 1: the verdict */}
+          <section id="section-1" className="scroll-mt-20" aria-label="Recommendation">
+            <p className="mb-5 text-center font-mono text-[12.5px] uppercase tracking-[1.5px] text-foreground-muted">
+              {formatGameType(classification.primary_classification)}
+              {equilibriumCount != null &&
+                ` · ${equilibriumCount} ${equilibriumCount === 1 ? "equilibrium" : "equilibria"}`}
+            </p>
+            <motion.div
+              animate={highlightRecommendation && !reducedMotion ? "highlight" : "initial"}
+              variants={highlightPulse}
+            >
+              <Verdict
+                recommendation={solution.recommended_strategy}
+                outcome={solution.expected_outcome}
+                confidence={classification.confidence}
+                isVerified={metadata.verification_passed}
+                verificationStatus={metadata.verification_status}
+                verificationScope={metadata.verification_scope}
+                solverType={metadata.solver_type}
+                solverNote={metadata.solver_note}
+                equilibrium={solution.equilibrium}
+                equilibriumNote={solution.equilibrium_note}
+                playerLabels={playerLabels}
+                onEquilibriumHover={setHighlightedEquilibrium}
+                gameType={classification.primary_classification}
+                classificationReasoning={classification.reasoning}
+              />
+            </motion.div>
+          </section>
 
-              {/* Section 1: Recommendation (full-width hero) */}
-              <RevealSection>
-                <div id="section-1" className="scroll-mt-24 sm:scroll-mt-20">
-                  <h2 className="text-lg font-semibold text-foreground mb-2 flex items-center gap-2">
-                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>1</span>
-                    Recommendation
-                  </h2>
-                  <div className="flex items-center gap-3 mb-4">
-                    <GameTypeBadge
-                      gameType={classification.primary_classification}
-                      confidence={classification.confidence}
-                      description={classification.reasoning}
-                    />
-                  </div>
-                  <motion.div
-                    animate={highlightRecommendation ? "highlight" : "initial"}
-                    variants={highlightPulse}
-                  >
-                    <RecommendationCard
-                      recommendation={solution.recommended_strategy}
-                      outcome={solution.expected_outcome}
-                      confidence={classification.confidence}
-                      isVerified={metadata.verification_passed}
-                      verificationStatus={metadata.verification_status}
-                      verificationScope={metadata.verification_scope}
-                      solverType={metadata.solver_type}
-                      solverNote={metadata.solver_note}
-                      equilibrium={solution.equilibrium}
-                      caveats={metadata.explanation_stale ? undefined : explanation.caveats}
-                      playerLabels={playerLabels}
-                      onEquilibriumHover={setHighlightedEquilibrium}
-                      otherEquilibria={solution.other_equilibria}
-                      equilibriumNote={solution.equilibrium_note}
-                    />
-                  </motion.div>
+          {/* Section 2: board, then the reading and the details, then the other charts */}
+          <section id="section-2" className="mx-auto mt-12 max-w-5xl scroll-mt-20" aria-labelledby="section-visualizations">
+            <h2 id="section-visualizations" className="mb-5 scroll-mt-20 rounded-sm text-center text-lg font-semibold text-foreground">
+              Visualizations
+              {vizCount != null && vizCount.total > 1 && (
+                <span className="ml-2 text-sm font-normal text-foreground-muted">
+                  ({vizCount.visible} of {vizCount.total})
+                </span>
+              )}
+            </h2>
+            <VisualizationTabs
+              data={visualization}
+              equilibrium={solution.equilibrium}
+              highlightedEquilibrium={highlightedEquilibrium}
+              onCountChange={handleVizCountChange}
+              afterPrimary={
+                <>
                   {data.reading && data.reading.entries.length > 0 && (
                     <ReadingPanel
-                      className="mt-4"
                       reading={data.reading}
                       onCorrect={handleCorrectReading}
                       isCorrecting={correcting}
                       edited={metadata.reading_edited}
                     />
                   )}
-                </div>
-              </RevealSection>
-
-              {/* Section 2: Visualizations (full-width) */}
-              <RevealSection>
-                <div id="section-2" className="scroll-mt-24 sm:scroll-mt-20">
-                  <h2 id="section-visualizations" className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>2</span>
-                    Visualizations
-                    {vizCount != null && vizCount.total > 1 && (
-                      <span className="text-sm font-normal text-foreground-muted">
-                        ({vizCount.visible} of {vizCount.total})
-                      </span>
-                    )}
-                  </h2>
-                  <section aria-labelledby="section-visualizations">
-                    <VisualizationTabs
-                      data={visualization}
-                      equilibrium={solution.equilibrium}
-                      highlightedEquilibrium={highlightedEquilibrium}
-                      onCountChange={handleVizCountChange}
-                    />
-                  </section>
-                </div>
-              </RevealSection>
-
-              {/* Section 3: Explanation (6 parts + Assumptions) */}
-              <RevealSection>
-                <div id="section-3" className="scroll-mt-24 sm:scroll-mt-20">
-                  <h2 id="section-explanation" className="text-lg font-semibold text-foreground mb-4 flex items-center gap-2">
-                    <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold" aria-hidden>3</span>
-                    Explanation
-                  </h2>
-                  {metadata.explanation_stale && (
-                    <p className="mb-3 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-warning">
-                      This explanation was written for the numbers before your correction. The
-                      recommendation and charts above use your corrected numbers.
-                    </p>
-                  )}
-                  <ExplanationPanel
-                    summary={explanation.summary}
-                    action={explanation.action}
-                    opponent_perspective={explanation.opponent_perspective}
-                    outcome={explanation.outcome}
-                    insights={explanation.insights}
-                    caveats={explanation.caveats}
-                    assumptions={explanation.assumptions}
+                  <RecommendationDetails
+                    outcome={solution.expected_outcome}
+                    confidence={classification.confidence}
+                    equilibrium={solution.equilibrium}
+                    otherEquilibria={solution.other_equilibria}
+                    caveats={metadata.explanation_stale ? undefined : explanation.caveats}
+                    playerLabels={playerLabels}
+                    showVizLink={visualization.length > 0}
                   />
-                </div>
-              </RevealSection>
+                </>
+              }
+            />
+          </section>
 
-              {/* Section 4: Adjust assumptions — only when backend provides interactive params */}
-              {Object.keys(interactive_params).length > 0 && (
-                <RevealSection>
-                  <div id="section-4" className="scroll-mt-24 sm:scroll-mt-20">
-                    {(() => {
-                      const compat = getCompatInfo(classification.primary_classification);
-                      return (
-                        <>
-                          <h2 className="text-lg font-semibold text-foreground mb-2 flex flex-wrap items-center gap-2">
-                            <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-primary/10 text-primary text-xs font-bold">4</span>
-                            Adjust assumptions
-                            <span className="text-xs font-normal text-primary bg-primary/10 rounded-full px-2 py-0.5">
-                              {Object.keys(interactive_params).length} parameter{Object.keys(interactive_params).length !== 1 ? "s" : ""}
-                            </span>
-                            <span className={`text-xs font-medium ${compat.badgeColor}`}>
-                              {compat.badge}
-                            </span>
-                          </h2>
-                          <p className="text-sm text-foreground-muted mb-4">
-                            Move the sliders, then click Re-analyze to see how the outcome changes.
-                          </p>
-                        </>
-                      );
-                    })()}
-                    <AssumptionSliders
-                      key={data.analysis_id}
-                      parameters={interactive_params}
-                      onRefine={handleRefine}
-                      isRefining={refining}
-                      previousEquilibrium={previousEquilibrium}
-                      currentEquilibrium={solution.equilibrium}
-                      sessionId={sessionId}
-                    />
-                  </div>
-                </RevealSection>
+          {/* Section 3: Explanation (6 parts + Assumptions) */}
+          <RevealSection className="mx-auto mt-14 max-w-5xl">
+            <section id="section-3" className="scroll-mt-20" aria-labelledby="section-explanation">
+              <h2 id="section-explanation" className="mb-4 text-lg font-semibold text-foreground">
+                Explanation
+              </h2>
+              {metadata.explanation_stale && (
+                <p className="mb-3 rounded-lg border border-warning/40 bg-background-card px-4 py-3 text-sm text-warning">
+                  This explanation was written for the numbers before your correction. The
+                  recommendation and charts above use your corrected numbers.
+                </p>
               )}
+              <ExplanationPanel
+                summary={explanation.summary}
+                action={explanation.action}
+                opponent_perspective={explanation.opponent_perspective}
+                outcome={explanation.outcome}
+                insights={explanation.insights}
+                caveats={explanation.caveats}
+                assumptions={explanation.assumptions}
+              />
+            </section>
+          </RevealSection>
 
-            </Container>
-          </motion.div>
-        </AnimatePresence>
+          {/* Section 4: only when the backend provides interactive params */}
+          {paramCount > 0 && (
+            <RevealSection className="mx-auto mt-14 max-w-5xl">
+              <section id="section-4" className="scroll-mt-20" aria-labelledby="section-assumptions">
+                <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <h2 id="section-assumptions" className="text-lg font-semibold text-foreground">
+                    Adjust assumptions
+                  </h2>
+                  <span className="rounded-full border border-line-strong px-2 py-0.5 text-xs text-foreground-muted">
+                    {paramCount} parameter{paramCount !== 1 ? "s" : ""}
+                  </span>
+                  <span className={`text-xs font-medium ${compat.badgeColor}`}>{compat.badge}</span>
+                </div>
+                <p className="mb-4 text-sm text-foreground-muted">
+                  Move the sliders, then click Re-analyze to see how the outcome changes.
+                </p>
+                <AssumptionSliders
+                  key={data.analysis_id}
+                  parameters={interactive_params}
+                  onRefine={handleRefine}
+                  isRefining={refining}
+                  previousEquilibrium={previousEquilibrium}
+                  currentEquilibrium={solution.equilibrium}
+                  sessionId={sessionId}
+                />
+              </section>
+            </RevealSection>
+          )}
+        </Container>
       </main>
     </div>
   );

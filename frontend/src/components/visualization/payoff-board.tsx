@@ -22,7 +22,8 @@ export interface PayoffBoardProps {
 const A = "var(--player-a)";
 const B = "var(--player-b)";
 
-function Token({ player }: { player: "a" | "b" }) {
+/** Circle for the row player, square for the column player, so colour is never the only sign. */
+export function PlayerToken({ player }: { player: "a" | "b" }) {
   return (
     <span
       aria-hidden="true"
@@ -48,29 +49,28 @@ export function PayoffBoard({ rows, cols, cells, marks = [], player1Label, playe
       <div className="overflow-x-auto px-2 py-2">
         <table
           className={cn(
-            "mx-auto border-separate [border-spacing:var(--gap)]",
+            "mx-auto -mt-[var(--gap)] border-separate [border-spacing:var(--gap)]",
             small ? "[--gap:10px]" : "[--gap:20px] sm:[--gap:34px]",
           )}
         >
           <caption className="sr-only">
             Payoffs for {player1Label} (rows) and {player2Label} (columns). Each cell lists {player1Label} first.
           </caption>
-          <thead>
+          {/* One row group: a separate thead would double the gap above the first row */}
+          <tbody>
             <tr>
               <td />
               {cols.map((c) => (
                 <th key={c} scope="col" className="max-w-[220px] px-1 align-bottom text-sm font-semibold sm:text-base" style={{ color: B }}>
-                  <Token player="b" />
+                  <PlayerToken player="b" />
                   {player2Label}: {c}
                 </th>
               ))}
             </tr>
-          </thead>
-          <tbody>
             {rows.map((r, i) => (
               <tr key={r}>
                 <th scope="row" className="max-w-[180px] text-left text-sm font-semibold sm:text-base" style={{ color: A }}>
-                  <Token player="a" />
+                  <PlayerToken player="a" />
                   {player1Label}: {r}
                 </th>
                 {cols.map((c, j) => {
