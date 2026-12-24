@@ -32,6 +32,15 @@ export function parseDraftNumber(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** What the header claims about the numbers. It never says "from your text" about an inferred one. */
+export function readingSummary(entries: ReadingEntry[]): string {
+  const inferred = entries.filter((e) => e.source === "inferred").length;
+  const written = entries.length - inferred;
+  if (inferred === 0) return `${written} numbers taken from your text`;
+  if (written === 0) return `${inferred} numbers inferred from your description`;
+  return `${written} numbers taken from your text, ${inferred} inferred`;
+}
+
 function NumberCell({
   id,
   value,
@@ -109,7 +118,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
           <ClipboardCheck className="h-4 w-4 text-primary" />
           <span className="font-medium text-foreground">Check our reading</span>
           <span className="text-xs text-foreground-muted">
-            {edited ? "Numbers corrected by you" : `${reading.entries.length} numbers taken from your text`}
+            {edited ? "Numbers corrected by you" : readingSummary(reading.entries)}
           </span>
         </span>
         <ChevronDown className={cn("h-4 w-4 text-foreground-muted transition-transform", open && "rotate-180")} />
@@ -118,7 +127,10 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
       {open && (
         <div className="space-y-5 border-t border-zinc-800/60 px-5 py-4">
           <p className="text-sm text-foreground-muted">
-            The answer is computed from these numbers. If one doesn&apos;t match your situation, change it
+            The answer is computed from these numbers.
+            {reading.entries.some((e) => e.source === "inferred") &&
+              " The ones marked inferred are not written in your text. They were worked out or chosen from your description, so check those first."}{" "}
+            If one doesn&apos;t match your situation, change it
             and re-solve. This is instant and doesn&apos;t use the AI again.
           </p>
 
@@ -178,7 +190,10 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
               <ul className="space-y-1.5">
                 {entries.map((e) => (
                   <li key={e.id} className="flex items-center justify-between gap-3">
-                    <span className="text-sm text-foreground">{e.label}</span>
+                    <span className="text-sm text-foreground">
+                      {e.label}
+                      {e.source === "inferred" && <span className="ml-2 text-xs text-amber-300">inferred</span>}
+                    </span>
                     <NumberCell
                       id={e.id}
                       value={draft[e.id] ?? ""}

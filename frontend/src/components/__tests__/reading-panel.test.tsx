@@ -1,5 +1,5 @@
 import { render, screen, fireEvent } from '@testing-library/react'
-import { ReadingPanel, parseDraftNumber } from '../results/reading-panel'
+import { ReadingPanel, parseDraftNumber, readingSummary } from '../results/reading-panel'
 import { summarizeOutcome } from '../results/recommendation-card'
 import type { Reading } from '@/types/analysis'
 
@@ -27,6 +27,12 @@ function openPanel(onCorrect = jest.fn()) {
 }
 
 describe('ReadingPanel', () => {
+  it('never says an inferred number came from the text', () => {
+    const inferred = reading.entries.map((e) => ({ ...e, source: 'inferred' as const }))
+    expect(readingSummary(inferred)).toBe('5 numbers inferred from your description')
+    expect(readingSummary([...inferred.slice(0, 2), ...reading.entries.slice(2)])).toBe('3 numbers taken from your text, 2 inferred')
+  })
+
   it('is collapsed until opened and says how many numbers were read', () => {
     render(<ReadingPanel reading={reading} onCorrect={jest.fn()} isCorrecting={false} />)
     expect(screen.getByText('5 numbers taken from your text')).toBeInTheDocument()

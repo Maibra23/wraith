@@ -355,6 +355,9 @@ class ReadingEntry(BaseModel):
     group: str = Field(..., description="Section the number belongs to (Payoffs, Group payoff rule, ...)")
     label: str = Field(..., description="What the number means, in plain words")
     value: float = Field(..., description="The number as read")
+    source: Literal["text", "inferred"] = Field(
+        "text", description="'text' when the number is written in the scenario, else 'inferred'"
+    )
 
 
 class ReadingCell(BaseModel):

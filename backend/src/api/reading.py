@@ -6,7 +6,8 @@ entry ids (see `apply_reading_values`) and the game is re-solved without another
 
 from __future__ import annotations
 
-from typing import Dict, List, Optional, Tuple
+import re
+from typing import Dict, List, Optional, Set, Tuple
 
 from backend.src.llm.prompts.audit import audit_entries
 from backend.src.models.game import GameContext
@@ -56,6 +57,14 @@ def _payoff_matrix(context: GameContext) -> Optional[ReadingMatrix]:
     return ReadingMatrix(row_player=labels[p1], col_player=labels[p2], rows=rows, cols=cols, cells=cells)
 
 
+_NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+
+
+def _numbers_in(text: str) -> Set[float]:
+    """Every number written with digits in the scenario ("$1,200" gives 1200.0)."""
+    return {float(m.replace(",", "")) for m in _NUMBER.findall(text or "")}
+
+
 def _group_and_label(context: GameContext, entry_id: str, description: str) -> Tuple[str, str]:
     labels = _labels(context)
     if entry_id.startswith("P") and entry_id[1:].isdigit():
@@ -80,10 +89,13 @@ def build_reading(context: Optional[GameContext]) -> Optional[Reading]:
     """Every number the parse extracted, grouped and labeled for the user, or None if there are none."""
     if context is None:
         return None
+    written = _numbers_in(getattr(context, "raw_scenario", "") or "")
     entries = []
     for entry_id, description, value in audit_entries(context)[:MAX_ENTRIES]:
         group, label = _group_and_label(context, entry_id, description)
-        entries.append(ReadingEntry(id=entry_id, group=group, label=label, value=float(value)))
+        # A loss is written without its sign ("I lose 40"), so compare magnitudes.
+        source = "text" if abs(float(value)) in written else "inferred"
+        entries.append(ReadingEntry(id=entry_id, group=group, label=label, value=float(value), source=source))
     if not entries:
         return None
     return Reading(entries=entries, matrix=_payoff_matrix(context))
