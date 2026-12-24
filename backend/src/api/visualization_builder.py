@@ -457,7 +457,7 @@ def _rows_to_show(n_rows: int, eq_row: int) -> List[int]:
 def _sequential_tree(context: GameContext, gt: Optional[GameType]) -> Optional[Visualization]:
     """
     Leader-follower tree from the solver's own payoff grid: every leaf shows the payoffs the
-    solver used, the equilibrium path is solid blue, and the follower's best reply after every
+    solver used, the equilibrium path is the highlighted path, and the follower's best reply after every
     other first move is marked too (that is what makes the first mover's choice rational).
     A first move after which the follower's reply changes nothing is drawn as a leaf.
     """
@@ -524,7 +524,7 @@ def _sequential_tree(context: GameContext, gt: Optional[GameType]) -> Optional[V
         title="Game Tree",
         description=(
             f"{ln} moves first, then {fn} responds. Solid lines mark {fn}'s best reply to each move; "
-            f"the blue path is what happens in equilibrium."
+            f"the highlighted path is what happens in equilibrium."
         ),
         data={"nodes": nodes, "edges": edges, "payoff_order": [ln, fn], "note": note},
     )
@@ -534,7 +534,7 @@ def _signaling_tree(context: GameContext, solution: Optional[SolverResult]) -> O
     """
     Signaling game with sender types: chance picks the type (with its probability), the
     sender sends a message, the receiver (seeing only the message) responds. Message edges
-    carry the receiver's belief after that message; the equilibrium play of each type is blue.
+    carry the receiver's belief after that message; the equilibrium play of each type is highlighted.
     """
     sig = context.signaling
     eq = solution.equilibrium if solution else None
@@ -597,7 +597,7 @@ def _signaling_tree(context: GameContext, solution: Optional[SolverResult]) -> O
         title="Signaling Tree",
         description=(
             f"Chance decides {sn}'s type; {sn} picks a message; {rn} sees only the message. "
-            f"Blue paths are each type's equilibrium play; message labels show {rn}'s belief."
+            f"Highlighted paths are each type's equilibrium play; message labels show {rn}'s belief."
         ),
         data={"nodes": nodes, "edges": edges, "payoff_order": [sn, rn], "note": None},
     )
@@ -681,7 +681,7 @@ def _build_pareto_viz(
         type="pareto_frontier",
         title="Bargaining Space",
         description=(
-            f"The green line is every way to split the {_fmt_num(total)} at stake without leaving value "
+            f"The solid line is every way to split the {_fmt_num(total)} at stake without leaving value "
             f"unused; the star is the agreed split and the diamond is where each side ends up with no deal."
             if bs.deal_reached else
             "No split leaves both sides better off than walking away, so no deal is expected."

@@ -31,7 +31,7 @@ from backend.src.models.responses import (
     Visualization,
     Equilibrium,
 )
-from backend.src.api.reading import build_reading
+from backend.src.api.reading import build_reading, changed_entries
 from backend.src.api.visualization_builder import build_visualizations, build_visualizations_async
 from backend.src.llm.budget import daily_budget
 from backend.src.llm.payoff_extractor import LLMPayoffExtractor
@@ -456,7 +456,11 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         metadata=metadata_response,
         warnings=all_warnings,
         players=players_response,
-        reading=build_reading(result.game_context),
+        reading=build_reading(
+            result.game_context,
+            getattr(result, "corrected_entries", set())
+            | changed_entries(getattr(result, "original_game_context", None), result.game_context),
+        ),
     )
 
 
@@ -513,9 +517,13 @@ def _require_ai_budget() -> None:
         )
 
 
+# Raise this when the shape of a stored result changes, so old examples are analyzed again.
+EXAMPLE_VERSION = 2
+
+
 def _example_key(scenario: str) -> str:
     normalized = " ".join(scenario.split())
-    return "example:" + hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    return f"example:{EXAMPLE_VERSION}:" + hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
 def _reuse_example(stored: Any, session_store: Any) -> Dict[str, Any]:

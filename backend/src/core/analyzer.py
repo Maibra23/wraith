@@ -13,7 +13,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 logger = logging.getLogger(__name__)
 
@@ -64,6 +64,7 @@ class AnalysisResult:
     adjustable_parameters: List[Dict[str, Any]] = field(default_factory=list)
     original_game_context: Optional[GameContext] = None
     reading_edited: bool = False  # the user corrected the numbers read from the scenario
+    corrected_entries: Set[str] = field(default_factory=set)  # ids of the numbers the user corrected
     explanation_stale: bool = False  # explanation describes the numbers before that correction
 
 
@@ -315,6 +316,7 @@ class Analyzer:
         result = AnalysisResult(session_id=session_id, success=False)
         result.game_context = context
         result.classification = previous.classification
+        result.corrected_entries = set(previous.corrected_entries)
         # Preserve original context for future refinements
         result.original_game_context = (
             previous.original_game_context.model_copy(deep=True)
@@ -379,6 +381,7 @@ class Analyzer:
         only), solve and verify again. No AI call: the explanation and assumptions are kept and
         flagged as describing the numbers before the correction.
         """
+        from backend.src.api.reading import changed_entries
         from backend.src.llm.service import _set_audited_value
 
         start_time = time.perf_counter()
@@ -402,6 +405,7 @@ class Analyzer:
         result.assumptions = previous.assumptions
         result.adjustable_parameters = previous.adjustable_parameters
         result.reading_edited = True
+        result.corrected_entries = previous.corrected_entries | changed_entries(previous.original_game_context, context)
         result.explanation_stale = True
 
         cr = self._classify(context)
