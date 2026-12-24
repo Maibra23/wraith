@@ -14,6 +14,7 @@ import {
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { chartTheme, seriesColors, SCREEN_CHART } from "@/lib/chart-colors";
 import { formatDisplayNumber } from "@/lib/format-display-number";
 import { PRINT_COLORS } from "@/lib/export/print-styles";
 
@@ -25,7 +26,7 @@ interface PayoffChartProps {
 }
 
 /** Value above a bar; inside the end of a negative bar (below it would collide with the axis labels). */
-function BarValueLabel(props: { x?: unknown; y?: unknown; width?: unknown; height?: unknown; value?: unknown; fill: string }) {
+function BarValueLabel(props: { x?: unknown; y?: unknown; width?: unknown; height?: unknown; value?: unknown; fill: string; insideFill: string }) {
   const x = Number(props.x), y = Number(props.y), width = Number(props.width), height = Number(props.height);
   const value = Number(props.value);
   if (![x, y, width, height, value].every(Number.isFinite)) return null;
@@ -36,22 +37,12 @@ function BarValueLabel(props: { x?: unknown; y?: unknown; width?: unknown; heigh
       y={value < 0 ? Math.max(top + 11, bottom - 4) : top - 4}
       textAnchor="middle"
       fontSize={10}
-      fill={value < 0 ? "#f4f4f5" : props.fill}
+      fill={value < 0 ? props.insideFill : props.fill}
     >
       {formatDisplayNumber(value)}
     </text>
   );
 }
-
-const DEFAULT_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7"];
-
-const GRID_STROKE_DARK = "#27272a";
-const AXIS_STROKE_DARK = "#52525b";
-const TICK_FILL_DARK = "#a1a1aa";
-const TOOLTIP_BG_DARK = "#27272a";
-const TOOLTIP_BORDER_DARK = "#3f3f46";
-const TOOLTIP_LABEL_DARK = "#fafafa";
-const TOOLTIP_ITEM_DARK = "#e4e4e7";
 
 export function PayoffChart({
   data,
@@ -65,19 +56,14 @@ export function PayoffChart({
       ? Object.keys(data[0]).filter((k) => k !== "name" && typeof data[0][k] === "number")
       : []);
 
+  const colors = seriesColors(printMode);
   const barConfig = dataKeys.map((key, i) => ({
     dataKey: key,
-    color: bars?.find((b) => b.dataKey === key)?.color ?? DEFAULT_COLORS[i % DEFAULT_COLORS.length],
+    color: bars?.find((b) => b.dataKey === key)?.color ?? colors[i % colors.length],
     name: bars?.find((b) => b.dataKey === key)?.name ?? key,
   }));
 
-  const gridStroke = printMode ? PRINT_COLORS.border : GRID_STROKE_DARK;
-  const axisStroke = printMode ? PRINT_COLORS.border : AXIS_STROKE_DARK;
-  const tickFill = printMode ? PRINT_COLORS.text.primary : TICK_FILL_DARK;
-  const tooltipBg = printMode ? PRINT_COLORS.background : TOOLTIP_BG_DARK;
-  const tooltipBorder = printMode ? PRINT_COLORS.border : TOOLTIP_BORDER_DARK;
-  const tooltipLabel = printMode ? PRINT_COLORS.text.primary : TOOLTIP_LABEL_DARK;
-  const tooltipItem = printMode ? PRINT_COLORS.text.secondary : TOOLTIP_ITEM_DARK;
+  const theme = chartTheme(printMode);
 
   if (data.length === 0) {
     const EmptyWrapper = printMode ? "div" : GlassCard;
@@ -96,29 +82,29 @@ export function PayoffChart({
     <ChartWrapper className={cn("p-4", className)} style={chartWrapperStyle}>
       <ResponsiveContainer width="100%" height={280}>
         <BarChart data={data} margin={{ top: 20, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+          <CartesianGrid strokeDasharray="3 3" stroke={theme.grid} />
           <XAxis
             dataKey="name"
-            tick={{ fill: tickFill, fontSize: 12 }}
-            stroke={axisStroke}
+            tick={{ fill: theme.tick, fontSize: 12 }}
+            stroke={theme.axis}
           />
           {/* Always include 0: otherwise a bar of -50 is drawn as a stub hanging from -48 */}
           <YAxis
-            tick={{ fill: tickFill, fontSize: 12 }}
-            stroke={axisStroke}
+            tick={{ fill: theme.tick, fontSize: 12 }}
+            stroke={theme.axis}
             domain={[(min: number) => Math.min(0, min), (max: number) => Math.max(0, max)]}
             tickFormatter={(v: number) => formatDisplayNumber(v)}
           />
-          <ReferenceLine y={0} stroke={axisStroke} />
+          <ReferenceLine y={0} stroke={theme.axis} />
           <Tooltip
             contentStyle={{
-              backgroundColor: tooltipBg,
-              border: `1px solid ${tooltipBorder}`,
+              backgroundColor: theme.tooltipBg,
+              border: `1px solid ${theme.tooltipBorder}`,
               borderRadius: "8px",
               fontSize: 12,
             }}
-            labelStyle={{ color: tooltipLabel }}
-            itemStyle={{ color: tooltipItem }}
+            labelStyle={{ color: theme.tooltipLabel }}
+            itemStyle={{ color: theme.tooltipItem }}
             formatter={(value: number | undefined, name: string | undefined) => [
               value != null ? formatDisplayNumber(value) : "n/a",
               name ?? "Payoff",
@@ -127,7 +113,7 @@ export function PayoffChart({
           />
           <Legend
             wrapperStyle={{ fontSize: 12 }}
-            formatter={(value) => <span style={{ color: tickFill }}>{value}</span>}
+            formatter={(value) => <span style={{ color: theme.tick }}>{value}</span>}
           />
           {barConfig.map(({ dataKey, color, name }) => (
             <Bar
@@ -139,7 +125,7 @@ export function PayoffChart({
             >
               {/* Every bar carries its value, so a payoff of 0 reads as 0 rather than a missing bar */}
               {data.length * barConfig.length <= 24 && (
-                <LabelList dataKey={dataKey} content={(props) => <BarValueLabel {...props} fill={tickFill} />} />
+                <LabelList dataKey={dataKey} content={(props) => <BarValueLabel {...props} fill={theme.tick} insideFill={printMode ? "#f4f4f5" : SCREEN_CHART.onFill} />} />
               )}
             </Bar>
           ))}

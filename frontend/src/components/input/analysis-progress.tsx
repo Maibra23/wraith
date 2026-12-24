@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   MessageSquareText,
 } from "lucide-react";
-import { WraithLogo } from "@/components/input/hero-section";
+import { WraithLogo } from "@/components/layout/wraith-logo";
 
 const CANCEL_SHOW_AFTER_MS = 120_000; // 2 minutes
 
@@ -85,7 +85,7 @@ export function AnalysisProgress({ startTime, onCancel }: AnalysisProgressProps)
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 20 }}
+      initial={reducedMotion ? false : { opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       className="flex flex-col items-center py-16 space-y-10"
     >
@@ -97,12 +97,8 @@ export function AnalysisProgress({ startTime, onCancel }: AnalysisProgressProps)
             : { scale: [1, 1.08, 1], opacity: [0.7, 1, 0.7] }
         }
         transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-        className="relative"
       >
-        <div className="w-16 h-16 rounded-2xl bg-primary/20 flex items-center justify-center border border-primary/30">
-          <WraithLogo className="w-10 h-10 text-primary" />
-        </div>
-        <div className="absolute inset-0 rounded-2xl bg-primary/20 blur-xl -z-10" />
+        <WraithLogo className="w-12 h-12" />
       </motion.div>
 
       <div className="text-center space-y-1">
@@ -125,14 +121,12 @@ export function AnalysisProgress({ startTime, onCancel }: AnalysisProgressProps)
           return (
             <motion.div
               key={stage.id}
-              initial={{ opacity: 0, x: -10 }}
+              initial={reducedMotion ? false : { opacity: 0, x: -10 }}
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: i * 0.1 }}
               className={cn(
-                "flex items-center gap-4 rounded-xl px-4 py-3 transition-colors",
-                isActive && "bg-primary/10 border border-primary/20",
-                isComplete && "opacity-60",
-                isPending && "opacity-30"
+                "flex items-center gap-4 rounded-xl border px-4 py-3 transition-colors",
+                isActive ? "bg-background-card border-line-strong" : "border-transparent"
               )}
             >
               <div
@@ -140,7 +134,7 @@ export function AnalysisProgress({ startTime, onCancel }: AnalysisProgressProps)
                   "flex items-center justify-center w-9 h-9 rounded-lg shrink-0",
                   isActive && "bg-primary/20 text-primary",
                   isComplete && "bg-success/20 text-success",
-                  isPending && "bg-zinc-800 text-foreground-muted"
+                  isPending && "bg-background-elevated text-foreground-muted"
                 )}
               >
                 {isActive ? (
@@ -161,6 +155,7 @@ export function AnalysisProgress({ startTime, onCancel }: AnalysisProgressProps)
 
               <div className="flex-1 min-w-0">
                 <p
+                  role={isActive ? "status" : undefined}
                   className={cn(
                     "text-sm font-medium",
                     isActive && "text-foreground",
@@ -173,9 +168,9 @@ export function AnalysisProgress({ startTime, onCancel }: AnalysisProgressProps)
                 <AnimatePresence>
                   {isActive && (
                     <motion.p
-                      initial={{ opacity: 0, height: 0 }}
+                      initial={reducedMotion ? false : { opacity: 0, height: 0 }}
                       animate={{ opacity: 1, height: "auto" }}
-                      exit={{ opacity: 0, height: 0 }}
+                      exit={reducedMotion ? undefined : { opacity: 0, height: 0 }}
                       className="text-xs text-foreground-muted"
                     >
                       {stage.description}
@@ -186,7 +181,7 @@ export function AnalysisProgress({ startTime, onCancel }: AnalysisProgressProps)
 
               {isComplete && (
                 <motion.span
-                  initial={{ scale: 0 }}
+                  initial={reducedMotion ? false : { scale: 0 }}
                   animate={{ scale: 1 }}
                   className="text-xs text-success font-medium"
                 >
@@ -202,7 +197,7 @@ export function AnalysisProgress({ startTime, onCancel }: AnalysisProgressProps)
         <button
           type="button"
           onClick={onCancel}
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors underline"
+          className="focus-ring rounded-sm text-sm text-foreground-muted hover:text-foreground transition-colors underline"
         >
           Taking too long? Cancel and try again
         </button>

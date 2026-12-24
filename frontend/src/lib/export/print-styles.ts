@@ -18,6 +18,9 @@ export const PRINT_COLORS = {
   border: "#e5e7eb",
 } as const;
 
+/** Chart series in the PDF, in player order. */
+export const PRINT_SERIES = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#ec4899", "#06b6d4"] as const;
+
 export const PDF_SETTINGS = {
   format: "a4" as const,
   orientation: "portrait" as const,

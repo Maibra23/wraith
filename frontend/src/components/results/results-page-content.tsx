@@ -82,7 +82,7 @@ function getCompatInfo(gameType: string): CompatInfo {
     return {
       level: "full",
       badge: "Fully compatible",
-      badgeColor: "text-emerald-400",
+      badgeColor: "text-success",
       limitation:
         "Adjusting sliders will fully recalculate the recommended strategy. Results are accurate and consistent with your changes.",
       nextStep:
@@ -93,7 +93,7 @@ function getCompatInfo(gameType: string): CompatInfo {
     return {
       level: "partial",
       badge: "Partial support",
-      badgeColor: "text-amber-400",
+      badgeColor: "text-warning",
       limitation:
         "Payoff changes recalculate correctly, but you cannot change what signals are available or add new player types here.",
       nextStep:
@@ -104,7 +104,7 @@ function getCompatInfo(gameType: string): CompatInfo {
     return {
       level: "partial",
       badge: "Partial support",
-      badgeColor: "text-amber-400",
+      badgeColor: "text-warning",
       limitation:
         "Changes apply to each round individually. Long-term cooperation dynamics across many rounds are not recalculated here.",
       nextStep:
@@ -115,7 +115,7 @@ function getCompatInfo(gameType: string): CompatInfo {
     return {
       level: "partial",
       badge: "Partial support",
-      badgeColor: "text-amber-400",
+      badgeColor: "text-warning",
       limitation:
         "Payoff changes recalculate the result, but the sequence of moves and available choices remain fixed.",
       nextStep:
@@ -125,7 +125,7 @@ function getCompatInfo(gameType: string): CompatInfo {
   return {
     level: "limited",
     badge: "Limited support",
-    badgeColor: "text-red-400",
+    badgeColor: "text-destructive",
     limitation:
         "For this game type, slider adjustments may only approximate the true impact. Results should be treated as rough estimates.",
       nextStep:
@@ -404,11 +404,11 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
           exit={{ opacity: 0, y: -20 }}
           className="fixed top-16 left-4 right-4 z-30 max-w-4xl mx-auto"
         >
-          <div className="bg-amber-500/10 backdrop-blur-xl border border-amber-500/30 rounded-lg p-4 shadow-lg">
+          <div className="bg-warning/10 border border-warning/30 rounded-lg p-4 shadow-lg">
             <div className="flex items-start gap-3">
-              <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0 mt-0.5" />
+              <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" />
               <div className="flex-1 min-w-0">
-                <h3 className="text-sm font-semibold text-amber-400 mb-1">
+                <h3 className="text-sm font-semibold text-warning mb-1">
                   Analysis Warnings
                 </h3>
                 <ul className="space-y-1">
@@ -418,7 +418,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                     </li>
                   ))}
                   {warnings.length > 2 && (
-                    <li className="text-xs text-amber-400/70">
+                    <li className="text-xs text-warning">
                       +{warnings.length - 2} more
                     </li>
                   )}
@@ -426,10 +426,10 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
               </div>
               <button
                 onClick={() => setWarningsDismissed(true)}
-                className="shrink-0 p-1 hover:bg-amber-500/20 rounded transition-colors"
+                className="shrink-0 p-1 hover:bg-warning/20 rounded transition-colors"
                 aria-label="Dismiss warnings"
               >
-                <X className="h-4 w-4 text-amber-400" />
+                <X className="h-4 w-4 text-warning" />
               </button>
             </div>
           </div>
@@ -527,7 +527,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                     Explanation
                   </h2>
                   {metadata.explanation_stale && (
-                    <p className="mb-3 rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-2 text-xs text-amber-200">
+                    <p className="mb-3 rounded-md border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-warning">
                       This explanation was written for the numbers before your correction. The
                       recommendation and charts above use your corrected numbers.
                     </p>

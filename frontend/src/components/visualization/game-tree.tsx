@@ -4,6 +4,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { SCREEN_CHART, seriesColors } from "@/lib/chart-colors";
 import { PRINT_COLORS } from "@/lib/export/print-styles";
 import { formatDisplayNumber } from "@/lib/format-display-number";
 import type { GameTreeNode, GameTreeEdge } from "@/types/analysis";
@@ -20,6 +21,7 @@ const LEVEL_GAP_Y = 112;
 const NODE_GAP = 32;
 const CHAR_W = 6.0;
 const PADDING_X = 18;
+const MONO = "'JetBrains Mono', ui-monospace, monospace";
 
 function decisionNodeWidth(text: string): number {
   return Math.min(NODE_W_MAX, Math.max(NODE_W_MIN, text.length * CHAR_W + PADDING_X * 2));
@@ -141,7 +143,42 @@ function buildLayout(
 // Player colors
 // ─────────────────────────────────────────────────────────────────────────────
 
-const PALETTE = ["#3b82f6", "#22c55e", "#f59e0b", "#a855f7", "#ec4899"];
+/** Colours of the tree. The PDF keeps the values it always had. */
+function treeColors(printMode?: boolean) {
+  return printMode
+    ? {
+        players: ["#3b82f6", "#22c55e", "#f59e0b", "#a855f7", "#ec4899"],
+        pill: "rgba(13,13,15,0.95)",
+        node: "rgba(28,28,32,0.92)",
+        nodeEq: "rgba(59,130,246,0.14)",
+        path: "#3b82f6",
+        pathText: "#60a5fa",
+        payoffEq: "#93c5fd",
+        payoff: "#a1a1aa",
+        best: "#a1a1aa",
+        other: "#3f3f46",
+        noPlayer: "#71717a",
+        caption: "#71717a",
+        chance: "#52525b",
+        belief: (p: number) => (p >= 0.7 ? "#22c55e" : p >= 0.4 ? "#eab308" : "#ef4444"),
+      }
+    : {
+        players: seriesColors(),
+        pill: SCREEN_CHART.background,
+        node: SCREEN_CHART.background,
+        nodeEq: SCREEN_CHART.elevated,
+        path: SCREEN_CHART.text,
+        pathText: SCREEN_CHART.text,
+        payoffEq: SCREEN_CHART.text,
+        payoff: SCREEN_CHART.muted,
+        best: SCREEN_CHART.muted,
+        other: SCREEN_CHART.axis,
+        noPlayer: SCREEN_CHART.muted,
+        caption: SCREEN_CHART.muted,
+        chance: SCREEN_CHART.muted,
+        belief: (p: number) => (p >= 0.7 ? SCREEN_CHART.success : p >= 0.4 ? SCREEN_CHART.warning : SCREEN_CHART.danger),
+      };
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // SVG sub-components
@@ -149,9 +186,9 @@ const PALETTE = ["#3b82f6", "#22c55e", "#f59e0b", "#a855f7", "#ec4899"];
 
 /** Monospaced code pill rendered in SVG — for edge action codes. */
 function CodePill({
-  x, y, code, fill, weight = 600,
+  x, y, code, fill, background, weight = 600,
 }: {
-  x: number; y: number; code: string; fill: string; weight?: number;
+  x: number; y: number; code: string; fill: string; background: string; weight?: number;
 }) {
   const bw = Math.max(code.length * 6.5 + 12, 22);
   const bh = 15;
@@ -161,7 +198,7 @@ function CodePill({
         x={x - bw / 2} y={y - bh + 3}
         width={bw} height={bh}
         rx={4}
-        fill="rgba(13,13,15,0.95)"
+        fill={background}
         stroke={fill}
         strokeWidth={0.75}
         strokeOpacity={0.5}
@@ -171,7 +208,7 @@ function CodePill({
         textAnchor="middle"
         fontSize={9}
         fontWeight={weight}
-        fontFamily="ui-monospace, monospace"
+        fontFamily={MONO}
         fill={fill}
       >
         {code}
@@ -216,36 +253,36 @@ function Tooltip({ t, printMode }: { t: TipState; printMode?: boolean }) {
         pointerEvents: "none",
         ...(printMode ? { backgroundColor: PRINT_COLORS.background, border: `1px solid ${PRINT_COLORS.border}`, borderRadius: "0.75rem", padding: 14, boxShadow: "0 4px 6px -1px rgb(0 0 0 / 0.1)" } : {}),
       }}
-      className={cn(!printMode && "rounded-xl border border-white/10 bg-[#111113]/95 backdrop-blur-md p-3.5 shadow-2xl")}
+      className={cn(!printMode && "rounded-xl border border-line-strong bg-background-elevated p-3.5")}
     >
       <div className="flex items-start gap-2 mb-2">
         <span
           className="shrink-0 rounded px-1.5 py-0.5 text-[11px] font-mono font-bold leading-tight"
-          style={{ color: t.codeColor, background: `${t.codeColor}22` }}
+          style={{ color: t.codeColor, background: `color-mix(in srgb, ${t.codeColor} 13%, transparent)` }}
         >
           {t.code}
         </span>
-        <span className={cn("min-w-0 text-[11px] font-medium leading-snug break-words", !printMode && "text-zinc-200")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
+        <span className={cn("min-w-0 text-[11px] font-medium leading-snug break-words", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
           {t.title}
         </span>
       </div>
 
       {t.lines.map((line, i) => (
-        <p key={i} className={cn("text-[10px] leading-relaxed mt-0.5", !printMode && "text-zinc-400")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>{line}</p>
+        <p key={i} className={cn("text-[10px] leading-relaxed mt-0.5", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>{line}</p>
       ))}
 
       {t.prob != null && (
         <div className="mt-2.5">
-          <div className={cn("flex justify-between text-[9px] mb-1", !printMode && "text-zinc-500")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
+          <div className={cn("flex justify-between text-[9px] mb-1", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
             <span>Posterior confidence</span>
             <span className="font-mono">{Math.round(t.prob * 100)}%</span>
           </div>
-          <div className={cn("h-1.5 rounded-full overflow-hidden", !printMode && "bg-white/10")} style={printMode ? { backgroundColor: "#e5e7eb" } : undefined}>
+          <div className={cn("h-1.5 rounded-full overflow-hidden", !printMode && "bg-background")} style={printMode ? { backgroundColor: "#e5e7eb" } : undefined}>
             <div
               className="h-full rounded-full"
               style={{
                 width: `${Math.round(t.prob * 100)}%`,
-                background: t.prob >= 0.7 ? "#22c55e" : t.prob >= 0.4 ? "#eab308" : "#ef4444",
+                background: treeColors(printMode).belief(t.prob),
               }}
             />
           </div>
@@ -253,7 +290,7 @@ function Tooltip({ t, printMode }: { t: TipState; printMode?: boolean }) {
       )}
 
       {t.isEq && (
-        <div className={cn("mt-2 flex items-center gap-1.5 text-[9px] font-semibold", !printMode && "text-blue-400")} style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined}>
+        <div className={cn("mt-2 flex items-center gap-1.5 text-[9px] font-semibold", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined}>
           <span className="text-[8px]">&#9670;</span>
           <span>Equilibrium path</span>
         </div>
@@ -300,15 +337,17 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
     return m;
   }, [laid]);
 
+  const colors = React.useMemo(() => treeColors(printMode), [printMode]);
+
   // Stable player → color mapping
   const colorPalette = React.useMemo(() => {
     const m = new Map<string, string>();
     let i = 0;
     for (const n of nodes) {
-      if (n.player && !m.has(n.player)) m.set(n.player, PALETTE[i++ % PALETTE.length]);
+      if (n.player && !m.has(n.player)) m.set(n.player, colors.players[i++ % colors.players.length]);
     }
     return m;
-  }, [nodes]);
+  }, [nodes, colors]);
 
   const [tip, setTip] = React.useState<TipState | null>(null);
 
@@ -406,8 +445,8 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
           </p>
         )}
         <p className={cn(!printMode && "text-foreground-muted")}>
-          <span className="font-medium text-blue-400">Blue path</span> = equilibrium play
-          {" \u00b7 "}solid grey = best reply off that path{" \u00b7 "}dashed = not chosen
+          <span className={cn("font-medium", !printMode && "text-foreground")}>Thick line</span> = equilibrium play
+          {" \u00b7 "}thin solid line = best reply off that path{" \u00b7 "}dashed line = not chosen
         </p>
         {note && <p className={cn("italic", !printMode && "text-foreground-muted")}>{note}</p>}
       </div>
@@ -417,7 +456,7 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
         <div className="flex items-center gap-1.5 mb-2">
           <button
             onClick={handleZoomOut}
-            className="w-7 h-7 flex items-center justify-center rounded-md border border-zinc-700 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors text-sm font-mono"
+            className="w-7 h-7 flex items-center justify-center rounded-md border border-line bg-background-elevated text-foreground hover:bg-accent hover:text-foreground transition-colors text-sm font-mono"
             title="Zoom out"
             aria-label="Zoom out"
           >
@@ -425,7 +464,7 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
           </button>
           <button
             onClick={handleZoomReset}
-            className="h-7 px-2 flex items-center justify-center rounded-md border border-zinc-700 bg-zinc-800/60 text-zinc-400 hover:bg-zinc-700 hover:text-zinc-100 transition-colors text-[10px] font-mono"
+            className="h-7 px-2 flex items-center justify-center rounded-md border border-line bg-background-elevated text-foreground-muted hover:bg-accent hover:text-foreground transition-colors text-[10px] font-mono"
             title="Reset zoom"
             aria-label="Reset zoom"
           >
@@ -433,13 +472,13 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
           </button>
           <button
             onClick={handleZoomIn}
-            className="w-7 h-7 flex items-center justify-center rounded-md border border-zinc-700 bg-zinc-800/60 text-zinc-300 hover:bg-zinc-700 hover:text-zinc-100 transition-colors text-sm font-mono"
+            className="w-7 h-7 flex items-center justify-center rounded-md border border-line bg-background-elevated text-foreground hover:bg-accent hover:text-foreground transition-colors text-sm font-mono"
             title="Zoom in"
             aria-label="Zoom in"
           >
             +
           </button>
-          <span className="text-[10px] text-zinc-500 ml-1.5">Scroll to zoom &middot; Drag to pan</span>
+          <span className="text-[10px] text-foreground-muted ml-1.5">Scroll to zoom &middot; Drag to pan</span>
         </div>
       )}
 
@@ -476,9 +515,9 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
             const isEq = !!e.is_equilibrium_path;
             const isBest = !isEq && !!e.is_best_response;
             const code = trunc(e.action, 16);
-            const rawColor = colorPalette.get(from.player ?? "") ?? "#a1a1aa";
-            const codeColor = isEq ? "#60a5fa" : rawColor;
-            const strokeColor = isEq ? "#3b82f6" : isBest ? "#a1a1aa" : "#3f3f46";
+            const rawColor = colorPalette.get(from.player ?? "") ?? colors.payoff;
+            const codeColor = isEq ? colors.pathText : rawColor;
+            const strokeColor = isEq ? colors.path : isBest ? colors.best : colors.other;
 
             const x1 = from.x, y1 = from.y + NODE_H / 2;
             const x2 = to.x,   y2 = to.y - NODE_H / 2;
@@ -489,7 +528,7 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
 
             const hasBelief = !!e.belief_label;
             const prob = e.belief_probability ?? 0.5;
-            const dotColor = prob >= 0.7 ? "#22c55e" : prob >= 0.4 ? "#eab308" : "#ef4444";
+            const dotColor = colors.belief(prob);
 
             function onEdgeEnter(ev: React.MouseEvent | React.TouchEvent) {
               const { vx, vy } = vpos(ev);
@@ -555,14 +594,15 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
                 />
 
                 {/* Symbolic action code */}
-                <CodePill x={ax} y={ay} code={code} fill={codeColor} weight={isEq ? 700 : 500} />
+                <CodePill background={colors.pill} x={ax} y={ay} code={code} fill={codeColor} weight={isEq ? 700 : 500} />
 
                 {/* Probability (non-signaling) */}
                 {e.probability != null && !hasBelief && (
                   <CodePill
+                    background={colors.pill}
                     x={bx} y={by}
                     code={`${Math.round(e.probability * 100)}%`}
-                    fill="#52525b"
+                    fill={colors.chance}
                     weight={400}
                   />
                 )}
@@ -571,6 +611,7 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
                 {hasBelief && (
                   <g style={{ cursor: "default" }} onMouseEnter={onBeliefEnter} onTouchStart={onBeliefEnter}>
                     <CodePill
+                      background={colors.pill}
                       x={bx} y={by}
                       code={trunc((e.belief_label ?? "").replace(/^.*believes:\s*/, ""), 26)}
                       fill={dotColor}
@@ -586,7 +627,7 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
           {laid.map((n) => {
             const isTerm = !!n.is_terminal;
             const isEq   = !!n.is_equilibrium_path;
-            const color  = colorPalette.get(n.player ?? "") ?? "#71717a";
+            const color  = colorPalette.get(n.player ?? "") ?? colors.noPlayer;
             const halfW  = n.nw / 2;
             const halfH  = NODE_H / 2;
 
@@ -606,7 +647,7 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
                 setTip({
                   vx, vy,
                   code: "end",
-                  codeColor: isEq ? "#60a5fa" : "#71717a",
+                  codeColor: isEq ? colors.pathText : colors.noPlayer,
                   title: n.label ?? "Outcome",
                   lines,
                   isEq,
@@ -648,15 +689,15 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
                     x={n.x - halfW} y={n.y - halfH}
                     width={n.nw} height={NODE_H}
                     rx={6}
-                    fill={isEq ? "rgba(59,130,246,0.14)" : "rgba(28,28,32,0.92)"}
-                    stroke={isEq ? "#3b82f6" : "#3f3f46"}
+                    fill={isEq ? colors.nodeEq : colors.node}
+                    stroke={isEq ? colors.path : colors.other}
                     strokeWidth={isEq ? 2 : 1}
                   />
                 ) : (
                   <ellipse
                     cx={n.x} cy={n.y}
                     rx={halfW} ry={halfH}
-                    fill={isEq ? "rgba(59,130,246,0.12)" : "rgba(28,28,32,0.92)"}
+                    fill={isEq ? colors.nodeEq : colors.node}
                     stroke={color}
                     strokeWidth={isEq ? 2.2 : 1.5}
                   />
@@ -679,7 +720,7 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
                       x={n.x} y={n.y + (n.player ? 8 : 2)}
                       textAnchor="middle"
                       fontSize={8.5}
-                      fill="#71717a"
+                      fill={colors.caption}
                     >
                       {/* "after <move>" repeats the edge label above and gets cut off in the
                           node; say what the node is, and keep the full text on hover */}
@@ -695,8 +736,8 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
                     x={n.x} y={n.y + 4}
                     textAnchor="middle"
                     fontSize={10.5} fontWeight={isEq ? 700 : 500}
-                    fontFamily="ui-monospace, monospace"
-                    fill={isEq ? "#93c5fd" : "#a1a1aa"}
+                    fontFamily={MONO}
+                    fill={isEq ? colors.payoffEq : colors.payoff}
                   >
                     {payoffText(n) || "?"}
                   </text>
@@ -711,8 +752,8 @@ export function GameTree({ nodes, edges, payoffOrder, note, className, printMode
       {tip && <Tooltip t={tip} printMode={printMode} />}
 
       {needsZoom && zoom !== 1 && (
-        <p className="text-[10px] text-zinc-500 mt-1.5 text-center">
-          Viewing at {zoomPct}% &mdash; click the percentage to reset
+        <p className="text-[10px] text-foreground-muted mt-1.5 text-center">
+          Viewing at {zoomPct}%. Click the percentage to reset.
         </p>
       )}
     </Wrapper>

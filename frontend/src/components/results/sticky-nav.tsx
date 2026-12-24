@@ -77,7 +77,7 @@ export function StickyNav({ classification, confidence, onSectionClick, showWhat
       style={{ opacity: headerOpacity, y: headerY }}
       className="fixed top-0 left-0 right-0 z-40 pointer-events-none"
     >
-      <div className={cn("bg-background/95 backdrop-blur-xl border-b border-zinc-800/50 shadow-lg", navVisible ? "pointer-events-auto" : "pointer-events-none")}>
+      <div className={cn("bg-background/95 border-b border-line shadow-lg", navVisible ? "pointer-events-auto" : "pointer-events-none")}>
         <div className="max-w-4xl mx-auto px-2 sm:px-4 py-2 sm:py-3 flex items-center justify-center gap-1 sm:gap-4 overflow-x-auto">
           {sections.map((section) => (
             <button
@@ -88,7 +88,7 @@ export function StickyNav({ classification, confidence, onSectionClick, showWhat
                 "text-xs sm:text-sm font-medium transition-colors rounded-md px-2 py-1 whitespace-nowrap shrink-0",
                 activeSection === section.id
                   ? "text-primary bg-primary/10"
-                  : "text-foreground-muted hover:text-foreground hover:bg-zinc-800/50"
+                  : "text-foreground-muted hover:text-foreground hover:bg-background-elevated"
               )}
               aria-label={`Go to ${section.label}`}
               aria-current={activeSection === section.id ? "true" : undefined}

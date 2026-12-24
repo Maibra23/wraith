@@ -15,10 +15,9 @@ import {
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { chartTheme, seriesColors } from "@/lib/chart-colors";
 import { formatDisplayNumber, formatDisplayPercent, formatDisplayPercentFrom100 } from "@/lib/format-display-number";
 import { PRINT_COLORS } from "@/lib/export/print-styles";
-
-const COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#ec4899", "#06b6d4"];
 
 interface ShapleyPlayer {
   player: string;
@@ -52,11 +51,8 @@ export function ShapleyBreakdown({
   const tolerance = Math.max(0.01, Math.abs(grandCoalitionValue) * 0.005);
   const hasSumMismatch = grandCoalitionValue > 0 && sumDifference > tolerance;
 
-  const gridStroke = printMode ? PRINT_COLORS.border : "#27272a";
-  const axisStroke = printMode ? PRINT_COLORS.border : "#52525b";
-  const tickFill = printMode ? PRINT_COLORS.text.primary : "#a1a1aa";
-  const tooltipBg = printMode ? PRINT_COLORS.background : "#27272a";
-  const tooltipBorder = printMode ? PRINT_COLORS.border : "#3f3f46";
+  const theme = chartTheme(printMode);
+  const colors = seriesColors(printMode);
 
   const EmptyWrap = printMode ? "div" : GlassCard;
   const emptyStyle = printMode ? { backgroundColor: "#f9fafb", border: `1px solid ${PRINT_COLORS.border}`, borderRadius: "0.75rem", color: PRINT_COLORS.text.muted } : undefined;
@@ -111,8 +107,8 @@ export function ShapleyBreakdown({
       </div>
 
       {hasSumMismatch && (
-        <div className={cn("mx-2 rounded-md border px-3 py-2", !printMode && "bg-amber-500/10 border-amber-500/30")} style={printMode ? { backgroundColor: "#fef3c7", borderColor: PRINT_COLORS.accent.warning } : undefined}>
-          <p className={cn("text-xs", !printMode && "text-amber-400")} style={printMode ? { color: PRINT_COLORS.accent.warning } : undefined}>
+        <div className={cn("mx-2 rounded-md border px-3 py-2", !printMode && "bg-warning/10 border-warning/30")} style={printMode ? { backgroundColor: "#fef3c7", borderColor: PRINT_COLORS.accent.warning } : undefined}>
+          <p className={cn("text-xs", !printMode && "text-warning")} style={printMode ? { color: PRINT_COLORS.accent.warning } : undefined}>
             <span className="font-medium">Note:</span> Shapley values sum to{" "}
             {formatDisplayNumber(shapleySum)} (difference of{" "}
             {formatDisplayNumber(sumDifference)} from grand coalition value).
@@ -126,35 +122,35 @@ export function ShapleyBreakdown({
         <div>
           <ResponsiveContainer width="100%" height={240}>
             <BarChart data={barData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-              <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+              <CartesianGrid strokeDasharray="3 3" stroke={theme.grid} />
               <XAxis
                 dataKey="name"
-                tick={{ fill: tickFill, fontSize: 11 }}
-                stroke={axisStroke}
+                tick={{ fill: theme.tick, fontSize: 11 }}
+                stroke={theme.axis}
               />
               <YAxis
-                tick={{ fill: tickFill, fontSize: 11 }}
-                stroke={axisStroke}
+                tick={{ fill: theme.tick, fontSize: 11 }}
+                stroke={theme.axis}
               />
               <Tooltip
                 contentStyle={{
-                  backgroundColor: tooltipBg,
-                  border: `1px solid ${tooltipBorder}`,
+                  backgroundColor: theme.tooltipBg,
+                  border: `1px solid ${theme.tooltipBorder}`,
                   borderRadius: "8px",
                   fontSize: 12,
                 }}
-                labelStyle={{ color: printMode ? PRINT_COLORS.text.primary : "#fafafa" }}
-                itemStyle={{ color: printMode ? PRINT_COLORS.text.secondary : "#e4e4e7" }}
+                labelStyle={{ color: theme.tooltipLabel }}
+                itemStyle={{ color: theme.tooltipItem }}
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
                   const pt = payload[0]?.payload as { name?: string; value?: number; percentage?: number } | undefined;
                   if (!pt) return null;
                   return (
-                    <div className={cn("rounded-lg border px-3 py-2 text-xs shadow-lg", !printMode && "border-zinc-700 bg-zinc-800")} style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: PRINT_COLORS.background } : undefined}>
-                      <p className={cn("font-medium mb-1", !printMode && "text-zinc-200")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{pt.name}</p>
+                    <div className={cn("rounded-lg border px-3 py-2 text-xs", !printMode && "border-line bg-background-elevated")} style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: PRINT_COLORS.background } : undefined}>
+                      <p className={cn("font-medium mb-1", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{pt.name}</p>
                       <p style={printMode ? { color: PRINT_COLORS.text.secondary } : undefined}>Shapley Value: {pt.value != null ? formatDisplayNumber(pt.value) : "n/a"}</p>
                       {pt.percentage != null && (
-                        <p className={cn("", !printMode && "text-zinc-400")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>Share: {formatDisplayPercentFrom100(pt.percentage)}</p>
+                        <p className={cn("", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>Share: {formatDisplayPercentFrom100(pt.percentage)}</p>
                       )}
                     </div>
                   );
@@ -162,7 +158,7 @@ export function ShapleyBreakdown({
               />
               <Bar dataKey="value" radius={[4, 4, 0, 0]}>
                 {barData.map((_, i) => (
-                  <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                  <Cell key={i} fill={colors[i % colors.length]} />
                 ))}
               </Bar>
             </BarChart>
@@ -188,18 +184,18 @@ export function ShapleyBreakdown({
                 labelLine={false}
               >
                 {pieData.map((_, i) => (
-                  <Cell key={i} fill={COLORS[i % COLORS.length]} />
+                  <Cell key={i} fill={colors[i % colors.length]} />
                 ))}
               </Pie>
               <Tooltip
                 contentStyle={{
-                  backgroundColor: tooltipBg,
-                  border: `1px solid ${tooltipBorder}`,
+                  backgroundColor: theme.tooltipBg,
+                  border: `1px solid ${theme.tooltipBorder}`,
                   borderRadius: "8px",
                   fontSize: 12,
                 }}
-                labelStyle={{ color: printMode ? PRINT_COLORS.text.primary : "#fafafa" }}
-                itemStyle={{ color: printMode ? PRINT_COLORS.text.secondary : "#e4e4e7" }}
+                labelStyle={{ color: theme.tooltipLabel }}
+                itemStyle={{ color: theme.tooltipItem }}
                 content={({ active, payload }) => {
                   if (!active || !payload?.length) return null;
                   const pt = payload[0]?.payload as { name?: string; value?: number } | undefined;
@@ -207,10 +203,10 @@ export function ShapleyBreakdown({
                   const total = grandCoalitionValue || 1;
                   const pct = pt.value != null ? (pt.value / total) * 100 : 0;
                   return (
-                    <div className={cn("rounded-lg border px-3 py-2 text-xs shadow-lg", !printMode && "border-zinc-700 bg-zinc-800")} style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: PRINT_COLORS.background } : undefined}>
-                      <p className={cn("font-medium mb-1", !printMode && "text-zinc-200")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{pt.name}</p>
+                    <div className={cn("rounded-lg border px-3 py-2 text-xs", !printMode && "border-line bg-background-elevated")} style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: PRINT_COLORS.background } : undefined}>
+                      <p className={cn("font-medium mb-1", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{pt.name}</p>
                       <p style={printMode ? { color: PRINT_COLORS.text.secondary } : undefined}>Value: {pt.value != null ? formatDisplayNumber(pt.value) : "n/a"}</p>
-                      <p className={cn("", !printMode && "text-zinc-400")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>Share: {formatDisplayPercentFrom100(pct)}</p>
+                      <p className={cn("", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>Share: {formatDisplayPercentFrom100(pct)}</p>
                     </div>
                   );
                 }}
@@ -224,12 +220,12 @@ export function ShapleyBreakdown({
         {players.map((p, i) => (
           <div
             key={p.player}
-            className={cn("flex items-center gap-2 rounded-lg border px-3 py-2", !printMode && "border-zinc-700/50 bg-zinc-800/40")}
+            className={cn("flex items-center gap-2 rounded-lg border px-3 py-2", !printMode && "border-line bg-background-elevated")}
             style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: "#f3f4f6" } : undefined}
           >
             <span
               className="w-2.5 h-2.5 rounded-full shrink-0"
-              style={{ backgroundColor: COLORS[i % COLORS.length] }}
+              style={{ backgroundColor: colors[i % colors.length] }}
             />
             <div className="min-w-0">
               <p className={cn("text-xs font-medium truncate", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{p.player}</p>

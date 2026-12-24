@@ -14,8 +14,10 @@ interface InlineExportMenuProps {
 export function InlineExportMenu({ sessionId, data }: InlineExportMenuProps) {
   const [open, setOpen] = React.useState(false);
   const menuRef = React.useRef<HTMLDivElement>(null);
+  const triggerRef = React.useRef<HTMLButtonElement>(null);
+  const menuId = React.useId();
 
-  // Close on click outside
+  // Close on click outside and on Escape
   React.useEffect(() => {
     if (!open) return;
     function handleClick(e: MouseEvent) {
@@ -23,32 +25,49 @@ export function InlineExportMenu({ sessionId, data }: InlineExportMenuProps) {
         setOpen(false);
       }
     }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key !== "Escape") return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    }
     document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", handleKey);
+    };
   }, [open]);
 
   return (
     <div className="relative" ref={menuRef}>
       <Button
+        ref={triggerRef}
         variant="ghost"
         size="icon"
         onClick={() => setOpen((o) => !o)}
         aria-label="Export options"
+        aria-expanded={open}
+        aria-controls={open ? menuId : undefined}
       >
         {open ? <X className="h-5 w-5" /> : <FileDown className="h-5 w-5" />}
       </Button>
 
       {open && (
-        <div className="absolute right-0 top-full mt-2 w-56 rounded-xl bg-zinc-900 border border-zinc-800/60 shadow-2xl z-50 py-1">
+        <div
+          id={menuId}
+          className="absolute right-0 top-full mt-2 w-56 rounded-xl bg-background-card border border-line-strong z-50 py-1"
+        >
           <button
-            className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-zinc-800/60 transition-colors"
+            type="button"
+            className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-background-elevated transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             onClick={() => { window.open(`/export/${sessionId}`, "_blank"); setOpen(false); }}
           >
             <FileDown className="h-4 w-4 text-foreground-muted" />
             Download PDF
           </button>
           <button
-            className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-zinc-800/60 transition-colors"
+            type="button"
+            className="flex items-center gap-3 w-full px-4 py-2.5 text-sm text-foreground hover:bg-background-elevated transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             onClick={() => { exportToJSON(data); setOpen(false); }}
           >
             <FileJson className="h-4 w-4 text-foreground-muted" />

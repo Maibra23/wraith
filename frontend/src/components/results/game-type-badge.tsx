@@ -73,9 +73,9 @@ const BAND_LABELS: Record<ConfidenceBand, string> = {
 };
 
 const BAND_COLORS: Record<ConfidenceBand, string> = {
-  high: "text-emerald-400",
-  moderate: "text-amber-400",
-  low: "text-rose-400",
+  high: "text-success",
+  moderate: "text-warning",
+  low: "text-destructive",
 };
 
 const BAND_COLORS_PRINT: Record<ConfidenceBand, string> = {
@@ -114,7 +114,7 @@ export function GameTypeBadge({
           <div
             className={cn(
               "inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 cursor-help",
-              !printMode && "border-zinc-700/60 bg-zinc-800/60",
+              !printMode && "border-line bg-background-elevated",
               className
             )}
             style={containerStyle}
@@ -138,7 +138,7 @@ export function GameTypeBadge({
         </TooltipTrigger>
         <TooltipContent side="bottom" className="max-w-sm space-y-2 p-3">
           <p className="text-xs text-foreground">{reasoningText}</p>
-          <div className="border-t border-zinc-700/50 pt-2">
+          <div className="border-t border-line pt-2">
             <p className="text-xs">
               <span className={cn("font-medium", BAND_COLORS[band])}>
                 Classification confidence: {confidencePct}%

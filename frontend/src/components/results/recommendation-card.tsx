@@ -65,20 +65,20 @@ const BAND_CONFIG: Record<ConfidenceBand, {
 }> = {
   high: {
     label: "High confidence",
-    color: "text-emerald-400",
-    barColor: "bg-gradient-to-r from-emerald-500 to-emerald-400",
+    color: "text-success",
+    barColor: "bg-gradient-to-r from-success to-success",
     explanation: "The game structure is clear and unambiguous.",
   },
   moderate: {
     label: "Moderate confidence",
-    color: "text-amber-400",
-    barColor: "bg-gradient-to-r from-amber-500 to-amber-400",
+    color: "text-warning",
+    barColor: "bg-gradient-to-r from-warning to-warning",
     explanation: "Multiple interpretations could fit; we chose the best match.",
   },
   low: {
     label: "Low confidence",
-    color: "text-rose-400",
-    barColor: "bg-gradient-to-r from-rose-500 to-rose-400",
+    color: "text-destructive",
+    barColor: "bg-gradient-to-r from-destructive to-destructive",
     explanation: "The scenario is ambiguous; consider rephrasing.",
   },
 };
@@ -121,7 +121,7 @@ function parseSplitRecommendation(
         {entries.map(([k, v]) => (
           <span
             key={k}
-            className={cn("inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1", !printMode && "border-zinc-700/50 bg-zinc-800/50")}
+            className={cn("inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1", !printMode && "border-line bg-background-elevated")}
             style={badgeStyle}
           >
             <span className={cn("text-xs", !printMode && "text-foreground-muted")} style={mutedStyle}>{formatPlayerName(k, playerLabels)}</span>
@@ -159,7 +159,7 @@ function formatExpectedOutcome(
           <span
             className={cn(
               "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium",
-              !printMode && (dealReached ? "border-success/50 bg-success/10 text-success" : "border-amber-500/50 bg-amber-500/10 text-amber-400")
+              !printMode && (dealReached ? "border-success/50 bg-success/10 text-success" : "border-warning/50 bg-warning/10 text-warning")
             )}
             style={printMode ? { borderColor: dealReached ? PRINT_COLORS.accent.success : PRINT_COLORS.accent.warning, backgroundColor: dealReached ? "#d1fae5" : "#fef3c7", color: dealReached ? PRINT_COLORS.accent.success : PRINT_COLORS.accent.warning } : undefined}
           >
@@ -176,7 +176,7 @@ function formatExpectedOutcome(
             {Object.entries(equilibrium.payoffs).map(([k, v]) => (
               <span
                 key={k}
-                className={cn("inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1", !printMode && "border-zinc-700/50 bg-zinc-800/50")}
+                className={cn("inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1", !printMode && "border-line bg-background-elevated")}
                 style={badgeStyle}
               >
                 <span className={cn("text-xs", !printMode && "text-foreground-muted")} style={mutedStyle}>{formatPlayerName(k, playerLabels)}</span>
@@ -203,7 +203,7 @@ function formatExpectedOutcome(
             {entries.map(([k, v]) => (
               <span
                 key={k}
-                className={cn("inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1", !printMode && "border-zinc-700/50 bg-zinc-800/50")}
+                className={cn("inline-flex items-baseline gap-1.5 rounded-md border px-2.5 py-1", !printMode && "border-line bg-background-elevated")}
                 style={badgeStyle}
               >
                 <span className={cn("text-xs", !printMode && "text-foreground-muted")} style={mutedStyle}>{formatPlayerName(k, playerLabels)}</span>
@@ -256,7 +256,7 @@ function EquilibriumRow({ eq, playerLabels, printMode }: { eq: EquilibriumResult
         {Object.entries(payoffs).map(([player, value]) => (
           <span
             key={player}
-            className={cn("inline-flex items-baseline gap-1 rounded-md border px-2 py-0.5", !printMode && "border-zinc-700/50 bg-zinc-800/50")}
+            className={cn("inline-flex items-baseline gap-1 rounded-md border px-2 py-0.5", !printMode && "border-line bg-background-elevated")}
             style={neutralStyle}
           >
             <span className={cn("text-xs", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>{formatPlayerName(player, playerLabels)}</span>
@@ -264,7 +264,7 @@ function EquilibriumRow({ eq, playerLabels, printMode }: { eq: EquilibriumResult
           </span>
         ))}
         {eq.type && (
-          <span className={cn("rounded-md border px-2 py-0.5 text-xs capitalize", !printMode && "border-zinc-700/50 bg-zinc-800/50 text-foreground-muted")} style={neutralStyle}>
+          <span className={cn("rounded-md border px-2 py-0.5 text-xs capitalize", !printMode && "border-line bg-background-elevated text-foreground-muted")} style={neutralStyle}>
             {eq.type.replace(/_/g, " ")}
           </span>
         )}
@@ -291,7 +291,7 @@ function EquilibriumRow({ eq, playerLabels, printMode }: { eq: EquilibriumResult
         );
       })}
       {eq.type && (
-        <span className={cn("rounded-md border px-2 py-0.5 text-xs capitalize", !printMode && "border-zinc-700/50 bg-zinc-800/50 text-foreground-muted")} style={neutralStyle}>
+        <span className={cn("rounded-md border px-2 py-0.5 text-xs capitalize", !printMode && "border-line bg-background-elevated text-foreground-muted")} style={neutralStyle}>
           {eq.type.replace(/_/g, " ")}
         </span>
       )}
@@ -387,7 +387,7 @@ function VerificationBadge({ status, scope, printMode }: { status?: Verification
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.3, delay: 0.2 }}
-        className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium", !printMode && "border-amber-500/50 bg-amber-500/10 text-amber-400")}
+        className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium", !printMode && "border-warning/50 bg-warning/10 text-warning")}
         style={printMode ? { borderColor: PRINT_COLORS.accent.warning, backgroundColor: "#fef3c7", color: PRINT_COLORS.accent.warning } : undefined}
       >
         <AlertTriangle className="h-3.5 w-3.5" />
@@ -560,10 +560,10 @@ export function RecommendationCard({
       {/* Risk note (3a — "when this breaks down") */}
       {riskNote && riskNote.length > 10 && (
         <div
-          className={cn("rounded-md border px-3 py-2.5", !printMode && "bg-amber-500/5 border-amber-500/15")}
+          className={cn("rounded-md border px-3 py-2.5", !printMode && "bg-warning/5 border-warning/15")}
           style={printMode ? { backgroundColor: "#fef3c7", borderColor: PRINT_COLORS.accent.warning } : undefined}
         >
-          <p className={cn("text-xs font-medium uppercase tracking-wider mb-1", !printMode && "text-amber-400")} style={printMode ? { color: PRINT_COLORS.accent.warning } : undefined}>
+          <p className={cn("text-xs font-medium uppercase tracking-wider mb-1", !printMode && "text-warning")} style={printMode ? { color: PRINT_COLORS.accent.warning } : undefined}>
             Risk consideration
           </p>
           <p className={cn("text-xs leading-relaxed", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
@@ -606,7 +606,7 @@ export function RecommendationCard({
 
       {/* See in chart link */}
       {showVizLink && !printMode && (
-        <div className="pt-2 border-t border-zinc-800/30">
+        <div className="pt-2 border-t border-line">
           <Button
             variant="ghost"
             size="sm"

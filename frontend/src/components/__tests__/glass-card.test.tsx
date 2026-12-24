@@ -29,8 +29,8 @@ describe('GlassCard', () => {
     )
     const content = screen.getByText('Content')
     // The parent div should have glass card styling
-    expect(content.parentElement).toHaveClass('bg-zinc-900/80')
-    expect(content.parentElement).toHaveClass('backdrop-blur-xl')
+    expect(content.parentElement).toHaveClass('bg-background-card')
+    expect(content.parentElement).toHaveClass('border-line')
     expect(content.parentElement).toHaveClass('rounded-2xl')
   })
 

@@ -62,23 +62,6 @@ export const sectionReveal: Variants = {
 };
 
 // ---------------------------------------------------------------------------
-// Hover / tap presets
-// ---------------------------------------------------------------------------
-
-export const hoverLift = {
-  whileHover: { y: -4, transition: { type: "spring" as const, stiffness: 300, damping: 20 } },
-  whileTap: { scale: 0.97 },
-};
-
-export const hoverGlow = {
-  whileHover: {
-    boxShadow: "0 0 20px rgba(59, 130, 246, 0.15)",
-    borderColor: "rgba(59, 130, 246, 0.3)",
-    transition: { duration: 0.2 },
-  },
-};
-
-// ---------------------------------------------------------------------------
 // Spring transition preset
 // ---------------------------------------------------------------------------
 
@@ -108,15 +91,8 @@ export const heroEntrance: Variants = {
 };
 
 export const highlightPulse: Variants = {
-  initial: { backgroundColor: "rgba(245, 158, 11, 0)" },
-  highlight: {
-    backgroundColor: [
-      "rgba(245, 158, 11, 0.15)",
-      "rgba(245, 158, 11, 0.08)",
-      "rgba(245, 158, 11, 0)",
-    ],
-    transition: { duration: 2, ease: "easeInOut" },
-  },
+  initial: { opacity: 1 },
+  highlight: { opacity: [0.4, 1], transition: { duration: 0.6, ease: "easeOut" } },
 };
 
 export const dataRefresh: Variants = {

@@ -12,10 +12,12 @@ import {
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { chartTheme, seriesColors } from "@/lib/chart-colors";
 import { formatDisplayNumber } from "@/lib/format-display-number";
 import { PRINT_COLORS } from "@/lib/export/print-styles";
 
-const PLAYER_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7"];
+/** Dash pattern per player, so the lines differ without colour. */
+const DASHES = [undefined, "7 4", "2 3", "10 3 2 3", "5 2"];
 
 interface TimelineRound {
   round: number;
@@ -37,11 +39,8 @@ export function StrategyTimeline({
   className,
   printMode = false,
 }: StrategyTimelineProps) {
-  const gridStroke = printMode ? PRINT_COLORS.border : "#27272a";
-  const axisStroke = printMode ? PRINT_COLORS.border : "#52525b";
-  const tickFill = printMode ? PRINT_COLORS.text.primary : "#a1a1aa";
-  const tooltipBg = printMode ? PRINT_COLORS.background : "#27272a";
-  const tooltipBorder = printMode ? PRINT_COLORS.border : "#3f3f46";
+  const theme = chartTheme(printMode);
+  const colors = seriesColors(printMode);
 
   if (rounds.length === 0) {
     const EmptyWrap = printMode ? "div" : GlassCard;
@@ -60,27 +59,27 @@ export function StrategyTimeline({
     <Wrapper className={cn("p-4", className)} style={wrapperStyle}>
       <ResponsiveContainer width="100%" height={300}>
         <LineChart data={rounds} margin={{ top: 8, right: 16, left: 0, bottom: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+          <CartesianGrid strokeDasharray="3 3" stroke={theme.grid} />
           <XAxis
             dataKey="round"
-            tick={{ fill: tickFill, fontSize: 11 }}
-            stroke={axisStroke}
-            label={{ value: "Round", position: "insideBottom", offset: -4, fill: tickFill, fontSize: 11 }}
+            tick={{ fill: theme.tick, fontSize: 11 }}
+            stroke={theme.axis}
+            label={{ value: "Round", position: "insideBottom", offset: -4, fill: theme.tick, fontSize: 11 }}
           />
           <YAxis
-            tick={{ fill: tickFill, fontSize: 11 }}
-            stroke={axisStroke}
-            label={{ value: metric, angle: -90, position: "insideLeft", fill: tickFill, fontSize: 11 }}
+            tick={{ fill: theme.tick, fontSize: 11 }}
+            stroke={theme.axis}
+            label={{ value: metric, angle: -90, position: "insideLeft", fill: theme.tick, fontSize: 11 }}
           />
           <Tooltip
             contentStyle={{
-              backgroundColor: tooltipBg,
-              border: `1px solid ${tooltipBorder}`,
+              backgroundColor: theme.tooltipBg,
+              border: `1px solid ${theme.tooltipBorder}`,
               borderRadius: "8px",
               fontSize: 12,
             }}
-            labelStyle={{ color: printMode ? PRINT_COLORS.text.primary : "#fafafa" }}
-            itemStyle={{ color: printMode ? PRINT_COLORS.text.secondary : "#e4e4e7" }}
+            labelStyle={{ color: theme.tooltipLabel }}
+            itemStyle={{ color: theme.tooltipItem }}
             formatter={(value: number | undefined, name: string | undefined) => [
               value != null ? formatDisplayNumber(value) : "n/a",
               name ?? "Player",
@@ -89,16 +88,17 @@ export function StrategyTimeline({
           />
           <Legend
             wrapperStyle={{ fontSize: 12, paddingTop: 14 }}
-            formatter={(value) => <span style={{ color: tickFill }}>{value}</span>}
+            formatter={(value) => <span style={{ color: theme.tick }}>{value}</span>}
           />
           {players.map((player, i) => (
             <Line
               key={player}
               type="monotone"
               dataKey={player}
-              stroke={PLAYER_COLORS[i % PLAYER_COLORS.length]}
+              stroke={colors[i % colors.length]}
+              strokeDasharray={printMode ? undefined : DASHES[i % DASHES.length]}
               strokeWidth={2}
-              dot={{ r: 3, fill: PLAYER_COLORS[i % PLAYER_COLORS.length] }}
+              dot={{ r: 3, fill: colors[i % colors.length], strokeDasharray: "0" }}
               activeDot={{ r: 5 }}
             />
           ))}

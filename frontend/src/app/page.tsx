@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Container } from "@/components/layout/container";
+import { Header } from "@/components/layout/header";
 import { HeroSection } from "@/components/input/hero-section";
 import { ScenarioInput } from "@/components/input/scenario-input";
 import { ExampleTemplates } from "@/components/input/example-templates";
@@ -22,8 +23,6 @@ const ValidationDialog = dynamic(
 );
 import { toast } from "@/hooks/use-toast";
 import { analyzeScenario, ApiError, isUneditedExample } from "@/lib/api";
-import { motion } from "framer-motion";
-import { fadeIn, slideUp } from "@/lib/animations";
 import { cn } from "@/lib/utils";
 import { Swords, Handshake, GitBranch, Gavel, Users, HelpCircle, Sparkles } from "lucide-react";
 
@@ -167,9 +166,10 @@ export default function InputPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background">
-      <main className="pt-8 sm:pt-12">
-        <Container className="py-8 sm:py-12 max-w-4xl mx-auto">
+    <div className="min-h-screen bg-background board-grid">
+      <Header />
+      <main>
+        <Container className="pb-16">
           {isLoading && analyzeStartTime ? (
             <AnalysisProgress
               startTime={analyzeStartTime}
@@ -180,19 +180,11 @@ export default function InputPage() {
               }}
             />
           ) : (
-            <motion.div
-              initial={false}
-              animate="visible"
-              variants={fadeIn}
-            >
-              {/* Vertical layout: hero at top, then input, then examples (same order on all viewports) */}
-              <motion.div initial={false} variants={slideUp}>
-                <HeroSection />
-              </motion.div>
+            <>
+              {/* One column on every screen size: hero, input, examples */}
+              <HeroSection />
 
-              <div className="flex flex-col mt-6 md:mt-0">
-                {/* Input section */}
-                <motion.div initial={false} variants={slideUp} className="mt-6 md:mt-10 max-w-2xl mx-auto space-y-5">
+              <div className="mt-8 sm:mt-12 w-full max-w-2xl mx-auto space-y-5">
                 {/* Template selector - only in beginner mode */}
                 {beginnerMode && (
                   <div className="space-y-3">
@@ -201,7 +193,7 @@ export default function InputPage() {
                       <button
                         type="button"
                         onClick={() => setWizardOpen(true)}
-                        className="flex items-center gap-1.5 text-xs text-primary hover:text-primary/80 transition-colors"
+                        className="focus-ring rounded-sm flex items-center gap-1.5 text-xs text-primary hover:text-primary-hover transition-colors"
                       >
                         <Sparkles className="h-3 w-3" />
                         Need help?
@@ -215,12 +207,13 @@ export default function InputPage() {
                           <button
                             key={template.id}
                             type="button"
+                            aria-pressed={isSelected}
                             onClick={() => handleTemplateSelect(template.id)}
                             className={cn(
-                              "flex items-center gap-2 px-3 py-2 rounded-lg border text-left transition-colors",
+                              "focus-ring flex items-center gap-2 px-3 py-2 rounded-lg border bg-background-card text-left transition-colors",
                               isSelected
                                 ? "border-primary/50 bg-primary/10 text-primary"
-                                : "border-zinc-700/50 hover:border-zinc-600/50 hover:bg-zinc-800/30 text-foreground-muted"
+                                : "border-line hover:border-line-strong hover:bg-background-elevated text-foreground-muted"
                             )}
                           >
                             <Icon className="h-4 w-4 shrink-0" />
@@ -235,7 +228,7 @@ export default function InputPage() {
                     </div>
                     {selectedTemplate && selectedTemplate !== "other" && (
                       <p className="text-xs text-foreground-muted">
-                        {SCENARIO_TEMPLATES.find((t) => t.id === selectedTemplate)?.description} — fill in the brackets below
+                        {SCENARIO_TEMPLATES.find((t) => t.id === selectedTemplate)?.description}. Fill in the brackets below.
                       </p>
                     )}
                   </div>
@@ -262,31 +255,29 @@ export default function InputPage() {
                     <button
                       type="button"
                       onClick={() => setBeginnerModePersisted(true)}
-                      className="text-sm text-foreground-muted hover:text-primary transition-colors"
+                      className="focus-ring rounded-sm text-sm text-foreground-muted hover:text-foreground transition-colors"
                     >
-                      New to game theory? Let us guide you →
+                      New to game theory? Turn on guidance
                     </button>
                   ) : (
                     <button
                       type="button"
                       onClick={() => setBeginnerModePersisted(false)}
-                      className="text-sm text-foreground-muted hover:text-primary transition-colors"
+                      className="focus-ring rounded-sm text-sm text-foreground-muted hover:text-foreground transition-colors"
                     >
-                      I&apos;m comfortable with game theory — hide guidance
+                      Hide guidance
                     </button>
                   )}
                 </div>
-              </motion.div>
-
-                {/* Examples: same order on all viewports, after input */}
-                <div className="mt-6 md:mt-12">
-                  <h2 className="text-lg font-semibold text-foreground mb-4">
-                    Or start with an example
-                  </h2>
-                  <ExampleTemplates onSelect={handleExampleSelect} />
-                </div>
               </div>
-            </motion.div>
+
+              <section className="mt-12 sm:mt-16">
+                <h2 className="text-lg font-semibold text-foreground mb-4">
+                  Or start with an example
+                </h2>
+                <ExampleTemplates onSelect={handleExampleSelect} />
+              </section>
+            </>
           )}
         </Container>
       </main>

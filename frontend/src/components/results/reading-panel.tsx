@@ -68,7 +68,7 @@ function NumberCell({
       className={cn(
         "w-20 rounded-md border bg-transparent px-2 py-1 text-center text-sm tabular-nums",
         "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-        parsed === null ? "border-red-500/60" : changed ? "border-amber-400/70 text-amber-200" : "border-zinc-700/60"
+        parsed === null ? "border-destructive/60" : changed ? "border-warning/70 text-warning" : "border-line"
       )}
     />
   );
@@ -112,7 +112,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
         type="button"
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-zinc-800/30 transition-colors"
+        className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left hover:bg-background-elevated transition-colors"
       >
         <span className="flex items-center gap-2">
           <ClipboardCheck className="h-4 w-4 text-primary" />
@@ -125,7 +125,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
       </button>
 
       {open && (
-        <div className="space-y-5 border-t border-zinc-800/60 px-5 py-4">
+        <div className="space-y-5 border-t border-line px-5 py-4">
           <p className="text-sm text-foreground-muted">
             The answer is computed from these numbers.
             {reading.entries.some((e) => e.source === "inferred") &&
@@ -146,7 +146,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
                       {matrix.row_player} ↓ / {matrix.col_player} →
                     </th>
                     {matrix.cols.map((c) => (
-                      <th key={c} className="px-2 py-1 text-center text-xs font-medium text-amber-300/90">{c}</th>
+                      <th key={c} className="px-2 py-1 text-center text-xs font-medium text-warning">{c}</th>
                     ))}
                   </tr>
                 </thead>
@@ -192,7 +192,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
                   <li key={e.id} className="flex items-center justify-between gap-3">
                     <span className="text-sm text-foreground">
                       {e.label}
-                      {e.source === "inferred" && <span className="ml-2 text-xs text-amber-300">inferred</span>}
+                      {e.source === "inferred" && <span className="ml-2 text-xs text-warning">inferred</span>}
                     </span>
                     <NumberCell
                       id={e.id}
@@ -221,7 +221,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
                 <RotateCcw className="mr-1 h-3.5 w-3.5" /> Undo changes
               </Button>
             )}
-            {invalid && <span className="text-xs text-red-400">Enter a number in every box.</span>}
+            {invalid && <span className="text-xs text-destructive">Enter a number in every box.</span>}
             {!invalid && changeCount === 0 && (
               <span className="text-xs text-foreground-muted">Edit any number to re-solve.</span>
             )}

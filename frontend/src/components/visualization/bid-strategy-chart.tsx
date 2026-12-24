@@ -13,6 +13,7 @@ import {
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { chartTheme, SCREEN_CHART } from "@/lib/chart-colors";
 import { formatDisplayNumber } from "@/lib/format-display-number";
 import { PRINT_COLORS } from "@/lib/export/print-styles";
 
@@ -46,11 +47,7 @@ export function BidStrategyChart({
   className,
   printMode = false,
 }: BidStrategyChartProps) {
-  const gridStroke = printMode ? PRINT_COLORS.border : "#27272a";
-  const axisStroke = printMode ? PRINT_COLORS.border : "#52525b";
-  const tickFill = printMode ? PRINT_COLORS.text.primary : "#a1a1aa";
-  const tooltipBg = printMode ? PRINT_COLORS.background : "#27272a";
-  const tooltipBorder = printMode ? PRINT_COLORS.border : "#3f3f46";
+  const theme = chartTheme(printMode);
 
   if (curvePoints.length === 0 && bidderPoints.length === 0) {
     const EmptyWrap = printMode ? "div" : GlassCard;
@@ -72,18 +69,18 @@ export function BidStrategyChart({
           data={curvePoints}
           margin={{ top: 8, right: 16, left: 0, bottom: 8 }}
         >
-          <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} />
+          <CartesianGrid strokeDasharray="3 3" stroke={theme.grid} />
           <XAxis
             dataKey="value"
             type="number"
             name={xLabel}
-            tick={{ fill: tickFill, fontSize: 11 }}
-            stroke={axisStroke}
+            tick={{ fill: theme.tick, fontSize: 11 }}
+            stroke={theme.axis}
             label={{
               value: xLabel,
               position: "insideBottom",
               offset: -4,
-              fill: tickFill,
+              fill: theme.tick,
               fontSize: 11,
             }}
           />
@@ -91,32 +88,32 @@ export function BidStrategyChart({
             dataKey="bid"
             type="number"
             name={yLabel}
-            tick={{ fill: tickFill, fontSize: 11 }}
-            stroke={axisStroke}
+            tick={{ fill: theme.tick, fontSize: 11 }}
+            stroke={theme.axis}
             label={{
               value: yLabel,
               angle: -90,
               position: "insideLeft",
-              fill: tickFill,
+              fill: theme.tick,
               fontSize: 11,
             }}
           />
           <Tooltip
             contentStyle={{
-              backgroundColor: tooltipBg,
-              border: `1px solid ${tooltipBorder}`,
+              backgroundColor: theme.tooltipBg,
+              border: `1px solid ${theme.tooltipBorder}`,
               borderRadius: "8px",
               fontSize: 12,
             }}
-            labelStyle={{ color: printMode ? PRINT_COLORS.text.primary : "#fafafa" }}
-            itemStyle={{ color: printMode ? PRINT_COLORS.text.secondary : "#e4e4e7" }}
+            labelStyle={{ color: theme.tooltipLabel }}
+            itemStyle={{ color: theme.tooltipItem }}
             content={({ active, payload }) => {
               if (!active || !payload?.length) return null;
               const pt = payload[0]?.payload as { value?: number; bid?: number; label?: string } | undefined;
               if (!pt) return null;
               return (
-                <div className={cn("rounded-lg border px-3 py-2 text-xs shadow-lg", !printMode && "border-zinc-700 bg-zinc-800")} style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: PRINT_COLORS.background } : undefined}>
-                  {pt.label && <p className={cn("font-medium mb-1", !printMode && "text-zinc-200")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{pt.label}</p>}
+                <div className={cn("rounded-lg border px-3 py-2 text-xs", !printMode && "border-line bg-background-elevated")} style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: PRINT_COLORS.background } : undefined}>
+                  {pt.label && <p className={cn("font-medium mb-1", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{pt.label}</p>}
                   <p style={printMode ? { color: PRINT_COLORS.text.secondary } : undefined}>{xLabel}: {pt.value != null ? formatDisplayNumber(pt.value) : "n/a"}</p>
                   <p style={printMode ? { color: PRINT_COLORS.text.secondary } : undefined}>{yLabel}: {pt.bid != null ? formatDisplayNumber(pt.bid) : "n/a"}</p>
                 </div>
@@ -127,7 +124,7 @@ export function BidStrategyChart({
             <Line
               type="monotone"
               dataKey="bid"
-              stroke="#22c55e"
+              stroke={printMode ? "#22c55e" : SCREEN_CHART.success}
               strokeWidth={2}
               dot={false}
               name={
@@ -146,14 +143,14 @@ export function BidStrategyChart({
               dataKey="bid"
               xAxisId={0}
               yAxisId={0}
-              fill="#3b82f6"
+              fill={printMode ? "#3b82f6" : SCREEN_CHART.playerA}
               fillOpacity={0.9}
               r={6}
             />
           )}
           <Legend
             wrapperStyle={{ fontSize: 11 }}
-            formatter={(value) => <span style={{ color: tickFill }}>{value}</span>}
+            formatter={(value) => <span style={{ color: theme.tick }}>{value}</span>}
           />
         </ComposedChart>
       </ResponsiveContainer>

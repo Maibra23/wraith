@@ -10,6 +10,7 @@ import { StrategySimplex } from "@/components/visualization/strategy-simplex";
 import { ShapleyBreakdown } from "@/components/visualization/shapley-breakdown";
 import { BidStrategyChart } from "@/components/visualization/bid-strategy-chart";
 import { cn } from "@/lib/utils";
+import { seriesColors } from "@/lib/chart-colors";
 import { PRINT_COLORS } from "@/lib/export/print-styles";
 import type {
   VisualizationData,
@@ -212,7 +213,7 @@ export function renderVisualization(
           series.forEach((s, k) => { row[`s${k}`] = s.values[i] ?? 0; });
           return row;
         });
-        const colors = ["#3b82f6", "#f59e0b", "#22c55e", "#a855f7"];
+        const colors = printMode ? ["#3b82f6", "#f59e0b", "#22c55e", "#a855f7"] : seriesColors();
         return (
           <LazyPayoffChart
             data={chartData}
@@ -228,7 +229,7 @@ export function renderVisualization(
       return (
         <LazyPayoffChart
           data={chartData}
-          bars={[{ dataKey: "value", color: "#3b82f6", name: valueLabel }]}
+          bars={[{ dataKey: "value", color: seriesColors(printMode)[0], name: valueLabel }]}
           printMode={printMode}
         />
       );
@@ -350,7 +351,7 @@ export function renderVisualization(
 function EmptyState({ message, printMode }: { message: string; printMode?: boolean }) {
   return (
     <div
-      className={cn("rounded-2xl border p-8 text-center text-sm", !printMode && "border-zinc-800/50 bg-zinc-900/40 text-foreground-muted")}
+      className={cn("rounded-2xl border p-8 text-center text-sm", !printMode && "border-line bg-background-card text-foreground-muted")}
       style={printMode ? { backgroundColor: "#f9fafb", borderColor: PRINT_COLORS.border, color: PRINT_COLORS.text.muted } : undefined}
     >
       {message}
@@ -447,7 +448,7 @@ function VizBlock({
     return (
       <div className="grid grid-cols-1 lg:grid-cols-[1fr_minmax(220px,280px)] gap-4 lg:gap-6 items-start">
         <div className="min-w-0">{chartBlock}</div>
-        <div className="lg:border-l lg:border-zinc-800/50 lg:pl-4 lg:sticky lg:top-20">
+        <div className="lg:border-l lg:border-line lg:pl-4 lg:sticky lg:top-20">
           {explanationBlock}
         </div>
       </div>
@@ -524,12 +525,12 @@ export function VisualizationTabs({
 
       {/* Secondary: collapsed by default, one-click expand */}
       {hasSecondary && (
-        <div className="rounded-lg border border-zinc-800/50 bg-zinc-900/30 overflow-hidden">
+        <div className="rounded-lg border border-line bg-background-card overflow-hidden">
           <button
             type="button"
             onClick={() => setSecondaryOpen((o) => !o)}
             className={cn(
-              "w-full flex items-center gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-zinc-800/50 transition-colors",
+              "w-full flex items-center gap-2 px-4 py-3 text-left text-sm font-medium text-foreground hover:bg-background-elevated transition-colors",
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             )}
             aria-expanded={secondaryOpen}
@@ -549,7 +550,7 @@ export function VisualizationTabs({
             role="region"
             aria-labelledby="viz-secondary-toggle"
             className={cn(
-              "border-t border-zinc-800/50 transition-all",
+              "border-t border-line transition-all",
               secondaryOpen ? "block" : "hidden"
             )}
           >
@@ -570,12 +571,12 @@ export function VisualizationTabs({
 
       {/* Advanced: hidden behind toggle */}
       {hasAdvanced && (
-        <div className="rounded-lg border border-zinc-800/50 bg-zinc-900/20 overflow-hidden">
+        <div className="rounded-lg border border-line bg-background-card overflow-hidden">
           <button
             type="button"
             onClick={() => setAdvancedOpen((o) => !o)}
             className={cn(
-              "w-full flex items-center gap-2 px-4 py-3 text-left text-sm font-medium text-foreground-muted hover:bg-zinc-800/40 hover:text-foreground transition-colors",
+              "w-full flex items-center gap-2 px-4 py-3 text-left text-sm font-medium text-foreground-muted hover:bg-background-elevated hover:text-foreground transition-colors",
               "focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             )}
             aria-expanded={advancedOpen}
@@ -594,7 +595,7 @@ export function VisualizationTabs({
             role="region"
             aria-labelledby="viz-advanced-toggle"
             className={cn(
-              "border-t border-zinc-800/50 transition-all",
+              "border-t border-line transition-all",
               advancedOpen ? "block" : "hidden"
             )}
           >
