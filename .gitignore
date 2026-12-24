@@ -128,3 +128,6 @@ graphify-out/*
 
 # Self-signed dev certificate: make it with infrastructure/scripts/generate-ssl.sh
 infrastructure/nginx/ssl/*.pem
+
+# Local screenshots for design checks
+qa/out/
