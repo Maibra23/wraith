@@ -197,7 +197,7 @@ GAME_CHARACTERISTICS: dict = {
     GameType.PRISONERS_DILEMMA: GameCharacteristics(
         game_type=GameType.PRISONERS_DILEMMA,
         name="Prisoner's Dilemma",
-        description="Both players have dominant strategy to defect, but mutual cooperation is Pareto superior",
+        description="Both players have a dominant strategy to defect, but mutual cooperation is Pareto superior",
         timing=Timing.SIMULTANEOUS,
         information=Information.COMPLETE,
         cooperation=Cooperation.NON_COOPERATIVE,
@@ -290,7 +290,7 @@ GAME_CHARACTERISTICS: dict = {
     GameType.DEADLOCK: GameCharacteristics(
         game_type=GameType.DEADLOCK,
         name="Deadlock",
-        description="Both players have dominant strategy and equilibrium is Pareto optimal",
+        description="Both players have a dominant strategy and the equilibrium is Pareto optimal",
         timing=Timing.SIMULTANEOUS,
         information=Information.COMPLETE,
         cooperation=Cooperation.NON_COOPERATIVE,
@@ -307,7 +307,7 @@ GAME_CHARACTERISTICS: dict = {
     GameType.HARMONY: GameCharacteristics(
         game_type=GameType.HARMONY,
         name="Harmony",
-        description="Cooperation is dominant strategy for both players",
+        description="Cooperation is a dominant strategy for both players",
         timing=Timing.SIMULTANEOUS,
         information=Information.COMPLETE,
         cooperation=Cooperation.NON_COOPERATIVE,

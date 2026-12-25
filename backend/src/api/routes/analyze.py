@@ -35,6 +35,7 @@ from backend.src.api.reading import build_reading, changed_entries
 from backend.src.api.visualization_builder import build_visualizations, build_visualizations_async
 from backend.src.llm.budget import daily_budget
 from backend.src.llm.payoff_extractor import LLMPayoffExtractor
+from backend.src.solvers.cooperative import COST_SHARE_STRATEGY
 from backend.src.utils.sanitize import validate_scenario_safety
 
 router = APIRouter(prefix="/analyze", tags=["Analysis"])
@@ -283,9 +284,12 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
                 solution_response_strategy = group_plan
             # Auction results carry bids in `payoffs` (the bid chart reads them there)
             is_auction = getattr(eq, "equilibrium_type", "") == "bayesian_nash"
-            solution_response_outcome = (
-                f"Equilibrium bids: {eq.payoffs}" if is_auction else f"Expected payoffs: {eq.payoffs}"
+            # A cost split carries what each person pays
+            is_cost_split = bool(eq.strategies) and all(s == COST_SHARE_STRATEGY for s in eq.strategies.values())
+            outcome_label = (
+                "Equilibrium bids" if is_auction else "Cost shares" if is_cost_split else "Expected payoffs"
             )
+            solution_response_outcome = f"{outcome_label}: {eq.payoffs}"
             solution_response_probability = getattr(eq, "success_probability", None)
         elif result.solution.bargaining_solution:
             bs = result.solution.bargaining_solution

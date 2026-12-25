@@ -38,9 +38,9 @@ export function formatDisplayNumber(value: number): string {
     }
   }
 
-  // Standard range — one decimal place, but drop trailing .0 for integers
-  if (Number.isInteger(value)) {
-    return value.toString();
+  // Standard range — one decimal place, but drop trailing .0 for integers (14.999999999999998 is 15)
+  if (Math.abs(value - Math.round(value)) < 1e-9) {
+    return Math.round(value).toString();
   }
   return value.toFixed(1);
 }

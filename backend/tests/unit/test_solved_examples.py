@@ -42,6 +42,15 @@ def test_every_example_is_solved_exactly_and_explained():
         assert result["interactive_params"] == {}
 
 
+def test_the_numbers_are_called_what_they_are():
+    def label(example_id):
+        return SAVED[example_id]["result"]["solution"]["expected_outcome"].split(":")[0]
+
+    assert label("friends-move") == "Expected payoffs"
+    assert label("first-price-auction") == "Equilibrium bids"
+    assert label("shared-taxi") == "Cost shares"
+
+
 @pytest.mark.parametrize(
     "example_id, payoffs",
     [

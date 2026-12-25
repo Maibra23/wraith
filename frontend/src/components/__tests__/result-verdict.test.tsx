@@ -22,6 +22,12 @@ describe('Verdict', () => {
     expect(screen.getByText('Maths checked')).toBeInTheDocument()
   })
 
+  it('calls the parts of a shared cost by their name', () => {
+    render(<Verdict {...verdict} outcome="Cost shares: {'player_1': 10.0, 'player_2': 14.999999999999998}" />)
+    expect(screen.getByText('Cost shares')).toBeInTheDocument()
+    expect(screen.getByText('15')).toBeInTheDocument()
+  })
+
   it('makes a long move smaller than a short one', () => {
     const long = 'Offer to split the rent by room size and keep the shared bills equal for the year'
     const { rerender } = render(<Verdict {...verdict} />)

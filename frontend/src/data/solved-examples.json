@@ -28,7 +28,7 @@
      "type": "nash"
     },
     "other_equilibria": [],
-    "equilibrium_note": "Both players play dominant strategy."
+    "equilibrium_note": "Both players play a dominant strategy."
    },
    "explanation": {
     "summary": "You and Sam each decide whether to help, without knowing what the other will do. The text ranks the outcomes in words, so the reading turned the ranking into scores: 10 for getting help and giving none, 7 for helping each other, 4 for neither helping and 0 for helping alone.",
@@ -855,7 +855,7 @@
    },
    "solution": {
     "recommended_strategy": "Pay your Shapley cost share",
-    "expected_outcome": "Expected payoffs: {'player_1': 10.0, 'player_2': 14.999999999999998, 'player_3': 24.999999999999996}",
+    "expected_outcome": "Cost shares: {'player_1': 10.0, 'player_2': 14.999999999999998, 'player_3': 24.999999999999996}",
     "success_probability": null,
     "equilibrium": {
      "strategies": {
