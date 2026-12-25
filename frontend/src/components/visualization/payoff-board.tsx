@@ -113,8 +113,7 @@ export function PayoffBoard({ rows, cols, cells, marks = [], player1Label, playe
         </table>
       </div>
       <figcaption className="mt-2 text-center text-sm text-foreground-muted">
-        {arrows.length > 0 ? "Arrows show each side's better move. " : ""}
-        Underlined payoffs are best responses.
+        Underlined payoffs are each side&apos;s best response.
         {extraPlayers?.length ? ` Shown with ${extraPlayers.map((p) => `${p.name} at ${p.fixed_action}`).join(", ")}.` : ""}
       </figcaption>
     </figure>
