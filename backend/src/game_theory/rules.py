@@ -466,14 +466,14 @@ def rule_bargaining_with_batna(context: dict) -> Optional[Tuple[GameType, float,
         return (
             GameType.ALTERNATING_OFFERS,
             0.85,
-            f"Sequential bargaining with BATNA and counter-offers. Matched: {list(matched)}"
+            f"Sequential bargaining with BATNA and counter-offers. Matched: {', '.join(sorted(matched))}"
         )
 
     # Default to Nash bargaining for simultaneous or single-shot
     return (
         GameType.NASH_BARGAINING,
         0.85,
-        f"Two-player negotiation with outside options. Matched: {list(matched)}"
+        f"Two-player negotiation with outside options. Matched: {', '.join(sorted(matched))}"
     )
 
 

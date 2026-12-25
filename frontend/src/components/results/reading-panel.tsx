@@ -11,9 +11,9 @@ import { possessive } from "@/lib/player-names";
 
 interface ReadingPanelProps {
   reading: Reading;
-  /** Re-solve with corrected values (ids from reading.entries). */
-  onCorrect: (values: Record<string, number>) => void;
-  isCorrecting: boolean;
+  /** Re-solve with corrected values (ids from reading.entries). Without it the numbers are read-only. */
+  onCorrect?: (values: Record<string, number>) => void;
+  isCorrecting?: boolean;
   /** The numbers shown were already corrected by the user. */
   edited?: boolean;
   className?: string;
@@ -59,6 +59,7 @@ function NumberCell({
   label,
   source,
   disabled,
+  readOnly,
 }: {
   id: string;
   value: string;
@@ -67,6 +68,7 @@ function NumberCell({
   label: string;
   source: ReadingEntry["source"];
   disabled: boolean;
+  readOnly: boolean;
 }) {
   const noteId = React.useId();
   const parsed = parseDraftNumber(value);
@@ -81,6 +83,7 @@ function NumberCell({
         inputMode="decimal"
         value={value}
         disabled={disabled}
+        readOnly={readOnly}
         onChange={(e) => onChange(id, e.target.value)}
         className={cn(
           "w-24 rounded-md border bg-background px-1 py-1 text-center font-mono text-sm tabular-nums max-sm:[td_&]:w-16",
@@ -102,7 +105,7 @@ function NumberCell({
  * "Check our reading": every number the AI took from the scenario. A misread value can be
  * corrected here; the game is then re-solved and re-checked without another AI call.
  */
-export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, className }: ReadingPanelProps) {
+export function ReadingPanel({ reading, onCorrect, isCorrecting = false, edited, className }: ReadingPanelProps) {
   const [open, setOpen] = React.useState(false);
   const [draft, setDraft] = React.useState<Draft>(() => toDraft(reading.entries));
   React.useEffect(() => setDraft(toDraft(reading.entries)), [reading]);
@@ -154,8 +157,8 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
             The answer is computed from these numbers.
             {reading.entries.some((e) => e.source === "inferred") &&
               " The ones marked inferred are not written in your text. They were worked out or chosen from your description, so check those first."}{" "}
-            If one doesn&apos;t match your situation, change it
-            and re-solve. This is instant and doesn&apos;t use the AI again.
+            {onCorrect &&
+              "If one doesn't match your situation, change it and re-solve. This is instant and doesn't use the AI again."}
           </p>
 
           {matrix && (
@@ -194,6 +197,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
                               source={byId[cell.p1]?.source}
                               onChange={setValue}
                               disabled={isCorrecting}
+                              readOnly={!onCorrect}
                               label={`${possessive(matrix.row_player)} payoff for ${r} and ${matrix.cols[j]}`}
                             />
                             <span className="pt-1 text-foreground-muted">,</span>
@@ -204,6 +208,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
                               source={byId[cell.p2]?.source}
                               onChange={setValue}
                               disabled={isCorrecting}
+                              readOnly={!onCorrect}
                               label={`${possessive(matrix.col_player)} payoff for ${r} and ${matrix.cols[j]}`}
                             />
                           </div>
@@ -230,6 +235,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
                       source={e.source}
                       onChange={setValue}
                       disabled={isCorrecting}
+                      readOnly={!onCorrect}
                       label={e.label}
                     />
                   </li>
@@ -238,24 +244,26 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting, edited, classNa
             </div>
           ))}
 
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              size="sm"
-              disabled={changeCount === 0 || invalid || isCorrecting}
-              onClick={() => onCorrect(changes)}
-            >
-              {isCorrecting ? "Re-solving…" : changeCount ? `Re-solve with ${changeCount} change${changeCount === 1 ? "" : "s"}` : "Re-solve"}
-            </Button>
-            {changeCount > 0 && !isCorrecting && (
-              <Button size="sm" variant="ghost" onClick={() => setDraft(toDraft(reading.entries))}>
-                <RotateCcw className="mr-1 h-3.5 w-3.5" /> Undo changes
+          {onCorrect && (
+            <div className="flex flex-wrap items-center gap-3">
+              <Button
+                size="sm"
+                disabled={changeCount === 0 || invalid || isCorrecting}
+                onClick={() => onCorrect(changes)}
+              >
+                {isCorrecting ? "Re-solving…" : changeCount ? `Re-solve with ${changeCount} change${changeCount === 1 ? "" : "s"}` : "Re-solve"}
               </Button>
-            )}
-            {invalid && <span className="text-xs text-destructive">Enter a number in every box.</span>}
-            {!invalid && changeCount === 0 && (
-              <span className="text-xs text-foreground-muted">Edit any number to re-solve.</span>
-            )}
-          </div>
+              {changeCount > 0 && !isCorrecting && (
+                <Button size="sm" variant="ghost" onClick={() => setDraft(toDraft(reading.entries))}>
+                  <RotateCcw className="mr-1 h-3.5 w-3.5" /> Undo changes
+                </Button>
+              )}
+              {invalid && <span className="text-xs text-destructive">Enter a number in every box.</span>}
+              {!invalid && changeCount === 0 && (
+                <span className="text-xs text-foreground-muted">Edit any number to re-solve.</span>
+              )}
+            </div>
+          )}
         </div>
       )}
     </GlassCard>
