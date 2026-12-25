@@ -1,4 +1,4 @@
-"""Local LLM configuration."""
+"""Settings for the optional local models (WRAITH_LLM_PROVIDER=local)."""
 
 from __future__ import annotations
 import os

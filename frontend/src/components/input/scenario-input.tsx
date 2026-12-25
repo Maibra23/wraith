@@ -163,6 +163,7 @@ export function ScenarioInput({
           <TooltipTrigger asChild>
             <Textarea
               aria-label="Describe your situation"
+              aria-describedby="scenario-privacy-note"
               value={value}
               onChange={(e) => onChange(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -183,6 +184,9 @@ export function ScenarioInput({
           </TooltipContent>
         </Tooltip>
       </TooltipProvider>
+      <p id="scenario-privacy-note" className="text-xs text-foreground-muted">
+        Your text is sent to an outside AI language model. Please leave out names and other personal details.
+      </p>
       <div className="flex justify-between items-start gap-4">
         <div className="flex items-center gap-2 min-h-[20px]">
           {feedback.message && (

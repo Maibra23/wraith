@@ -18,7 +18,7 @@
                     ▼                             ▼                           ▼
             ┌───────────────┐           ┌─────────────────┐         ┌──────────────────┐
             │  LLM layer    │           │  Core analyzer   │         │  In-mem (Redis   │
-            │  (local GGUF) │           │  Parse → Classify│         │   optional)      │
+            │  (HF router)  │           │  Parse → Classify│         │   optional)      │
             │  Parse, explain│           │  → Solve → Verify│         │  Rate limit   │
             └───────────────┘           └────────┬────────┘         │  Session      │
                                                 │                   └──────────────┘
@@ -92,9 +92,10 @@ flowchart TD
 ### LLM layer
 
 - **Role**: Parse scenario text into structured game context; optional classification disambiguation when confidence < 0.6; generate explanations and surface assumptions. Does **not** compute equilibria or verify solutions.
-- **Implementation**: Local inference via `llama-cpp-python` with Qwen3 GGUF models. Provider: `backend/src/llm/local_provider.py`. GPU/CPU fallback based on VRAM availability (90% cap). Qwen3 thinking tag handling (`<think>...</think>`). Configuration: `backend/src/llm/config.py` (env vars with `WRAITH_` prefix).
+- **Implementation**: Hosted Qwen models, called over HTTPS through the Hugging Face router and served by DeepInfra. Provider: `backend/src/llm/hf_serverless_provider.py`; the live model chain is set in `backend/fly.toml`. The scenario text is part of these calls, so it leaves the server.
+- **Optional local models**: on your own machine you can set `WRAITH_LLM_PROVIDER=local` and use GGUF files with `llama-cpp-python` (`backend/src/llm/local_provider.py`). This is off by default and not installed on the live server.
 - **Prompts**: parse, classify, explain; JSON schemas for structured extraction. See `backend/src/llm/prompts/`.
-- **Features**: GPU acceleration when available, automatic CPU fallback, VRAM monitoring, JSON extraction from thinking-tagged output.
+- **Limits**: one time limit per AI call across the whole model chain, and a daily ceiling on AI requests for all visitors together (`backend/src/llm/budget.py`).
 
 ### Solvers
 
@@ -134,8 +135,8 @@ flowchart TD
 
 ## Data flow
 
-1. **Submit** – User enters scenario → frontend `POST /analyze` with `{ scenario, language?, privacy_mode? }`.
-2. **Parse** – Backend calls local LLM to extract players, actions, payoffs, timing, information, etc. into a `GameContext`.
+1. **Submit** – User enters scenario → frontend `POST /analyze` with `{ scenario, language?, example? }`.
+2. **Parse** – Backend sends the text to the language model to extract players, actions, payoffs, timing, information, etc. into a `GameContext`.
 3. **Classify** – Rule-based (and optional LLM) classification → game type and confidence.
 4. **Solve** – Router picks solver; solver runs on context → solution (and optional equilibrium).
 5. **Verify** – Verifier checks solution; result stored in analysis metadata.
@@ -151,8 +152,8 @@ flowchart TD
 - **Session-based retrieval** – Analysis is keyed by `analysis_id` (session ID); no long-term user accounts in the base design.
 - **Caching** – GET analysis responses cached (e.g. 1h) to reduce load; refine invalidates cache for that session.
 - **Rate limiting** – Applied per endpoint (e.g. stricter on `/analyze` and `/refine`); storage in memory or Redis.
-- **Optional auth** – API keys supported via `API_KEYS`; when set, requests require `X-API-Key` header; when unset, endpoints are public for development.
-- **Health** – `/health` is cheap (no LLM); `/health/llm` checks local LLM availability for operational visibility.
-- **Local LLM** – No external API calls; all inference runs locally via llama-cpp-python. Benefits: privacy (no data leaves server), cost (no API fees), control (custom models).
+- **Optional auth** – API keys supported via `API_KEYS`; every route except `/analyze` and `/health` needs an `X-API-Key` header. Without keys, a development server is open and production keeps those routes closed.
+- **Health** – `/health/live` never calls the model (Fly uses it). `/health` and `/health/llm` report whether the model answered its latest call.
+- **Hosted language model** – The scenario text is sent to an outside provider. The text box says so and asks people to leave out personal details. `docs/SECURITY.md` lists what is sent and what is kept.
 - **Visualization completeness** – All 35 supported game types have tailored visualizations. System guarantees at least one meaningful visualization per analysis.
-- **Documentation** – Core docs: `docs/QUICKSTART.md`, `docs/ARCHITECTURE.md`, `docs/API.md`, `docs/END_TO_END_USER_JOURNEYS.md`. Operational: `docs/LOCAL_LLM_ISSUES_AND_FIXES.md`. Security: `docs/SECURITY.md`.
+- **Documentation** – `docs/API.md`, `docs/SECURITY.md` and the deployment guide in `docs`.

@@ -21,8 +21,7 @@ class AnalyzeRequest(BaseModel):
     Example:
         {
             "scenario": "I'm negotiating salary with my employer. They offered $55k but market rate is $60k. I have another offer at $50k.",
-            "language": "en",
-            "privacy_mode": false
+            "language": "en"
         }
     
     Attributes:
@@ -30,8 +29,8 @@ class AnalyzeRequest(BaseModel):
                   Must be 10-5000 characters. Whitespace is trimmed.
         language: Language for explanation output. Either "en" (English)
                   or "sv" (Swedish). Case insensitive, defaults to "en".
-        privacy_mode: If true, forces local LLM only (no external API calls).
-                      Defaults to false.
+        privacy_mode: Has no effect. Accepted so that older clients keep working;
+                      the text is still sent to the language model.
     """
     
     scenario: str = Field(
@@ -46,7 +45,7 @@ class AnalyzeRequest(BaseModel):
     )
     privacy_mode: bool = Field(
         default=False,
-        description="If true, force local LLM (no API calls)"
+        description="Has no effect; the text is still sent to the language model"
     )
     example: bool = Field(
         default=False,

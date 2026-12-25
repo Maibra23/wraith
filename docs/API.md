@@ -2,7 +2,7 @@
 
 Base URL (default): `http://localhost:8000`
 
-The backend uses a **local LLM** (GGUF models via llama-cpp-python). No Hugging Face or Ollama is required for the default setup.
+The backend sends the scenario text to a hosted language model through the Hugging Face router, so it needs `HF_TOKEN`. Do not send personal details. The calculations run on the backend itself. Local GGUF models are possible on your own machine with `WRAITH_LLM_PROVIDER=local`; the live service does not use them.
 
 ## Authentication
 
@@ -28,7 +28,7 @@ Submit a scenario for analysis. Returns a full analysis result and an `analysis_
 |---------------|--------|----------|-------------|
 | scenario      | string | yes      | 10–5000 chars; natural-language description of the situation |
 | language      | string | no       | `"en"` or `"sv"`; default `"en"` |
-| privacy_mode  | bool   | no       | If true, restrict to local LLM only; default `false` |
+| privacy_mode  | bool   | no       | Has no effect. Accepted so that older clients keep working; the text is still sent to the language model |
 | example       | bool   | no       | True when `scenario` is one of the site's examples, unedited. The first result is stored for a week and handed to later visitors under a new `analysis_id` (no AI calls). The frontend sets it; default `false` |
 
 **Example request**
@@ -36,8 +36,7 @@ Submit a scenario for analysis. Returns a full analysis result and an `analysis_
 ```json
 {
   "scenario": "I'm negotiating salary with my employer. They offered $55k but market rate is $60k. I have another offer at $50k.",
-  "language": "en",
-  "privacy_mode": false
+  "language": "en"
 }
 ```
 
@@ -75,7 +74,7 @@ Submit a scenario for analysis. Returns a full analysis result and an `analysis_
   "warnings": [],
   "metadata": {
     "processing_time_ms": 12000,
-    "model_used": "Qwen3-4B-Instruct-2507-F16.gguf",
+    "model_used": "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra",
     "verification_passed": true,
     "verification_status": "verified",
     "verification_scope": "",
@@ -174,7 +173,7 @@ and `metadata.explanation_stale` is `true`; `metadata.reading_edited` is `true`.
 
 ### GET /health
 
-Liveness and LLM readiness. Checks whether the backend and local LLM are available.
+Liveness and LLM readiness. Checks whether the backend and the language model are available.
 
 **Example response (200)**
 
@@ -192,7 +191,7 @@ Liveness and LLM readiness. Checks whether the backend and local LLM are availab
 }
 ```
 
-`status` is `"healthy"` when the AI answered recently, `"degraded"` when it was reachable before but its latest call failed, or `"unhealthy"` when it was never reachable. With the HF provider, `/health` uses the outcome of the latest real AI call: a success counts for 5 minutes, a failure for 1 minute. After that it sends a 5-token probe with an 8-second limit (Fly checks every 30 seconds with a 10-second timeout). `llm.last_error` says why the AI failed, e.g. `HTTPStatusError: Client error '402 Payment Required'` when inference credits run out. The endpoint always answers 200, so an AI outage never restarts the server.
+`status` is `"healthy"` when the AI answered recently, `"degraded"` when it was reachable before but its latest call failed, or `"unhealthy"` when it was never reachable. With the HF provider, `/health` uses the outcome of the latest real AI call: it sends its own 5-token probe, with an 8-second limit, only when there has been no call for 12 hours. Fly checks `/health/live` instead, which never calls the AI. `llm.last_error` says why the AI failed, e.g. `HTTPStatusError: Client error '402 Payment Required'` when inference credits run out. The endpoint always answers 200, so an AI outage never restarts the server.
 
 **GET /health/llm** – Returns the raw LLM provider status: loaded, active_model, config (model chain, timeout), `last_success_seconds_ago`, `last_failure_seconds_ago` and `last_error`.
 
@@ -208,7 +207,7 @@ One AI call may try every model in the chain, but within `HF_TOTAL_TIMEOUT` seco
 | 404  | session_not_found    | Session not found or expired. |
 | 429  | rate_limit_exceeded  | Too many requests; retry after the indicated period. Response includes `Retry-After` header when available. |
 | 500  | ANALYSIS_FAILED      | Server error during analysis. |
-| 503  | (LLM)                | LLM unavailable (e.g. model failed to load, inference timeout, or GPU/CPU error). |
+| 503  | (LLM)                | LLM unavailable (provider error, timeout, or the daily AI budget is used up). |
 
 **Error response shape**
 
@@ -231,9 +230,4 @@ Common codes: `validation_error` (400), `session_not_found` (404), `rate_limit_e
 
 ## Response times (POST /analyze)
 
-Typical time from request to response (user journey until results):
-
-- **With GPU** (e.g. 8B quantized): **20–50 seconds**; up to ~70 s if disambiguation is used.
-- **CPU fallback**: **70–120 seconds**; worst case up to backend inference timeout (180 s).
-
-The frontend uses a 300 s request timeout for analyze/refine. Slow runs may still time out on CPU; using a faster model or GPU improves UX.
+Almost all of the time is spent waiting for the language model; the calculation itself is fast. One AI call may take at most `HF_TOTAL_TIMEOUT` seconds (120 on the live service). The frontend stops waiting after 300 seconds. Unedited site examples are answered from memory once their first result is stored.

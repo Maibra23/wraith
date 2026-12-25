@@ -19,6 +19,13 @@ describe('ScenarioInput', () => {
     expect(textarea).toHaveAttribute('placeholder')
   })
 
+  it('says that the text is sent to an outside model', () => {
+    render(<ScenarioInput {...defaultProps} />)
+    expect(screen.getByRole('textbox')).toHaveAccessibleDescription(
+      'Your text is sent to an outside AI language model. Please leave out names and other personal details.'
+    )
+  })
+
   it('calls onChange when text is entered', () => {
     const handleChange = jest.fn()
     render(

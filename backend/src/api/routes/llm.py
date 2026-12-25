@@ -40,7 +40,7 @@ async def llm_chat(
     llm_request: LlmChatRequest,
 ) -> Dict[str, Any]:
     """
-    Single completion using the local LLM.
+    Single completion using the configured language model.
     Used by E2E diagnostic harness for audit prompts.
     Returns { "content": "<string>" } for compatibility with OpenAI-style clients.
     Never available in production: it forwards any system prompt to the paid models,
