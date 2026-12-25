@@ -4,10 +4,12 @@ so the API can expose solution.equilibrium.payoffs to the harness, and that the
 bids follow auction theory for the stated information structure.
 """
 
+import numpy as np
 import pytest
+from backend.src.api.visualization_builder import _build_bid_strategy_viz
 from backend.src.game_theory.definitions import GameType
 from backend.src.models.game import GameContext, Player, Payoff
-from backend.src.solvers.auction import AuctionSolver, extract_valuations
+from backend.src.solvers.auction import AuctionSolver, common_value_bid_factor, extract_valuations
 
 
 def _two_bidders(information: str) -> GameContext:
@@ -110,3 +112,53 @@ def test_no_valuations_fails_instead_of_inventing_values():
     ctx.raw_scenario = "Two bidders in a sealed-bid auction."
     result = AuctionSolver().solve(ctx, GameType.FIRST_PRICE_AUCTION)
     assert result.success is False
+
+
+# ---- common value: the bid must be one that nobody gains by changing ----------
+
+
+def _best_deviation_gain(n: int, factor: float, estimate: float, draws: int = 200_000) -> float:
+    """
+    Simulated extra profit from the best other bid, when every rival bids factor × estimate.
+
+    The item is worth the average of all n estimates and the winner pays its own bid. All bids
+    are compared on the same draws, so the difference between two bids has little noise.
+    """
+    rivals = np.random.default_rng(7).random((draws, n - 1))
+    value = (estimate + rivals.sum(axis=1)) / n
+    highest_rival_bid = factor * rivals.max(axis=1)
+
+    def profit(bid: float) -> float:
+        return float(np.where(bid > highest_rival_bid, value - bid, 0.0).mean())
+
+    return max(profit(bid) for bid in np.linspace(0, 1, 201)) - profit(factor * estimate)
+
+
+@pytest.mark.parametrize("n, factor", [(2, 1 / 2), (3, 5 / 9), (5, 14 / 25)])
+def test_common_value_bid_factor(n, factor):
+    """(n-1)(n+2)/(2n²): an estimate of 0.80 gives 0.40, 0.444 and 0.448."""
+    assert common_value_bid_factor(n) == pytest.approx(factor)
+
+
+@pytest.mark.parametrize("n", [2, 3, 5, 8])
+@pytest.mark.parametrize("estimate", [0.2, 0.5, 0.8, 1.0])
+def test_common_value_no_bidder_gains_by_changing_the_bid(n, estimate):
+    assert _best_deviation_gain(n, common_value_bid_factor(n), estimate) < 0.001
+
+
+@pytest.mark.parametrize("n", [2, 3, 5, 8])
+def test_the_simulation_rejects_a_bid_that_is_not_an_equilibrium(n):
+    """The formula used before, (n-1)/(2n-1), leaves a clear gain from bidding higher."""
+    assert _best_deviation_gain(n, (n - 1) / (2 * n - 1), 0.8) > 0.03
+
+
+def test_common_value_result_states_model_and_source_and_matches_its_chart():
+    context = _two_bidders("complete")
+    result = AuctionSolver().solve(context, GameType.COMMON_VALUE_AUCTION)
+    assert result.equilibrium.payoffs == {"player_1": pytest.approx(50.0), "player_2": pytest.approx(40.0)}
+    assert "Klemperer" in result.equilibrium.stability_explanation
+    assert any("average of all estimates" in w for w in result.warnings)
+
+    chart = _build_bid_strategy_viz(context, result, "common_value_auction").data
+    assert chart["curve_type"] == "common_value"
+    assert chart["curve_points"][-1] == {"value": 100.0, "bid": 50.0}

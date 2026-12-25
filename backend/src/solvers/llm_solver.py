@@ -358,7 +358,8 @@ INSTRUCTIONS:
 2. For second_price_auction (Vickrey): dominant strategy is bid = value (truthful bidding).
    Winner pays second-highest bid.
 3. For all_pay_auction: all bidders pay their bids. Use mixed strategy equilibrium.
-4. For common_value_auction: account for winner's curse; shade bid below signal.
+4. For common_value_auction: optimal bid = estimate × (n-1)(n+2)/(2n²) (winner's curse; the value is
+   the average of all estimates).
 5. Identify each bidder's valuation from payoffs or outside_options.
 6. Compute optimal bids and expected payoffs.
 

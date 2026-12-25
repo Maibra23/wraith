@@ -227,25 +227,34 @@ def uses_complete_information(context: GameContext, valuations: Dict[str, float]
     )
 
 
+def common_value_bid_factor(num_bidders: int) -> float:
+    """
+    Equilibrium bid as a share of the bidder's own estimate: (n-1)(n+2) / (2n^2).
+
+    Model: a first-price sealed-bid auction with n risk-neutral bidders. The item is worth the
+    same to everyone, V = (t_1 + ... + t_n) / n, and bidder i sees only its own estimate t_i,
+    drawn independently and uniformly from [0, T]. T cancels out, so it need not be known.
+
+    Source: P. Klemperer, "Auctions: Theory and Practice" (Princeton, 2004), Appendix 1.D.
+    For values a*t_i + b*(sum of the other estimates) the first-price bid there is
+    (n-1)/n * (a + n*b/2) * t_i; a = b = 1/n makes the value the average of all estimates.
+
+    test_auction_solver.py simulates the auction and checks that no other bid earns more.
+    """
+    n = max(2, num_bidders)
+    return (n - 1) * (n + 2) / (2 * n * n)
+
+
 def common_value_equilibrium(setup: AuctionSetup) -> Dict[str, float]:
     """
-    Optimal bids in common-value auction with winner's curse adjustment.
+    Optimal bids in a common-value auction, for the model in `common_value_bid_factor`.
 
-    In a common-value auction the item has the same true value for all
-    bidders, but each bidder only observes a private signal.  The winner
-    tends to be the bidder with the most optimistic signal, so rational
-    bidders shade their bids downward:
-
-        b*(signal) = signal × (n-1) / (2n-1)
-
-    where *n* is the number of bidders and *signal* is the bidder's
-    private estimate (here approximated by their stated valuation).
+    Winning means having had the highest estimate, which is bad news about the item's value
+    (the winner's curse), so everyone bids below their own estimate. The stated valuation is
+    read as that estimate.
     """
-    n = max(2, setup.num_bidders)
-    return {
-        bidder: signal * (n - 1) / (2 * n - 1)
-        for bidder, signal in setup.valuations.items()
-    }
+    factor = common_value_bid_factor(setup.num_bidders)
+    return {bidder: estimate * factor for bidder, estimate in setup.valuations.items()}
 
 
 def second_price_equilibrium(setup: AuctionSetup) -> Dict[str, float]:
@@ -341,8 +350,11 @@ class AuctionSolver(SolverBase):
         elif game_type == GameType.COMMON_VALUE_AUCTION:
             bids = common_value_equilibrium(setup)
             stability = (
-                "Winner's curse adjustment: bid signal × (n-1)/(2n-1) to account for "
-                "the adverse selection of winning."
+                f"Winner's curse: whoever wins had the highest estimate, so everyone bids below "
+                f"their own. With {setup.num_bidders} bidders the bid is "
+                f"{common_value_bid_factor(setup.num_bidders):.1%} of the estimate: "
+                f"estimate × (n-1)(n+2)/(2n²). Source: Klemperer, Auctions: Theory and Practice, "
+                f"Appendix 1.D."
             )
         elif complete:
             bids, strategies, stability = complete_info_first_price(setup.valuations)
@@ -377,6 +389,11 @@ class AuctionSolver(SolverBase):
                 "up to the highest stated value."
             )
         if game_type == GameType.COMMON_VALUE_AUCTION:
+            warnings.append(
+                "The model behind this bid: a first-price sealed-bid auction where the item is worth "
+                "the same to everyone, namely the average of all estimates, and each estimate is "
+                "equally likely to be anywhere from zero up to a common maximum."
+            )
             warnings.append(
                 "Winner's curse analysis assumes bidders are rational and aware of "
                 "selection bias. Inexperienced bidders often overbid in common-value auctions."
