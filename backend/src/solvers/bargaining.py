@@ -10,6 +10,7 @@ from typing import Dict, List, Optional
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import BargainingSolution, GameContext
 from backend.src.solvers.base import SolverBase, SolverResult
+from backend.src.utils.player_names import is_you, possessive, subject, verb_for
 
 
 @dataclass
@@ -215,8 +216,8 @@ class BargainingSolver(SolverBase):
         for pid, d in ((pid1, d1), (pid2, d2)):
             if d < 0:
                 warnings.append(
-                    f"{labels[pid]}'s fallback is a net loss ({_fmt_money(d)}), so any deal "
-                    f"that beats it is acceptable to them."
+                    f"{possessive(labels[pid], start=True)} fallback is a net loss ({_fmt_money(d)}), so any "
+                    f"deal that beats it is acceptable to {'you' if is_you(labels[pid]) else 'them'}."
                 )
 
         terms: Optional[str] = None
@@ -259,8 +260,9 @@ class BargainingSolver(SolverBase):
         if game_type == GameType.ULTIMATUM_GAME:
             power = 1.0
             warnings.append(
-                f"Ultimatum logic: {labels[pid1]} makes a single take-it-or-leave-it offer, "
-                f"so {labels[pid2]} accepts anything at least as good as their fallback."
+                f"Ultimatum logic: {subject(labels[pid1])} {verb_for(labels[pid1], 'makes')} a single "
+                f"take-it-or-leave-it offer, so {subject(labels[pid2])} {verb_for(labels[pid2], 'accepts')} "
+                f"anything at least as good as {'your' if is_you(labels[pid2]) else 'their'} fallback."
             )
         else:
             power = estimate_bargaining_power(context)
@@ -307,14 +309,15 @@ class BargainingSolver(SolverBase):
             weight_p1 = estimate_bargaining_power(context)
         buyer_weight = weight_p1 if pn.buyer == p1 else 1.0 - weight_p1
         power = {pn.buyer: buyer_weight, pn.seller: 1.0 - buyer_weight}
+        buyer, seller = subject(labels[pn.buyer]), subject(labels[pn.seller])
         zero = {pn.buyer: 0.0, pn.seller: 0.0}
         if gap <= 0:
             solution = BargainingSolution(
                 equilibrium_split=dict(zero), bargaining_power=power,
                 reservation_values=dict(zero), total_surplus=0.0, deal_reached=False,
                 terms=(
-                    f"No deal: {labels[pn.buyer]} will pay at most {_fmt_money(pn.buyer_max)}, "
-                    f"but {labels[pn.seller]} needs at least {_fmt_money(pn.seller_min)}."
+                    f"No deal: {buyer} will pay at most {_fmt_money(pn.buyer_max)}, "
+                    f"but {seller} {verb_for(seller, 'needs')} at least {_fmt_money(pn.seller_min)}."
                 ),
             )
         else:
@@ -326,8 +329,8 @@ class BargainingSolver(SolverBase):
                 total_surplus=gap,
                 deal_reached=True,
                 terms=(
-                    f"Agreement at about {_fmt_money(price)}: {labels[pn.buyer]} would pay at most "
-                    f"{_fmt_money(pn.buyer_max)} and {labels[pn.seller]} would accept at least "
+                    f"Agreement at about {_fmt_money(price)}: {buyer} would pay at most "
+                    f"{_fmt_money(pn.buyer_max)} and {seller} would accept at least "
                     f"{_fmt_money(pn.seller_min)}, so the {_fmt_money(gap)} gap is split."
                 ),
             )

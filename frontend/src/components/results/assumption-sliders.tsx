@@ -38,12 +38,16 @@ const PARAM_DESCRIPTIONS: Record<string, string> = {
   cooperation_probability: "How likely the other party is to cooperate with you. This affects whether cooperating or competing is the better choice.",
 };
 
-function getParamDescription(paramKey: string): string | null {
+function getParamDescription(paramKey: string, label: string): string | null {
   // Check exact match
   if (PARAM_DESCRIPTIONS[paramKey]) return PARAM_DESCRIPTIONS[paramKey];
   // Check suffix match (e.g., "outside_options.Player1" → look for "outside_options")
   const baseKey = paramKey.split(".")[0];
   if (PARAM_DESCRIPTIONS[baseKey]) return PARAM_DESCRIPTIONS[baseKey];
+  // In an auction the same key holds the bidder's value, which only the label tells apart
+  if (label.startsWith("What winning is worth")) {
+    return "The value of the prize to this bidder. A higher value supports a higher bid.";
+  }
   // Check if it contains "outside_option" or "batna"
   if (paramKey.toLowerCase().includes("outside") || paramKey.toLowerCase().includes("batna")) {
     return "Your backup option if no deal is reached. A better backup gives you more negotiating power.";
@@ -500,7 +504,7 @@ export function AssumptionSliders({
       {/* Parameter sliders with tooltips (2b) */}
       <div className="space-y-6">
         {entries.map(([key, param]) => {
-          const description = getParamDescription(key);
+          const description = getParamDescription(key, param.label);
           return (
             <div key={key} className="space-y-2">
               <div className="flex justify-between items-center">

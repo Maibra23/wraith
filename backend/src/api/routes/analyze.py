@@ -460,6 +460,7 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
             result.game_context,
             getattr(result, "corrected_entries", set())
             | changed_entries(getattr(result, "original_game_context", None), result.game_context),
+            game_type=result.classification.primary_classification if result.classification else None,
         ),
     )
 

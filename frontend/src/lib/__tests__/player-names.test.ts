@@ -12,4 +12,11 @@ describe("player names", () => {
     expect(verbFor("You", "choose")).toBe("choose");
     expect(verbFor("Sam", "choose")).toBe("chooses");
   });
+
+  it("treats You with a role as you, but not a name that starts with You", () => {
+    expect(possessive("You (buyer)")).toBe("Your");
+    expect(verbFor("You (buyer)", "choose")).toBe("choose");
+    expect(possessive("Young")).toBe("Young's");
+    expect(verbFor("You and Sam", "choose")).toBe("chooses");
+  });
 });

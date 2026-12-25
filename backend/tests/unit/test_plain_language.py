@@ -187,7 +187,7 @@ def test_shared_taxi_cost_split_reports_payments():
     # First $30 shared by three, next $10 by Ana and Ben, last $10 by Ben alone
     assert eq.payoffs == pytest.approx({"player_1": 10.0, "player_2": 15.0, "player_3": 25.0})
     assert set(eq.strategies.values()) == {COST_SHARE_STRATEGY}
-    assert "You pays 10.00" in eq.stability_explanation
+    assert "You pay 10.00" in eq.stability_explanation
 
 
 @pytest.mark.parametrize("text", [

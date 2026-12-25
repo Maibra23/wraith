@@ -31,6 +31,7 @@ from backend.src.models.responses import Visualization
 from backend.src.models.responses import VisualizationPriority
 from backend.src.solvers.base import SolverResult
 from backend.src.solvers.payoff_matrix import PayoffMatrix
+from backend.src.utils.player_names import possessive, subject, verb_for
 
 if TYPE_CHECKING:
     from backend.src.llm.payoff_extractor import LLMPayoffExtractor
@@ -523,7 +524,8 @@ def _sequential_tree(context: GameContext, gt: Optional[GameType]) -> Optional[V
         type="game_tree",
         title="Game Tree",
         description=(
-            f"{ln} moves first, then {fn} responds. Solid lines mark {fn}'s best reply to each move; "
+            f"{ln} {verb_for(ln, 'moves')} first, then {subject(fn)} {verb_for(fn, 'responds')}. "
+            f"Solid lines mark {possessive(fn)} best reply to each move; "
             f"the highlighted path is what happens in equilibrium."
         ),
         data={"nodes": nodes, "edges": edges, "payoff_order": [ln, fn], "note": note},
@@ -596,8 +598,9 @@ def _signaling_tree(context: GameContext, solution: Optional[SolverResult]) -> O
         type="game_tree",
         title="Signaling Tree",
         description=(
-            f"Chance decides {sn}'s type; {sn} picks a message; {rn} sees only the message. "
-            f"Highlighted paths are each type's equilibrium play; message labels show {rn}'s belief."
+            f"Chance decides {possessive(sn)} type; {subject(sn)} {verb_for(sn, 'picks')} a message; "
+            f"{subject(rn)} {verb_for(rn, 'sees')} only the message. Highlighted paths are each type's "
+            f"equilibrium play; message labels show {possessive(rn)} belief."
         ),
         data={"nodes": nodes, "edges": edges, "payoff_order": [sn, rn], "note": None},
     )
@@ -735,14 +738,14 @@ def _build_timeline_viz(
             names[2]: round(P * r, 2),
         })
     crossover = (T - P) / (R - P) if R > P else None
-    who = context.players[0].label or context.players[0].id
+    whose = possessive(context.players[0].label or context.players[0].id, start=True)
     return Visualization(
         type="timeline",
         title="Why cooperation can last",
         description=(
-            f"{who}'s running total under three paths. Cheating wins the first round, but steady "
+            f"{whose} running total under three paths. Cheating wins the first round, but steady "
             f"cooperation pulls ahead after about {crossover:.1f} rounds (before discounting)."
-            if crossover else f"{who}'s running total under three paths."
+            if crossover else f"{whose} running total under three paths."
         ),
         data={"rounds": rounds_data, "players": names, "metric": "Running total"},
     )

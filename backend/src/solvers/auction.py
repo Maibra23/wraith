@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Tuple
+from typing import Dict, List, Tuple, Union
 
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext
@@ -205,6 +205,17 @@ def extract_valuations(context: GameContext) -> Dict[str, float]:
     for pid, v in _valuations_from_text(context).items():
         vals.setdefault(pid, v)
     return vals
+
+
+def outside_option_is_value(
+    context: GameContext, player_id: str, game_type: Union[GameType, str, None]
+) -> bool:
+    """
+    True when a player's outside option is what winning an auction is worth to them (the parser
+    puts it there) and not a fallback. A positive payoff takes its place in `extract_valuations`.
+    """
+    is_auction = getattr(game_type, "value", game_type) in {t.value for t in AuctionSolver._SUPPORTED}
+    return is_auction and not any(p.player == player_id and p.value > 0 for p in context.payoffs)
 
 
 def uses_complete_information(context: GameContext, valuations: Dict[str, float]) -> bool:
