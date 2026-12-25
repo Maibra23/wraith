@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "framer-motion";
 import { GlassCard } from "@/components/ui/glass-card";
 import { Slider } from "@/components/ui/slider";
 import { Button } from "@/components/ui/button";
@@ -39,12 +38,16 @@ const PARAM_DESCRIPTIONS: Record<string, string> = {
   cooperation_probability: "How likely the other party is to cooperate with you. This affects whether cooperating or competing is the better choice.",
 };
 
-function getParamDescription(paramKey: string): string | null {
+function getParamDescription(paramKey: string, label: string): string | null {
   // Check exact match
   if (PARAM_DESCRIPTIONS[paramKey]) return PARAM_DESCRIPTIONS[paramKey];
   // Check suffix match (e.g., "outside_options.Player1" → look for "outside_options")
   const baseKey = paramKey.split(".")[0];
   if (PARAM_DESCRIPTIONS[baseKey]) return PARAM_DESCRIPTIONS[baseKey];
+  // In an auction the same key holds the bidder's value, which only the label tells apart
+  if (label.startsWith("What winning is worth")) {
+    return "The value of the prize to this bidder. A higher value supports a higher bid.";
+  }
   // Check if it contains "outside_option" or "batna"
   if (paramKey.toLowerCase().includes("outside") || paramKey.toLowerCase().includes("batna")) {
     return "Your backup option if no deal is reached. A better backup gives you more negotiating power.";
@@ -134,18 +137,18 @@ function PayoffDelta({
         <div className={cn(
           "rounded-lg px-3 py-2.5 text-xs",
           hasStrategyChange
-            ? "bg-amber-500/10 border border-amber-500/20"
+            ? "bg-warning/10 border border-warning/20"
             : totalDelta >= 0
-              ? "bg-emerald-500/10 border border-emerald-500/20"
-              : "bg-red-500/10 border border-red-500/20"
+              ? "bg-success/10 border border-success/20"
+              : "bg-destructive/10 border border-destructive/20"
         )}>
           <span className="font-medium text-foreground">
             {paramChanges.map(c => `${c.label}: ${c.from}→${c.to}`).join(", ")}
           </span>
           {hasStrategyChange ? (
-            <span className="text-amber-400 ml-1">Strategy shifted.</span>
+            <span className="text-warning ml-1">Strategy shifted.</span>
           ) : (
-            <span className={cn("ml-1", totalDelta >= 0 ? "text-emerald-400" : "text-red-400")}>
+            <span className={cn("ml-1", totalDelta >= 0 ? "text-success" : "text-destructive")}>
               Joint payoff change: {totalDelta >= 0 ? "+" : ""}{formatDisplayNumber(totalDelta)}
             </span>
           )}
@@ -154,7 +157,7 @@ function PayoffDelta({
 
       {/* Detailed payoff cards */}
       {hasPayoffChange && (
-        <div className="rounded-lg border border-zinc-700/50 bg-zinc-800/30 p-3">
+        <div className="rounded-lg border border-line bg-background-elevated p-3">
           <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider mb-2">
             Impact of parameter changes
           </p>
@@ -167,7 +170,7 @@ function PayoffDelta({
               return (
                 <div
                   key={player}
-                  className="rounded-md border border-zinc-700/40 bg-zinc-800/50 px-3 py-2"
+                  className="rounded-md border border-line bg-background-elevated px-3 py-2"
                 >
                   <p className="text-xs text-foreground-muted mb-1">{player}</p>
                   <div className="flex items-baseline gap-2">
@@ -178,8 +181,8 @@ function PayoffDelta({
                       <span
                         className={cn(
                           "text-xs font-medium",
-                          delta > 0 && "text-green-400",
-                          delta < 0 && "text-red-400"
+                          delta > 0 && "text-success",
+                          delta < 0 && "text-destructive"
                         )}
                       >
                         {delta > 0 ? "+" : ""}
@@ -187,7 +190,7 @@ function PayoffDelta({
                       </span>
                     )}
                   </div>
-                  <div className="text-[10px] text-foreground-muted">
+                  <div className="text-xs text-foreground-muted">
                     was {formatDisplayNumber(prev)}
                   </div>
                 </div>
@@ -199,8 +202,8 @@ function PayoffDelta({
 
       {/* Strategy change callout */}
       {hasStrategyChange && (
-        <div className="rounded-md bg-amber-500/10 border border-amber-500/30 px-3 py-2">
-          <p className="text-xs font-medium text-amber-400">
+        <div className="rounded-md bg-warning/10 border border-warning/30 px-3 py-2">
+          <p className="text-xs font-medium text-warning">
             Equilibrium strategy changed
           </p>
           <div className="flex flex-wrap gap-2 mt-1">
@@ -210,9 +213,9 @@ function PayoffDelta({
               return (
                 <span key={player} className="text-xs text-foreground-muted">
                   {player}:{" "}
-                  <span className="line-through text-red-400/70">{prevAction}</span>
+                  <span className="line-through text-destructive">{prevAction}</span>
                   {" → "}
-                  <span className="text-green-400">{action}</span>
+                  <span className="text-success">{action}</span>
                 </span>
               );
             })}
@@ -377,7 +380,7 @@ export function AssumptionSliders({
 
   if (entries.length === 0) {
     return (
-      <GlassCard className={cn("p-4 border-dashed border-zinc-700/40", className)}>
+      <GlassCard className={cn("p-4 border-dashed border-line", className)}>
         <div className="flex items-center gap-3">
           <SlidersHorizontal className="h-4 w-4 text-foreground-muted shrink-0" />
           <p className="text-sm text-foreground-muted">
@@ -403,6 +406,8 @@ export function AssumptionSliders({
                     variant="ghost"
                     size="icon"
                     className="h-7 w-7"
+                    aria-label="Previous explorations"
+                    aria-expanded={showHistory}
                     onClick={() => setShowHistory((o) => !o)}
                   >
                     <History className="h-3.5 w-3.5" />
@@ -421,6 +426,7 @@ export function AssumptionSliders({
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7"
+                  aria-label="Reset to original values"
                   onClick={handleReset}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
@@ -449,9 +455,9 @@ export function AssumptionSliders({
                   onClick={() => handleApplyPreset(preset)}
                   disabled={isRefining}
                   className={cn(
-                    "text-xs px-2.5 py-1 rounded-md border transition-colors",
-                    "border-zinc-700/50 bg-zinc-800/40 text-foreground-muted",
-                    "hover:bg-zinc-700/60 hover:text-foreground",
+                    "focus-ring text-xs px-2.5 py-1 rounded-md border transition-colors",
+                    "border-line bg-background-elevated text-foreground-muted",
+                    "hover:border-line-strong hover:text-foreground",
                     "disabled:opacity-50 disabled:cursor-not-allowed"
                   )}
                 >
@@ -468,7 +474,7 @@ export function AssumptionSliders({
 
       {/* History trail (2d) */}
       {showHistory && history.length > 0 && (
-        <div className="mb-5 rounded-lg border border-zinc-700/50 bg-zinc-800/30 p-3 space-y-2">
+        <div className="mb-5 rounded-lg border border-line bg-background-elevated p-3 space-y-2">
           <p className="text-xs font-medium text-foreground-muted uppercase tracking-wider">
             Previous explorations
           </p>
@@ -477,13 +483,13 @@ export function AssumptionSliders({
               key={entry.timestamp}
               type="button"
               onClick={() => handleRestoreHistory(entry)}
-              className="w-full text-left rounded-md border border-zinc-700/40 bg-zinc-800/50 px-3 py-2 hover:bg-zinc-700/50 transition-colors"
+              className="focus-ring w-full text-left rounded-md border border-line bg-background-card px-3 py-2 hover:border-line-strong transition-colors"
             >
               <div className="flex items-center justify-between">
                 <span className="text-xs text-foreground-muted">
                   Run {history.length - idx}
                 </span>
-                <span className="text-[10px] text-foreground-muted/60">
+                <span className="text-xs text-foreground-muted">
                   {new Date(entry.timestamp).toLocaleTimeString()}
                 </span>
               </div>
@@ -498,19 +504,23 @@ export function AssumptionSliders({
       {/* Parameter sliders with tooltips (2b) */}
       <div className="space-y-6">
         {entries.map(([key, param]) => {
-          const description = getParamDescription(key);
+          const description = getParamDescription(key, param.label);
           return (
             <div key={key} className="space-y-2">
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-1.5">
-                  <label className="text-sm font-medium text-foreground">
-                    {param.label}
-                  </label>
+                  <span className="text-sm font-medium text-foreground">{param.label}</span>
                   {description && (
                     <TooltipProvider>
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Info className="h-3 w-3 text-foreground-muted/50 cursor-help" />
+                          <button
+                            type="button"
+                            aria-label={`About ${param.label}`}
+                            className="focus-ring rounded-sm text-foreground-muted cursor-help"
+                          >
+                            <Info className="h-3.5 w-3.5" />
+                          </button>
                         </TooltipTrigger>
                         <TooltipContent side="top" className="max-w-xs">
                           <p className="text-xs">{description}</p>
@@ -524,6 +534,7 @@ export function AssumptionSliders({
                 </span>
               </div>
               <Slider
+                aria-label={param.label}
                 value={[localValues[key] ?? param.current]}
                 min={param.min}
                 max={param.max}
@@ -531,22 +542,20 @@ export function AssumptionSliders({
                 onValueChange={(v) => handleSliderChange(key, v)}
                 disabled={isRefining}
               />
-              <div className="flex justify-between text-[10px] text-foreground-muted/50">
+              <div className="flex justify-between text-xs text-foreground-muted">
                 <span>{param.min}</span>
                 <span>{param.max}</span>
               </div>
             </div>
           );
         })}
-        <motion.div whileTap={{ scale: 0.97 }}>
-          <Button
-            onClick={handleReanalyze}
-            disabled={isRefining}
-            className="w-full sm:w-auto"
-          >
-            {isRefining ? "Re-analyzing…" : "Re-analyze"}
-          </Button>
-        </motion.div>
+        <Button
+          onClick={handleReanalyze}
+          disabled={isRefining}
+          className="w-full sm:w-auto"
+        >
+          {isRefining ? "Re-analyzing…" : "Re-analyze"}
+        </Button>
       </div>
 
       {/* Comparison overlay with delta summary */}

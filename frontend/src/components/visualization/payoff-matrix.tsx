@@ -112,6 +112,23 @@ function isEquilibriumCell(
   return false;
 }
 
+/** Marks for older results, where the backend did not list the equilibrium cells itself. */
+export function equilibriumMarks(
+  equilibrium: EquilibriumResult | null | undefined,
+  rows: string[],
+  cols: string[],
+  player1Id?: string,
+  player2Id?: string,
+): MatrixMark[] {
+  return rows.flatMap((_, row) =>
+    cols.flatMap((_, col) =>
+      isEquilibriumCell(equilibrium, row, col, rows, cols, player1Id, player2Id)
+        ? [{ row, col, label: "Equilibrium" }]
+        : []
+    )
+  );
+}
+
 /** Get payoff at the equilibrium cell for deviation comparison. */
 function getEquilibriumCellPayoffs(
   equilibrium: EquilibriumResult | null | undefined,
@@ -189,10 +206,10 @@ export function PayoffMatrix({
       {/* Multi-player context note */}
       {hasExtraPlayers && (
         <div
-          className={cn("mb-3 rounded-md border px-3 py-2.5 space-y-1", !printMode && "border-amber-800/30 bg-amber-950/20")}
+          className={cn("mb-3 rounded-md border px-3 py-2.5 space-y-1", !printMode && "border-warning/30 bg-warning/10")}
           style={printMode ? { borderColor: PRINT_COLORS.accent.warning, backgroundColor: "#fef3c7" } : undefined}
         >
-          <p className={cn("text-xs font-medium", !printMode && "text-amber-400/90")} style={printMode ? { color: PRINT_COLORS.accent.warning } : undefined}>
+          <p className={cn("text-xs font-medium", !printMode && "text-warning")} style={printMode ? { color: PRINT_COLORS.accent.warning } : undefined}>
             Multi-player game: Showing 2-player slice
           </p>
           <p className="text-xs text-foreground-muted">
@@ -229,7 +246,7 @@ export function PayoffMatrix({
           {/* Row 0: Player 2 label spanning above column strategies */}
           <div className="col-span-2" /> {/* Empty space for Player 1 label area */}
           <div
-            className={cn("text-xs font-medium py-1", !printMode && "text-amber-400")}
+            className={cn("text-xs font-medium py-1", !printMode && "text-player-b")}
             style={{ gridColumn: `span ${cols.length}`, ...(printMode ? { color: PRINT_COLORS.text.primary } : {}) }}
           >
             {player2Label}
@@ -241,7 +258,7 @@ export function PayoffMatrix({
           {cols.map((col, j) => (
             <div
               key={j}
-              className={cn("text-xs font-medium truncate px-1.5 py-1", !printMode && "text-amber-400/90")}
+              className={cn("text-xs font-medium truncate px-1.5 py-1", !printMode && "text-player-b")}
               style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}
               title={col}
             >
@@ -255,7 +272,7 @@ export function PayoffMatrix({
               {/* Player 1 label - only on first row, spans all rows */}
               {i === 0 && (
                 <div
-                  className={cn("flex items-center justify-center text-xs font-medium pr-2", !printMode && "text-blue-400")}
+                  className={cn("flex items-center justify-center text-xs font-medium pr-2", !printMode && "text-player-a")}
                   style={{ gridRow: `span ${rows.length}`, ...(printMode ? { color: PRINT_COLORS.accent.primary } : {}) }}
                 >
                   <span
@@ -271,7 +288,7 @@ export function PayoffMatrix({
               )}
               {/* Row strategy label */}
               <div
-                className={cn("text-xs font-medium truncate py-1.5 pr-2 flex items-center justify-end", !printMode && "text-blue-400/90")}
+                className={cn("text-xs font-medium truncate py-1.5 pr-2 flex items-center justify-end", !printMode && "text-player-a")}
                 style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined}
                 title={rowLabel}
               >
@@ -312,12 +329,12 @@ export function PayoffMatrix({
                     className={cn(
                       "border rounded-md p-2 min-h-[44px] min-w-[56px] flex flex-col justify-center transition-colors cursor-default",
                       !printMode && (isEq
-                        ? "border-zinc-300/60 bg-zinc-400/15 ring-2 ring-zinc-300/40 shadow-md shadow-zinc-950/50"
+                        ? "border-line-strong bg-line-strong/15 ring-2 ring-line-strong"
                         : isPositiveVsEq
-                          ? "border-zinc-600/60 bg-emerald-950/20 hover:bg-emerald-950/30"
+                          ? "border-line-strong bg-success/10 hover:bg-success/10"
                           : isNegativeVsEq
-                            ? "border-zinc-700/50 bg-zinc-800/50 hover:bg-zinc-800/70"
-                            : "border-zinc-700/50 bg-zinc-800/40 hover:bg-zinc-800/70"),
+                            ? "border-line bg-background-elevated hover:bg-background-elevated"
+                            : "border-line bg-background-elevated hover:bg-background-elevated"),
                       !printMode && isHovered && !isEq && "ring-1 ring-primary/50",
                       !printMode && isEq && isPulsing && "ring-2 ring-primary/60 animate-pulse"
                     )}
@@ -336,8 +353,8 @@ export function PayoffMatrix({
                     <span
                       className={cn(
                         "text-xs tabular-nums",
-                        !printMode && isEq && "font-semibold text-zinc-200",
-                        !printMode && isPositiveVsEq && !isEq && "text-emerald-400/90",
+                        !printMode && isEq && "font-semibold text-foreground",
+                        !printMode && isPositiveVsEq && !isEq && "text-success",
                         !printMode && isNegativeVsEq && "text-foreground-muted"
                       )}
                       style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}
@@ -360,8 +377,8 @@ export function PayoffMatrix({
                       )}
                     </span>
                     {isEq && (
-                      <span className={cn("text-[10px] font-medium mt-0.5 flex items-center justify-center gap-1", !printMode && "text-zinc-300")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
-                        <Star className={cn("h-2.5 w-2.5", !printMode && "fill-zinc-400")} style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined} />
+                      <span className={cn("text-[10px] font-medium mt-0.5 flex items-center justify-center gap-1", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
+                        <Star className={cn("h-2.5 w-2.5", !printMode && "fill-foreground-muted")} style={printMode ? { color: PRINT_COLORS.accent.primary } : undefined} />
                         {markLabel}
                       </span>
                     )}
@@ -412,7 +429,7 @@ export function PayoffMatrix({
               if (isEqCell) {
                 const label = markAt(hovered.row, hovered.col)?.label;
                 return (
-                  <div className="pt-1 border-t border-zinc-700/50 text-primary font-medium">
+                  <div className="pt-1 border-t border-line text-primary font-medium">
                     {label === "Sustained by repetition"
                       ? "Stable only because the game repeats: cheating now would cost future cooperation."
                       : "An equilibrium: neither player gains by switching on their own."}
@@ -432,14 +449,14 @@ export function PayoffMatrix({
                 if (d2 !== null && d2 > 0) gains.push(`${player2Label} gains ${formatDisplayNumber(d2)}`);
 
                 return (
-                  <div className="pt-1 border-t border-zinc-700/50">
+                  <div className="pt-1 border-t border-line">
                     <span className="font-medium text-foreground">Compared with the equilibrium: </span>
                     {losses.length > 0 && (
-                      <span className="text-red-400">{losses.join(", ")}</span>
+                      <span className="text-destructive">{losses.join(", ")}</span>
                     )}
                     {losses.length > 0 && gains.length > 0 && "; "}
                     {gains.length > 0 && (
-                      <span className="text-green-400">{gains.join(", ")}</span>
+                      <span className="text-success">{gains.join(", ")}</span>
                     )}
 
                   </div>

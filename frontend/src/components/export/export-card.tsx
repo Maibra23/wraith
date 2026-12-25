@@ -41,7 +41,7 @@ export function ExportCard({
   return (
     <GlassCard
       className={cn(
-        "p-5 flex flex-col gap-4 transition hover:border-zinc-600/50",
+        "p-5 flex flex-col gap-4 transition hover:border-line-strong",
         className
       )}
     >

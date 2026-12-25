@@ -1,15 +1,15 @@
 import { render, screen, fireEvent } from '@testing-library/react'
-import { ReadingPanel, parseDraftNumber } from '../results/reading-panel'
+import { ReadingPanel, parseDraftNumber, readingSummary } from '../results/reading-panel'
 import { summarizeOutcome } from '../results/recommendation-card'
 import type { Reading } from '@/types/analysis'
 
 const reading: Reading = {
   entries: [
-    { id: 'P0', group: 'Payoffs', label: 'Driver when: Pay, Check', value: -6 },
-    { id: 'P1', group: 'Payoffs', label: 'City when: Pay, Check', value: 6 },
-    { id: 'P2', group: 'Payoffs', label: 'Driver when: Evade, Check', value: -40 },
-    { id: 'P3', group: 'Payoffs', label: 'City when: Evade, Check', value: 30 },
-    { id: 'O:player_1', group: 'Fallback if there is no deal', label: 'Driver', value: 0 },
+    { id: 'P0', group: 'Payoffs', label: 'Driver when: Pay, Check', value: -6, source: 'text' },
+    { id: 'P1', group: 'Payoffs', label: 'City when: Pay, Check', value: 6, source: 'text' },
+    { id: 'P2', group: 'Payoffs', label: 'Driver when: Evade, Check', value: -40, source: 'text' },
+    { id: 'P3', group: 'Payoffs', label: 'City when: Evade, Check', value: 30, source: 'text' },
+    { id: 'O:player_1', group: 'Fallback if there is no deal', label: 'Driver', value: 0, source: 'text' },
   ],
   matrix: {
     row_player: 'Driver',
@@ -27,6 +27,38 @@ function openPanel(onCorrect = jest.fn()) {
 }
 
 describe('ReadingPanel', () => {
+  it('never says an inferred number came from the text', () => {
+    const inferred = reading.entries.map((e) => ({ ...e, source: 'inferred' as const }))
+    expect(readingSummary(inferred)).toBe('5 numbers inferred from your description')
+    expect(readingSummary([...inferred.slice(0, 2), ...reading.entries.slice(2)])).toBe('3 numbers taken from your text, 2 inferred')
+  })
+
+  it('makes no claim about numbers whose source was never recorded', () => {
+    const old = reading.entries.map((e) => ({ ...e, source: undefined }))
+    expect(readingSummary(old)).toBe('5 numbers used for the answer')
+    expect(readingSummary([...reading.entries.slice(1), { ...old[0], source: null }])).toBe('5 numbers used for the answer')
+  })
+
+  it('counts one number in the singular and names the ones the user changed', () => {
+    const [first, second, third] = reading.entries
+    expect(readingSummary([first])).toBe('1 number taken from your text')
+    expect(readingSummary([first, { ...second, source: 'inferred' }, { ...third, source: 'changed' }])).toBe(
+      '1 number taken from your text, 1 inferred, 1 changed by you'
+    )
+  })
+
+  it('marks inferred and changed numbers with words, in the table and in the list', () => {
+    const entries = reading.entries.map((e) => ({
+      ...e,
+      source: e.id === 'P1' ? ('inferred' as const) : e.id === 'O:player_1' ? ('changed' as const) : e.source,
+    }))
+    render(<ReadingPanel reading={{ ...reading, entries }} onCorrect={jest.fn()} isCorrecting={false} />)
+    fireEvent.click(screen.getByText('Check our reading'))
+    expect(screen.getByLabelText("City's payoff for Pay and Check")).toHaveAccessibleDescription('inferred')
+    expect(screen.getByLabelText('Driver')).toHaveAccessibleDescription('changed by you')
+    expect(screen.getByLabelText("Driver's payoff for Pay and Check")).not.toHaveAccessibleDescription()
+  })
+
   it('is collapsed until opened and says how many numbers were read', () => {
     render(<ReadingPanel reading={reading} onCorrect={jest.fn()} isCorrecting={false} />)
     expect(screen.getByText('5 numbers taken from your text')).toBeInTheDocument()

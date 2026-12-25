@@ -1,5 +1,8 @@
 import type { Config } from "tailwindcss";
 
+/** A colour from globals.css, usable with an opacity such as bg-primary/10. */
+const c = (name: string) => `rgb(var(--c-${name}) / <alpha-value>)`;
+
 const config: Config = {
   darkMode: ["class"],
   content: [
@@ -10,7 +13,8 @@ const config: Config = {
   theme: {
     extend: {
       fontFamily: {
-        sans: ["Inter", "system-ui", "sans-serif"],
+        sans: ["Space Grotesk Variable", "system-ui", "sans-serif"],
+        mono: ["JetBrains Mono", "ui-monospace", "monospace"],
       },
       borderRadius: {
         lg: "var(--radius)",
@@ -18,52 +22,23 @@ const config: Config = {
         sm: "calc(var(--radius) - 4px)",
       },
       colors: {
-        background: {
-          DEFAULT: "#0a0a0a",
-          card: "#111111",
-          elevated: "#1a1a1a",
-        },
-        foreground: {
-          DEFAULT: "#fafafa",
-          muted: "#a1a1aa",
-        },
-        primary: {
-          DEFAULT: "#3b82f6",
-          hover: "#2563eb",
-        },
-        success: "#22c55e",
-        warning: "#f59e0b",
-        destructive: "#ef4444",
-        border: "hsl(var(--border))",
-        input: "hsl(var(--input))",
-        ring: "hsl(var(--ring))",
-        card: {
-          DEFAULT: "hsl(var(--card))",
-          foreground: "hsl(var(--card-foreground))",
-        },
-        popover: {
-          DEFAULT: "hsl(var(--popover))",
-          foreground: "hsl(var(--popover-foreground))",
-        },
-        secondary: {
-          DEFAULT: "hsl(var(--secondary))",
-          foreground: "hsl(var(--secondary-foreground))",
-        },
-        muted: {
-          DEFAULT: "hsl(var(--muted))",
-          foreground: "hsl(var(--muted-foreground))",
-        },
-        accent: {
-          DEFAULT: "hsl(var(--accent))",
-          foreground: "hsl(var(--accent-foreground))",
-        },
-        chart: {
-          "1": "hsl(var(--chart-1))",
-          "2": "hsl(var(--chart-2))",
-          "3": "hsl(var(--chart-3))",
-          "4": "hsl(var(--chart-4))",
-          "5": "hsl(var(--chart-5))",
-        },
+        background: { DEFAULT: c("background"), card: c("card"), elevated: c("elevated") },
+        foreground: { DEFAULT: c("foreground"), muted: c("muted") },
+        primary: { DEFAULT: c("primary"), hover: c("primary-hover"), foreground: c("on-primary") },
+        success: c("success"),
+        warning: c("warning"),
+        destructive: { DEFAULT: c("danger"), foreground: c("on-primary") },
+        line: { DEFAULT: c("line"), strong: c("line-strong") },
+        player: { a: c("player-a"), b: c("player-b") },
+        // Names the shadcn components use
+        border: c("line"),
+        input: c("line-strong"),
+        ring: c("primary"),
+        card: { DEFAULT: c("card"), foreground: c("foreground") },
+        popover: { DEFAULT: c("elevated"), foreground: c("foreground") },
+        secondary: { DEFAULT: c("elevated"), foreground: c("foreground") },
+        muted: { DEFAULT: c("elevated"), foreground: c("muted") },
+        accent: { DEFAULT: c("highlight"), foreground: c("foreground") },
       },
     },
   },

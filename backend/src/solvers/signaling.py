@@ -25,6 +25,7 @@ from typing import Dict, List, Optional, Tuple
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext, SignalingStructure
 from backend.src.solvers.base import SolverBase, SolverResult
+from backend.src.utils.player_names import possessive
 
 _TOL = 1e-9
 MAX_PLANS = 20000
@@ -273,7 +274,8 @@ class SignalingSolver(SolverBase):
             is_pareto_optimal=None,
             stability_explanation=(
                 f"{e.kind.capitalize()} perfect Bayesian equilibrium: {what}. "
-                f"{labels.get(R, R)}'s beliefs: {beliefs_text}. No type of {labels.get(S, S)} gains by "
+                f"{possessive(labels.get(R, R), start=True)} beliefs: {beliefs_text}. "
+                f"None of {possessive(labels.get(S, S))} types gains by "
                 f"sending another message, and each response is the best reply to those beliefs. "
                 f"Expected payoffs: {labels.get(S, S)} {_fmt(e.sender_value)}, {labels.get(R, R)} "
                 f"{_fmt(e.receiver_value)}. The game has {total} pure-strategy equilibri"

@@ -15,6 +15,7 @@ from typing import Callable, Dict, List, Optional, Set, Tuple
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext, Payoff
 from backend.src.solvers.base import SolverBase, SolverResult
+from backend.src.utils.player_names import is_you, possessive, subject, verb_for
 
 _SIGNALING_TYPES = {
     GameType.BEER_QUICHE,
@@ -204,6 +205,7 @@ def solve_leader_follower(
     follower_plan) where follower_plan maps each leader move to the follower's reply.
     """
     L, F = grid.leader_id, grid.follower_id
+    ln, fn = labels.get(L, L), labels.get(F, F)
     n0, n1 = len(grid.leader_actions), len(grid.follower_actions)
     warnings: List[str] = []
     plan: Dict[int, int] = {}
@@ -213,8 +215,8 @@ def solve_leader_follower(
         plan[i] = max(tied, key=lambda j: grid.cells[(i, j)][L])
         if len({grid.cells[(i, j)][L] for j in tied}) > 1:
             warnings.append(
-                f"{labels.get(F, F)} is indifferent after '{grid.leader_actions[i]}'; "
-                f"assumed they pick the reply better for {labels.get(L, L)}."
+                f"{fn} {verb_for(fn, 'is')} indifferent after '{grid.leader_actions[i]}'; "
+                f"assumed {'you' if is_you(fn) else 'they'} pick the reply better for {subject(ln)}."
             )
     values = [grid.cells[(i, plan[i])][L] for i in range(n0)]
     best_l = max(values)
@@ -222,7 +224,7 @@ def solve_leader_follower(
     i_star = tied_rows[0]
     if len(tied_rows) > 1:
         warnings.append(
-            f"{labels.get(L, L)} is indifferent between "
+            f"{ln} {verb_for(ln, 'is')} indifferent between "
             + ", ".join(f"'{grid.leader_actions[i]}'" for i in tied_rows)
             + "; the first is reported."
         )
@@ -245,9 +247,9 @@ def solve_leader_follower(
     )
     explanation = (
         f"Subgame perfect equilibrium via backward induction. "
-        f"{labels.get(F, F)}'s best reply to each move: {replies}. "
-        f"Anticipating these replies, {labels.get(L, L)}'s options pay: {induced}; "
-        f"so {labels.get(L, L)} plays '{grid.leader_actions[i_star]}'."
+        f"{possessive(fn, start=True)} best reply to each move: {replies}. "
+        f"Anticipating these replies, {possessive(ln)} options pay: {induced}; "
+        f"so {subject(ln)} {verb_for(ln, 'plays')} '{grid.leader_actions[i_star]}'."
     )
     follower_plan = {
         grid.leader_actions[i]: grid.follower_actions[plan[i]] for i in range(n0)

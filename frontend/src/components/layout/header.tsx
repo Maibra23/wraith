@@ -1,40 +1,29 @@
 import * as React from "react";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { WraithLogo } from "@/components/input/hero-section";
+import { WraithLogo } from "@/components/layout/wraith-logo";
 
 interface HeaderProps extends React.HTMLAttributes<HTMLElement> {
+  /** Links and buttons on the right side. */
   children?: React.ReactNode;
-  className?: string;
 }
 
 const Header = React.forwardRef<HTMLElement, HeaderProps>(
   ({ children, className, ...props }, ref) => (
     <header
       ref={ref}
-      className={cn(
-        "fixed top-0 left-0 right-0 z-50 bg-zinc-900/80 backdrop-blur-xl border-b border-zinc-800/50 h-14 sm:h-16",
-        className
-      )}
+      className={cn("h-14 sm:h-16 flex items-center justify-between gap-4 px-4 sm:px-8", className)}
       {...props}
     >
-      {children ?? (
-        <div className="h-full flex items-center justify-between px-4 sm:px-6">
-          <Link
-            href="/"
-            className="flex items-center gap-2.5 text-foreground no-underline hover:opacity-90 transition-opacity"
-            aria-label="Wraith home"
-          >
-            <div className="w-8 h-8 rounded-lg bg-primary/20 flex items-center justify-center border border-primary/30 shrink-0">
-              <WraithLogo className="w-5 h-5 text-primary" />
-            </div>
-            <span className="font-semibold text-foreground">Wraith</span>
-          </Link>
-          <span className="text-xs sm:text-sm text-foreground-muted hidden sm:inline">
-            Strategic Decision Intelligence
-          </span>
-        </div>
-      )}
+      <Link
+        href="/"
+        className="focus-ring flex items-center gap-2.5 rounded-md text-foreground no-underline"
+        aria-label="Wraith home"
+      >
+        <WraithLogo className="w-[26px] h-[26px]" />
+        <span className="text-lg font-semibold">Wraith</span>
+      </Link>
+      {children && <div className="flex items-center gap-3 sm:gap-5">{children}</div>}
     </header>
   )
 );

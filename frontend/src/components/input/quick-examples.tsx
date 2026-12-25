@@ -50,7 +50,7 @@ export function QuickExamples({ onSelect, className }: QuickExamplesProps) {
             transition={{ delay: index * 0.05, duration: 0.25 }}
             className={cn(
               "shrink-0 snap-start rounded-md border border-input bg-transparent px-3 py-1.5 text-xs text-foreground-muted",
-              "transition hover:border-zinc-500 hover:bg-zinc-800/50 hover:text-foreground",
+              "transition hover:border-line-strong hover:bg-background-elevated hover:text-foreground",
               "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             )}
           >

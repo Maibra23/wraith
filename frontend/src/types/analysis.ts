@@ -231,6 +231,11 @@ export interface ReadingEntry {
   group: string;
   label: string;
   value: number;
+  /**
+   * "text": written in the scenario. "inferred": worked out or chosen from the description.
+   * "changed": set by the user after the analysis. Missing or null: stored before this was recorded.
+   */
+  source?: "text" | "inferred" | "changed" | null;
 }
 
 /** Two-player payoffs as a table: each cell holds the entry ids of both payoffs. */

@@ -87,7 +87,7 @@ function getValidationFeedback(value: string): {
       type: "too-short",
       message: `Add ${MIN_LENGTH - len} more characters to analyze`,
       icon: <AlertCircle className="h-3.5 w-3.5" />,
-      color: "text-amber-400",
+      color: "text-warning",
     };
   }
 
@@ -105,7 +105,7 @@ function getValidationFeedback(value: string): {
       type: "no-numbers",
       message: "Add numbers: the answer is computed from what each outcome is worth (rough 0-10 ratings are fine)",
       icon: <AlertCircle className="h-3.5 w-3.5" />,
-      color: "text-amber-400",
+      color: "text-warning",
     };
   }
 
@@ -114,16 +114,16 @@ function getValidationFeedback(value: string): {
       type: "long",
       message: "Consider simplifying. Very long scenarios may process slowly.",
       icon: <AlertCircle className="h-3.5 w-3.5" />,
-      color: "text-amber-400",
+      color: "text-warning",
     };
   }
 
   if (len >= IDEAL_LENGTH) {
     return {
       type: "good",
-      message: "Looking good! Ready to analyze.",
+      message: "Looks complete. Ready to analyze.",
       icon: <CheckCircle2 className="h-3.5 w-3.5" />,
-      color: "text-emerald-400",
+      color: "text-success",
     };
   }
 
@@ -162,6 +162,7 @@ export function ScenarioInput({
         <Tooltip>
           <TooltipTrigger asChild>
             <Textarea
+              aria-label="Describe your situation"
               value={value}
               onChange={(e) => onChange(e.target.value)}
               onKeyDown={handleKeyDown}
@@ -170,8 +171,8 @@ export function ScenarioInput({
               rows={5}
               minLength={MIN_LENGTH}
               className={cn(
-                "min-h-[140px] resize-y text-base transition-colors",
-                feedback.type === "good" && "border-emerald-500/30 focus:border-emerald-500/50"
+                "min-h-[140px] resize-y bg-background-card text-base transition-colors",
+                feedback.type === "good" && "border-success/30 focus:border-success/50"
               )}
             />
           </TooltipTrigger>
@@ -201,39 +202,39 @@ export function ScenarioInput({
       {showComplexityMeterUI && (
         <div className="flex flex-wrap gap-2 pt-1">
           <span className={cn(
-            "inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border",
+            "inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded border",
             elements.playersDetected
-              ? "text-emerald-400 border-emerald-500/30 bg-emerald-500/5"
-              : "text-foreground-muted/50 border-zinc-700/30"
+              ? "text-success border-success/30 bg-success/5"
+              : "text-foreground-muted border-line"
           )}>
             {elements.playersDetected ? "✓" : "○"} Players
           </span>
           <span className={cn(
-            "inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border",
+            "inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded border",
             elements.actionsDetected
-              ? "text-emerald-400 border-emerald-500/30 bg-emerald-500/5"
-              : "text-foreground-muted/50 border-zinc-700/30"
+              ? "text-success border-success/30 bg-success/5"
+              : "text-foreground-muted border-line"
           )}>
             {elements.actionsDetected ? "✓" : "○"} Actions
           </span>
           <span className={cn(
-            "inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border",
+            "inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded border",
             elements.payoffsDetected
-              ? "text-emerald-400 border-emerald-500/30 bg-emerald-500/5"
-              : "text-foreground-muted/50 border-zinc-700/30"
+              ? "text-success border-success/30 bg-success/5"
+              : "text-foreground-muted border-line"
           )}>
             {elements.payoffsDetected ? "✓" : "○"} Payoffs
           </span>
           <span className={cn(
-            "inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded border",
+            "inline-flex items-center gap-1 text-xs px-1.5 py-0.5 rounded border",
             elements.timingDetected
-              ? "text-emerald-400 border-emerald-500/30 bg-emerald-500/5"
-              : "text-foreground-muted/50 border-zinc-700/30"
+              ? "text-success border-success/30 bg-success/5"
+              : "text-foreground-muted border-line"
           )}>
             {elements.timingDetected ? "✓" : "○"} Timing (optional)
           </span>
           {elements.playersDetected && elements.actionsDetected && elements.payoffsDetected && (
-            <span className="text-[10px] text-emerald-400 ml-1">Complete!</span>
+            <span className="text-xs text-success ml-1">All found</span>
           )}
         </div>
       )}

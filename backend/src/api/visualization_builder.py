@@ -31,6 +31,7 @@ from backend.src.models.responses import Visualization
 from backend.src.models.responses import VisualizationPriority
 from backend.src.solvers.base import SolverResult
 from backend.src.solvers.payoff_matrix import PayoffMatrix
+from backend.src.utils.player_names import possessive, subject, verb_for
 
 if TYPE_CHECKING:
     from backend.src.llm.payoff_extractor import LLMPayoffExtractor
@@ -457,7 +458,7 @@ def _rows_to_show(n_rows: int, eq_row: int) -> List[int]:
 def _sequential_tree(context: GameContext, gt: Optional[GameType]) -> Optional[Visualization]:
     """
     Leader-follower tree from the solver's own payoff grid: every leaf shows the payoffs the
-    solver used, the equilibrium path is solid blue, and the follower's best reply after every
+    solver used, the equilibrium path is the highlighted path, and the follower's best reply after every
     other first move is marked too (that is what makes the first mover's choice rational).
     A first move after which the follower's reply changes nothing is drawn as a leaf.
     """
@@ -523,8 +524,9 @@ def _sequential_tree(context: GameContext, gt: Optional[GameType]) -> Optional[V
         type="game_tree",
         title="Game Tree",
         description=(
-            f"{ln} moves first, then {fn} responds. Solid lines mark {fn}'s best reply to each move; "
-            f"the blue path is what happens in equilibrium."
+            f"{ln} {verb_for(ln, 'moves')} first, then {subject(fn)} {verb_for(fn, 'responds')}. "
+            f"Solid lines mark {possessive(fn)} best reply to each move; "
+            f"the highlighted path is what happens in equilibrium."
         ),
         data={"nodes": nodes, "edges": edges, "payoff_order": [ln, fn], "note": note},
     )
@@ -534,7 +536,7 @@ def _signaling_tree(context: GameContext, solution: Optional[SolverResult]) -> O
     """
     Signaling game with sender types: chance picks the type (with its probability), the
     sender sends a message, the receiver (seeing only the message) responds. Message edges
-    carry the receiver's belief after that message; the equilibrium play of each type is blue.
+    carry the receiver's belief after that message; the equilibrium play of each type is highlighted.
     """
     sig = context.signaling
     eq = solution.equilibrium if solution else None
@@ -596,8 +598,9 @@ def _signaling_tree(context: GameContext, solution: Optional[SolverResult]) -> O
         type="game_tree",
         title="Signaling Tree",
         description=(
-            f"Chance decides {sn}'s type; {sn} picks a message; {rn} sees only the message. "
-            f"Blue paths are each type's equilibrium play; message labels show {rn}'s belief."
+            f"Chance decides {possessive(sn)} type; {subject(sn)} {verb_for(sn, 'picks')} a message; "
+            f"{subject(rn)} {verb_for(rn, 'sees')} only the message. Highlighted paths are each type's "
+            f"equilibrium play; message labels show {possessive(rn)} belief."
         ),
         data={"nodes": nodes, "edges": edges, "payoff_order": [sn, rn], "note": None},
     )
@@ -681,7 +684,7 @@ def _build_pareto_viz(
         type="pareto_frontier",
         title="Bargaining Space",
         description=(
-            f"The green line is every way to split the {_fmt_num(total)} at stake without leaving value "
+            f"The solid line is every way to split the {_fmt_num(total)} at stake without leaving value "
             f"unused; the star is the agreed split and the diamond is where each side ends up with no deal."
             if bs.deal_reached else
             "No split leaves both sides better off than walking away, so no deal is expected."
@@ -735,14 +738,14 @@ def _build_timeline_viz(
             names[2]: round(P * r, 2),
         })
     crossover = (T - P) / (R - P) if R > P else None
-    who = context.players[0].label or context.players[0].id
+    whose = possessive(context.players[0].label or context.players[0].id, start=True)
     return Visualization(
         type="timeline",
         title="Why cooperation can last",
         description=(
-            f"{who}'s running total under three paths. Cheating wins the first round, but steady "
+            f"{whose} running total under three paths. Cheating wins the first round, but steady "
             f"cooperation pulls ahead after about {crossover:.1f} rounds (before discounting)."
-            if crossover else f"{who}'s running total under three paths."
+            if crossover else f"{whose} running total under three paths."
         ),
         data={"rounds": rounds_data, "players": names, "metric": "Running total"},
     )

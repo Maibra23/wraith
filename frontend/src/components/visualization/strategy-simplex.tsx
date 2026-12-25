@@ -13,11 +13,9 @@ import {
 } from "recharts";
 import { GlassCard } from "@/components/ui/glass-card";
 import { cn } from "@/lib/utils";
+import { chartTheme, seriesColors } from "@/lib/chart-colors";
 import { formatDisplayNumber } from "@/lib/format-display-number";
 import { PRINT_COLORS } from "@/lib/export/print-styles";
-
-const PLAYER_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7"];
-const ACTION_COLORS = ["#3b82f6", "#22c55e", "#f59e0b", "#ef4444", "#a855f7", "#ec4899", "#06b6d4"];
 
 interface PlayerMix {
   player: string;
@@ -38,11 +36,8 @@ export function StrategySimplex({
   className,
   printMode = false,
 }: StrategySimplexProps) {
-  const gridStroke = printMode ? PRINT_COLORS.border : "#27272a";
-  const axisStroke = printMode ? PRINT_COLORS.border : "#52525b";
-  const tickFill = printMode ? PRINT_COLORS.text.primary : "#a1a1aa";
-  const tooltipBg = printMode ? PRINT_COLORS.background : "#27272a";
-  const tooltipBorder = printMode ? PRINT_COLORS.border : "#3f3f46";
+  const theme = chartTheme(printMode);
+  const colors = seriesColors(printMode);
 
   if (mixes.length === 0) {
     const EmptyWrap = printMode ? "div" : GlassCard;
@@ -82,10 +77,10 @@ export function StrategySimplex({
                 return (
                   <div
                     key={action}
-                    className="flex items-center justify-center text-[10px] font-medium text-white transition-all"
+                    className={cn("flex items-center justify-center text-[10px] font-medium", printMode ? "text-white" : "text-primary-foreground")}
                     style={{
                       width: `${pct}%`,
-                      backgroundColor: ACTION_COLORS[i % ACTION_COLORS.length],
+                      backgroundColor: colors[i % colors.length],
                       minWidth: pct > 5 ? undefined : 2,
                     }}
                     title={`${action}: ${pct.toFixed(1)}%`}
@@ -103,37 +98,37 @@ export function StrategySimplex({
                 layout="vertical"
                 margin={{ top: 0, right: 16, left: 0, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} horizontal={false} />
+                <CartesianGrid strokeDasharray="3 3" stroke={theme.grid} horizontal={false} />
                 <XAxis
                   type="number"
                   domain={[0, 100]}
-                  tick={{ fill: tickFill, fontSize: 10 }}
-                  stroke={axisStroke}
+                  tick={{ fill: theme.tick, fontSize: 10 }}
+                  stroke={theme.axis}
                   tickFormatter={(v) => `${v}%`}
                 />
                 <YAxis
                   type="category"
                   dataKey="action"
-                  tick={{ fill: tickFill, fontSize: 11 }}
-                  stroke={axisStroke}
+                  tick={{ fill: theme.tick, fontSize: 11 }}
+                  stroke={theme.axis}
                   width={80}
                 />
                 <Tooltip
                   contentStyle={{
-                    backgroundColor: tooltipBg,
-                    border: `1px solid ${tooltipBorder}`,
+                    backgroundColor: theme.tooltipBg,
+                    border: `1px solid ${theme.tooltipBorder}`,
                     borderRadius: "8px",
                     fontSize: 12,
                   }}
-                  labelStyle={{ color: printMode ? PRINT_COLORS.text.primary : "#fafafa" }}
-                  itemStyle={{ color: printMode ? PRINT_COLORS.text.secondary : "#e4e4e7" }}
+                  labelStyle={{ color: theme.tooltipLabel }}
+                  itemStyle={{ color: theme.tooltipItem }}
                   content={({ active, payload }) => {
                     if (!active || !payload?.length) return null;
                     const pt = payload[0]?.payload as { action?: string; probability?: number } | undefined;
                     if (!pt) return null;
                     return (
-                      <div className={cn("rounded-lg border px-3 py-2 text-xs shadow-lg", !printMode && "border-zinc-700 bg-zinc-800")} style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: PRINT_COLORS.background } : undefined}>
-                        <p className={cn("font-medium mb-0.5", !printMode && "text-zinc-200")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{pt.action}</p>
+                      <div className={cn("rounded-lg border px-3 py-2 text-xs", !printMode && "border-line bg-background-elevated")} style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: PRINT_COLORS.background } : undefined}>
+                        <p className={cn("font-medium mb-0.5", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{pt.action}</p>
                         <p style={printMode ? { color: PRINT_COLORS.text.secondary } : undefined}>Play with {pt.probability != null ? `${pt.probability}%` : "n/a"} probability</p>
                       </div>
                     );
@@ -143,7 +138,7 @@ export function StrategySimplex({
                   {chartData.map((_, i) => (
                     <Cell
                       key={i}
-                      fill={ACTION_COLORS[i % ACTION_COLORS.length]}
+                      fill={colors[i % colors.length]}
                     />
                   ))}
                 </Bar>
@@ -155,7 +150,7 @@ export function StrategySimplex({
 
       {/* Expected payoffs */}
       {expectedPayoffs && Object.keys(expectedPayoffs).length > 0 && (
-        <div className={cn("border-t pt-4", !printMode && "border-zinc-800/50")} style={printMode ? { borderColor: PRINT_COLORS.border } : undefined}>
+        <div className={cn("border-t pt-4", !printMode && "border-line")} style={printMode ? { borderColor: PRINT_COLORS.border } : undefined}>
           <h4 className={cn("text-xs font-medium uppercase tracking-wider mb-2", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}>
             Expected Payoffs
           </h4>
@@ -163,12 +158,12 @@ export function StrategySimplex({
             {Object.entries(expectedPayoffs).map(([player, payoff], i) => (
               <div
                 key={player}
-                className={cn("flex items-center gap-2 rounded-lg border px-3 py-1.5", !printMode && "border-zinc-700/50 bg-zinc-800/40")}
+                className={cn("flex items-center gap-2 rounded-lg border px-3 py-1.5", !printMode && "border-line bg-background-elevated")}
                 style={printMode ? { borderColor: PRINT_COLORS.border, backgroundColor: "#f3f4f6" } : undefined}
               >
                 <span
                   className="w-2 h-2 rounded-full"
-                  style={{ backgroundColor: PLAYER_COLORS[i % PLAYER_COLORS.length] }}
+                  style={{ backgroundColor: colors[i % colors.length] }}
                 />
                 <span className={cn("text-sm", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>{player}:</span>
                 <span className={cn("text-sm font-medium", !printMode && "text-foreground")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>

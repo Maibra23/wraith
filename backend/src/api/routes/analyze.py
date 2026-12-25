@@ -31,7 +31,7 @@ from backend.src.models.responses import (
     Visualization,
     Equilibrium,
 )
-from backend.src.api.reading import build_reading
+from backend.src.api.reading import build_reading, changed_entries
 from backend.src.api.visualization_builder import build_visualizations, build_visualizations_async
 from backend.src.llm.budget import daily_budget
 from backend.src.llm.payoff_extractor import LLMPayoffExtractor
@@ -305,7 +305,7 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
                 surplus_str = str(int(bs.total_surplus)) if abs(bs.total_surplus - round(bs.total_surplus)) < 1e-9 else f"{bs.total_surplus:.1f}"
                 solution_response_outcome = f"Both parties gain from this deal. The total value created is {surplus_str}."
             else:
-                solution_response_outcome = "No deal is possible — both parties are better off with their backup options."
+                solution_response_outcome = "No deal is possible. Both parties are better off with their backup options."
             if getattr(bs, "terms", None):
                 # e.g. the agreement price in a price negotiation
                 solution_response_outcome = f"{bs.terms} {solution_response_outcome}"
@@ -456,7 +456,12 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         metadata=metadata_response,
         warnings=all_warnings,
         players=players_response,
-        reading=build_reading(result.game_context),
+        reading=build_reading(
+            result.game_context,
+            getattr(result, "corrected_entries", set())
+            | changed_entries(getattr(result, "original_game_context", None), result.game_context),
+            game_type=result.classification.primary_classification if result.classification else None,
+        ),
     )
 
 
@@ -513,9 +518,13 @@ def _require_ai_budget() -> None:
         )
 
 
+# Raise this when the shape of a stored result changes, so old examples are analyzed again.
+EXAMPLE_VERSION = 2
+
+
 def _example_key(scenario: str) -> str:
     normalized = " ".join(scenario.split())
-    return "example:" + hashlib.sha256(normalized.encode("utf-8")).hexdigest()
+    return f"example:{EXAMPLE_VERSION}:" + hashlib.sha256(normalized.encode("utf-8")).hexdigest()
 
 
 def _reuse_example(stored: Any, session_store: Any) -> Dict[str, Any]:

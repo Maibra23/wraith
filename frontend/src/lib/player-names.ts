@@ -1,6 +1,6 @@
-/** Players are often called "You", which takes different grammar from a name. */
+/** Players are often called "You" or "You (buyer)", which takes different grammar from a name. */
 function isYou(name: string): boolean {
-  return name.trim().toLowerCase() === "you";
+  return /^you(\s*\(.*\))?$/i.test(name.trim());
 }
 
 /** "Your" for "You" ("your" inside a sentence), otherwise "Sam's". */

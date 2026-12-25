@@ -149,12 +149,12 @@ interface SectionConfig {
 }
 
 const SECTIONS: SectionConfig[] = [
-  { key: "summary", title: "Situation Summary", icon: FileText, accentColor: "bg-blue-500/10 text-blue-400" },
-  { key: "action", title: "Recommended Action", icon: Target, accentColor: "bg-emerald-500/10 text-emerald-400" },
-  { key: "opponent_perspective", title: "Opponent's Perspective", icon: Users, accentColor: "bg-amber-500/10 text-amber-400" },
-  { key: "outcome", title: "Expected Outcome", icon: TrendingUp, accentColor: "bg-violet-500/10 text-violet-400" },
-  { key: "insights", title: "Key Insights", icon: Lightbulb, accentColor: "bg-cyan-500/10 text-cyan-400" },
-  { key: "caveats", title: "Caution", icon: AlertTriangle, accentColor: "bg-rose-500/10 text-rose-400" },
+  { key: "summary", title: "Situation Summary", icon: FileText, accentColor: "bg-background-elevated text-foreground-muted" },
+  { key: "action", title: "Recommended Action", icon: Target, accentColor: "bg-success/10 text-success" },
+  { key: "opponent_perspective", title: "Opponent's Perspective", icon: Users, accentColor: "bg-warning/10 text-warning" },
+  { key: "outcome", title: "Expected Outcome", icon: TrendingUp, accentColor: "bg-background-elevated text-foreground-muted" },
+  { key: "insights", title: "Key Insights", icon: Lightbulb, accentColor: "bg-background-elevated text-foreground-muted" },
+  { key: "caveats", title: "Caution", icon: AlertTriangle, accentColor: "bg-destructive/10 text-destructive" },
 ];
 
 interface SectionProps {
@@ -192,12 +192,12 @@ function Section({ config, content, open, onToggle, printMode, glossarySeen }: S
   };
 
   return (
-    <div className={cn("border-b last:border-0", !printMode && "border-zinc-800/50")} style={printMode ? { borderColor: PRINT_COLORS.border } : undefined}>
+    <div className={cn("border-b last:border-0", !printMode && "border-line")} style={printMode ? { borderColor: PRINT_COLORS.border } : undefined}>
       <div className="flex w-full items-center justify-between gap-2 py-3">
         <button
           type="button"
           onClick={onToggle}
-          className="flex flex-1 items-center gap-3 text-left group cursor-pointer min-w-0 border-0 bg-transparent p-0 text-inherit"
+          className="focus-ring rounded-md flex flex-1 items-center gap-3 text-left group cursor-pointer min-w-0 border-0 bg-transparent p-0 text-inherit"
           aria-expanded={open}
           aria-controls={`section-content-${config.key}`}
         >
@@ -217,7 +217,8 @@ function Section({ config, content, open, onToggle, printMode, glossarySeen }: S
           <Button
             variant="ghost"
             size="icon"
-            className="h-8 w-8 shrink-0 opacity-0 group-hover:opacity-100 hover:opacity-100 focus:opacity-100 transition-opacity"
+            className="h-8 w-8 shrink-0 text-foreground-muted"
+            aria-label={copied ? "Copied" : `Copy ${config.title}`}
             onClick={(e) => {
               e.stopPropagation();
               handleCopy();
@@ -354,11 +355,11 @@ export function ExplanationPanel({
         ))}
 
         {safeAssumptions.length > 0 && (
-          <div className={cn("border-b last:border-0", !printMode && "border-zinc-800/50")} style={printMode ? { borderColor: PRINT_COLORS.border } : undefined}>
+          <div className={cn("border-b last:border-0", !printMode && "border-line")} style={printMode ? { borderColor: PRINT_COLORS.border } : undefined}>
             <button
               type="button"
               onClick={() => setOpenAssumptions((o) => !o)}
-              className="flex w-full items-center gap-3 py-3 text-left group cursor-pointer min-w-0 border-0 bg-transparent p-0 text-inherit"
+              className="focus-ring rounded-md flex w-full items-center gap-3 py-3 text-left group cursor-pointer min-w-0 border-0 bg-transparent px-0 text-inherit"
               aria-expanded={openAssumptions}
             >
               {openAssumptions ? (
@@ -366,7 +367,7 @@ export function ExplanationPanel({
               ) : (
                 <ChevronRight className={cn("h-4 w-4 shrink-0", !printMode && "text-foreground-muted")} style={printMode ? { color: PRINT_COLORS.text.muted } : undefined} />
               )}
-              <span className={cn("inline-flex items-center justify-center w-6 h-6 rounded-md shrink-0", !printMode && "bg-zinc-500/10 text-zinc-400")} style={printMode ? { backgroundColor: "#e5e7eb", color: PRINT_COLORS.text.muted } : undefined}>
+              <span className={cn("inline-flex items-center justify-center w-6 h-6 rounded-md shrink-0", !printMode && "bg-line-strong/10 text-foreground-muted")} style={printMode ? { backgroundColor: "#e5e7eb", color: PRINT_COLORS.text.muted } : undefined}>
                 <ListChecks className="h-3.5 w-3.5" />
               </span>
               <span className={cn("text-sm font-medium", !printMode && "text-foreground group-hover:text-primary transition-colors")} style={printMode ? { color: PRINT_COLORS.text.primary } : undefined}>
@@ -409,7 +410,7 @@ export function ExplanationPanel({
   }
 
   return (
-    <GlassCard className={cn("p-6", className)} aria-labelledby="section-explanation" enableHover={false}>
+    <GlassCard className={cn("p-6", className)} aria-labelledby="section-explanation">
       {content}
     </GlassCard>
   );

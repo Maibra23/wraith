@@ -9,17 +9,17 @@ function ChartSkeleton({ className }: { className?: string }) {
   return (
     <GlassCard className={cn("p-4", className)}>
       <div className="h-[280px] w-full flex flex-col gap-3">
-        <div className="h-4 w-1/3 rounded bg-zinc-700/50 animate-pulse" />
+        <div className="h-4 w-1/3 rounded bg-background-elevated animate-pulse" />
         <div className="flex-1 flex items-end gap-2">
           {[40, 65, 45, 80, 55].map((h, i) => (
             <div
               key={i}
-              className="flex-1 rounded-t bg-zinc-700/50 animate-pulse"
+              className="flex-1 rounded-t bg-background-elevated animate-pulse"
               style={{ height: `${h}%` }}
             />
           ))}
         </div>
-        <div className="h-3 w-full rounded bg-zinc-700/30 animate-pulse" />
+        <div className="h-3 w-full rounded bg-background-elevated animate-pulse" />
       </div>
     </GlassCard>
   );

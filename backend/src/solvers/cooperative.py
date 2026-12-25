@@ -16,6 +16,7 @@ from typing import Dict, List
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext
 from backend.src.solvers.base import SolverBase, SolverResult
+from backend.src.utils.player_names import verb_for
 
 
 class CharacteristicFunction:
@@ -359,7 +360,7 @@ class CooperativeSolver(SolverBase):
             # Every group value is a cost (a fare, a plan's price, given as a minus amount):
             # show what each person pays, as the fixed-price cost split does
             payments = {p: -allocation[p] for p in players}
-            shares = "; ".join(f"{labels[p]} pays {payments[p]:,.2f}" for p in players)
+            shares = "; ".join(f"{labels[p]} {verb_for(labels[p], 'pays')} {payments[p]:,.2f}" for p in players)
             equilibrium = EquilibriumResult(
                 equilibrium_type="shapley_value",
                 strategies={p: COST_SHARE_STRATEGY for p in players},
@@ -416,7 +417,7 @@ class CooperativeSolver(SolverBase):
         # with each player's amount (payoffs) beside it
         strategies = {p: COST_SHARE_STRATEGY for p in players}
         shares = "; ".join(
-            f"{labels[p]} pays {payments[p]:,.2f} (net gain {gains[p]:,.2f})" for p in players
+            f"{labels[p]} {verb_for(labels[p], 'pays')} {payments[p]:,.2f} (net gain {gains[p]:,.2f})" for p in players
         )
         warnings.append(
             f"Values were converted to a cost-sharing game: any group pays the {cost:,.2f} "

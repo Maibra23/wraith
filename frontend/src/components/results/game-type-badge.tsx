@@ -49,7 +49,7 @@ const GAME_TYPE_DISPLAY_NAMES: Record<string, string> = {
   second_price_auction: "Second-Price Auction",
 };
 
-function formatGameType(value: string): string {
+export function formatGameType(value: string): string {
   const key = value.toLowerCase().replace(/\s+/g, "_");
   return GAME_TYPE_DISPLAY_NAMES[key] ?? value
     .split("_")
@@ -73,9 +73,9 @@ const BAND_LABELS: Record<ConfidenceBand, string> = {
 };
 
 const BAND_COLORS: Record<ConfidenceBand, string> = {
-  high: "text-emerald-400",
-  moderate: "text-amber-400",
-  low: "text-rose-400",
+  high: "text-success",
+  moderate: "text-warning",
+  low: "text-destructive",
 };
 
 const BAND_COLORS_PRINT: Record<ConfidenceBand, string> = {
@@ -106,39 +106,52 @@ export function GameTypeBadge({
     ? { backgroundColor: "#f3f4f6", borderColor: PRINT_COLORS.border, color: PRINT_COLORS.text.primary }
     : undefined;
   const bandStyle = printMode ? { color: BAND_COLORS_PRINT[band] } : undefined;
+  const containerClass = cn(
+    "inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 cursor-help",
+    !printMode && "focus-ring border-line bg-background-elevated",
+    className
+  );
+  const content = (
+    <>
+      {printMode ? (
+        <Badge
+          variant="secondary"
+          className="font-medium"
+          style={{ backgroundColor: "#e5e7eb", color: PRINT_COLORS.text.primary }}
+        >
+          {label}
+        </Badge>
+      ) : (
+        <span className="text-xs font-medium text-foreground">{label}</span>
+      )}
+      <span className={cn("text-xs font-medium", !printMode && BAND_COLORS[band])} style={bandStyle}>
+        {BAND_LABELS[band]}
+      </span>
+      <Info
+        className={cn("h-3.5 w-3.5", !printMode && "text-foreground-muted")}
+        style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}
+        aria-hidden
+      />
+    </>
+  );
 
   return (
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
-          <div
-            className={cn(
-              "inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 cursor-help",
-              !printMode && "border-zinc-700/60 bg-zinc-800/60",
-              className
-            )}
-            style={containerStyle}
-          >
-            <Badge
-              variant="secondary"
-              className="font-medium"
-              style={printMode ? { backgroundColor: "#e5e7eb", color: PRINT_COLORS.text.primary } : undefined}
-            >
-              {label}
-            </Badge>
-            <span className={cn("text-xs font-medium", !printMode && BAND_COLORS[band])} style={bandStyle}>
-              {BAND_LABELS[band]}
-            </span>
-            <Info
-              className={cn("h-3.5 w-3.5", !printMode && "text-foreground-muted")}
-              style={printMode ? { color: PRINT_COLORS.text.muted } : undefined}
-              aria-hidden
-            />
-          </div>
+          {printMode ? (
+            <div className={containerClass} style={containerStyle}>
+              {content}
+            </div>
+          ) : (
+            <button type="button" className={containerClass}>
+              {content}
+            </button>
+          )}
         </TooltipTrigger>
         <TooltipContent side="bottom" className="max-w-sm space-y-2 p-3">
           <p className="text-xs text-foreground">{reasoningText}</p>
-          <div className="border-t border-zinc-700/50 pt-2">
+          <div className="border-t border-line pt-2">
             <p className="text-xs">
               <span className={cn("font-medium", BAND_COLORS[band])}>
                 Classification confidence: {confidencePct}%

@@ -13,7 +13,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 logger = logging.getLogger(__name__)
 
@@ -26,9 +26,11 @@ from backend.src.models.game import (
     GameContext,
     Payoff,
 )
+from backend.src.solvers.auction import outside_option_is_value
 from backend.src.solvers.base import SolverResult
 from backend.src.verifiers.equilibrium import VerificationResult
 from backend.src.verifiers.status import VerificationStatus
+from backend.src.utils.player_names import subject, verb_for
 from backend.src.utils.warning_collector import (
     WarningCollector,
     warning_collector_var,
@@ -64,6 +66,7 @@ class AnalysisResult:
     adjustable_parameters: List[Dict[str, Any]] = field(default_factory=list)
     original_game_context: Optional[GameContext] = None
     reading_edited: bool = False  # the user corrected the numbers read from the scenario
+    corrected_entries: Set[str] = field(default_factory=set)  # ids of the numbers the user corrected
     explanation_stale: bool = False  # explanation describes the numbers before that correction
 
 
@@ -241,7 +244,7 @@ class Analyzer:
             )
             step_start = time.perf_counter()
             assumptions_data = await self.llm.surface_assumptions(context, solver_result)
-            assumptions_list = self._extract_assumptions(context, solver_result) + self._format_surfaced_assumptions(assumptions_data)
+            assumptions_list = self._extract_assumptions(context, game_type) + self._format_surfaced_assumptions(assumptions_data)
             explanation = await self.llm.explain_solution(
                 context,
                 game_type,
@@ -315,6 +318,7 @@ class Analyzer:
         result = AnalysisResult(session_id=session_id, success=False)
         result.game_context = context
         result.classification = previous.classification
+        result.corrected_entries = set(previous.corrected_entries)
         # Preserve original context for future refinements
         result.original_game_context = (
             previous.original_game_context.model_copy(deep=True)
@@ -350,7 +354,7 @@ class Analyzer:
                 else solver_result.bargaining_solution
             )
             assumptions_data = await self.llm.surface_assumptions(context, solver_result)
-            assumptions_list = self._extract_assumptions(context, solver_result) + self._format_surfaced_assumptions(assumptions_data)
+            assumptions_list = self._extract_assumptions(context, game_type) + self._format_surfaced_assumptions(assumptions_data)
             result.explanation = await self.llm.explain_solution(
                 context,
                 game_type,
@@ -379,6 +383,7 @@ class Analyzer:
         only), solve and verify again. No AI call: the explanation and assumptions are kept and
         flagged as describing the numbers before the correction.
         """
+        from backend.src.api.reading import changed_entries
         from backend.src.llm.service import _set_audited_value
 
         start_time = time.perf_counter()
@@ -402,6 +407,7 @@ class Analyzer:
         result.assumptions = previous.assumptions
         result.adjustable_parameters = previous.adjustable_parameters
         result.reading_edited = True
+        result.corrected_entries = previous.corrected_entries | changed_entries(previous.original_game_context, context)
         result.explanation_stale = True
 
         cr = self._classify(context)
@@ -573,7 +579,15 @@ class Analyzer:
 
         return context
 
-    def _extract_assumptions(self, context: GameContext, result: SolverResult) -> List[str]:
+    @staticmethod
+    def _outside_option_label(context: GameContext, player_id: str, game_type: GameType) -> str:
+        """An outside option in plain words: a bidder's value in an auction, else a fallback."""
+        name = next((p.label or p.id for p in context.players if p.id == player_id), player_id)
+        if outside_option_is_value(context, player_id, game_type):
+            return f"What winning is worth to {subject(name)}"
+        return f"What {subject(name)} {verb_for(name, 'gets')} with no deal"
+
+    def _extract_assumptions(self, context: GameContext, game_type: GameType) -> List[str]:
         """Extract assumptions made during analysis."""
         assumptions: List[str] = []
         if getattr(context, "ambiguities", None):
@@ -582,7 +596,7 @@ class Analyzer:
             assumptions.append("Payoffs estimated based on game type")
         if getattr(context, "outside_options", None) and context.outside_options:
             for player, batna in context.outside_options.items():
-                assumptions.append(f"{player} gets {batna} if there is no deal")
+                assumptions.append(f"{self._outside_option_label(context, player, game_type)}: {batna}")
         return assumptions
 
     def _format_surfaced_assumptions(self, assumptions_data: Dict[str, Any]) -> List[str]:
@@ -670,7 +684,6 @@ class Analyzer:
 
         # 3. Outside option / BATNA for bargaining
         outside_opts = getattr(context, "outside_options", None) or {}
-        names = {p.id: (p.label or p.id) for p in getattr(context, "players", None) or []}
         if outside_opts:
             for player, batna in outside_opts.items():
                 if isinstance(batna, (int, float)):
@@ -682,7 +695,7 @@ class Analyzer:
                             "max": round(float(batna) * 3, 1) if batna > 0 else 10.0,
                             "step": 0.5,
                         },
-                        "label": f"What {names.get(player, player)} gets with no deal",
+                        "label": self._outside_option_label(context, player, game_type),
                     })
 
         # 4. Risk tolerance (universal fallback for any game type)

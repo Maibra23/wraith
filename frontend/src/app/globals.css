@@ -1,69 +1,55 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+/* Fonts are imported in layout.tsx. */
 
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
+/*
+ * Every colour of the app, as RGB channels so Tailwind can add opacity.
+ * tailwind.config.ts, the board and the charts all read these. The print block below
+ * swaps them for light ones. PDF export has its own palette in lib/export/print-styles.ts.
+ */
 @layer base {
-  html {
-    @apply dark bg-background text-foreground;
-  }
   :root {
-    --background: 0 0% 100%;
-    --foreground: 0 0% 3.9%;
-    --card: 0 0% 100%;
-    --card-foreground: 0 0% 3.9%;
-    --popover: 0 0% 100%;
-    --popover-foreground: 0 0% 3.9%;
-    --primary: 0 0% 9%;
-    --primary-foreground: 0 0% 98%;
-    --secondary: 0 0% 96.1%;
-    --secondary-foreground: 0 0% 9%;
-    --muted: 0 0% 96.1%;
-    --muted-foreground: 0 0% 45.1%;
-    --accent: 0 0% 96.1%;
-    --accent-foreground: 0 0% 9%;
-    --destructive: 0 84.2% 60.2%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 89.8%;
-    --input: 0 0% 89.8%;
-    --ring: 0 0% 3.9%;
-    --chart-1: 12 76% 61%;
-    --chart-2: 173 58% 39%;
-    --chart-3: 197 37% 24%;
-    --chart-4: 43 74% 66%;
-    --chart-5: 27 87% 67%;
+    --c-background: 15 18 24; /* #0F1218 */
+    --c-card: 30 35 48; /* #1E2330 */
+    --c-elevated: 38 44 59; /* #262C3B */
+    --c-highlight: 52 60 80; /* #343C50, hover on elevated */
+    --c-foreground: 236 234 228; /* #ECEAE4 */
+    --c-muted: 179 176 168; /* #B3B0A8 */
+    --c-primary: 227 166 63; /* #E3A63F */
+    --c-primary-hover: 240 188 98; /* #F0BC62 */
+    --c-on-primary: 15 18 24; /* #0F1218 */
+    --c-line: 42 48 64; /* #2A3040, decorative */
+    --c-line-strong: 114 122 142; /* #727A8E, field borders and axes */
+    --c-grid: 21 25 34; /* #151922, page background lines */
+    --c-cell: 30 35 48; /* #1E2330 */
+
+    /* Status, always next to a word or an icon. */
+    --c-success: 108 196 150; /* #6CC496 */
+    --c-warning: 242 146 92; /* #F2925C */
+    --c-danger: 242 139 130; /* #F28B82 */
+
+    /* Players: a is the row player (circle), b the column player (square). */
+    --c-player-a: 227 166 63; /* #E3A63F */
+    --c-player-b: 91 187 208; /* #5BBBD0 */
+    /* Further players and series in charts. */
+    --c-series-3: 183 156 240; /* #B79CF0 */
+    --c-series-4: 108 196 150; /* #6CC496 */
+    --c-series-5: 242 139 130; /* #F28B82 */
+    --c-series-6: 214 211 122; /* #D6D37A */
+    --c-series-7: 159 176 208; /* #9FB0D0 */
+
+    --player-a: rgb(var(--c-player-a));
+    --player-b: rgb(var(--c-player-b));
+    --cell: rgb(var(--c-cell));
+    --line: rgb(var(--c-line));
     --radius: 0.5rem;
   }
-  .dark {
-    --background: 0 0% 3.9%;
-    --foreground: 0 0% 98%;
-    --card: 0 0% 3.9%;
-    --card-foreground: 0 0% 98%;
-    --popover: 0 0% 3.9%;
-    --popover-foreground: 0 0% 98%;
-    --primary: 0 0% 98%;
-    --primary-foreground: 0 0% 9%;
-    --secondary: 0 0% 14.9%;
-    --secondary-foreground: 0 0% 98%;
-    --muted: 0 0% 14.9%;
-    --muted-foreground: 0 0% 63.9%;
-    --accent: 0 0% 14.9%;
-    --accent-foreground: 0 0% 98%;
-    --destructive: 0 62.8% 30.6%;
-    --destructive-foreground: 0 0% 98%;
-    --border: 0 0% 14.9%;
-    --input: 0 0% 14.9%;
-    --ring: 0 0% 83.1%;
-    --chart-1: 220 70% 50%;
-    --chart-2: 160 60% 45%;
-    --chart-3: 30 80% 55%;
-    --chart-4: 280 65% 60%;
-    --chart-5: 340 75% 55%;
-  }
-}
 
-@layer base {
+  html {
+    @apply bg-background text-foreground;
+  }
   * {
     @apply border-border;
   }
@@ -73,12 +59,15 @@
 }
 
 @layer components {
-  .glass-card {
-    @apply bg-zinc-900/80 backdrop-blur-xl border border-zinc-800/50 rounded-2xl shadow-2xl;
+  /* The 64px board lines behind each page. */
+  .board-grid {
+    background-image: linear-gradient(rgb(var(--c-grid)) 1px, transparent 1px),
+      linear-gradient(90deg, rgb(var(--c-grid)) 1px, transparent 1px);
+    background-size: 64px 64px;
   }
 
-  .gradient-text {
-    @apply bg-gradient-to-r from-blue-500 to-purple-500 bg-clip-text text-transparent;
+  .focus-ring {
+    @apply focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background;
   }
 }
 
@@ -104,71 +93,35 @@
     display: none !important;
   }
 
-  /* Convert dark backgrounds to light */
-  .bg-background,
-  .bg-zinc-900,
-  .bg-zinc-950,
-  .dark {
-    background: #ffffff !important;
+  /* Light versions of the same colours, all 4.5:1 or more on white as text. */
+  :root {
+    --c-background: 255 255 255;
+    --c-card: 255 255 255;
+    --c-elevated: 245 245 245;
+    --c-highlight: 235 235 235;
+    --c-foreground: 26 26 26;
+    --c-muted: 89 89 89;
+    --c-primary: 138 90 0;
+    --c-primary-hover: 138 90 0;
+    --c-on-primary: 255 255 255;
+    --c-line: 212 212 212;
+    --c-line-strong: 115 115 115;
+    --c-grid: 255 255 255;
+    --c-cell: 255 255 255;
+    --c-success: 4 120 87;
+    --c-warning: 180 70 10;
+    --c-danger: 185 28 28;
+    --c-player-a: 138 90 0;
+    --c-player-b: 14 116 144;
+    --c-series-3: 109 74 180;
+    --c-series-4: 4 120 87;
+    --c-series-5: 185 28 28;
+    --c-series-6: 110 105 20;
+    --c-series-7: 71 85 125;
   }
 
-  /* Glass cards for print */
-  .glass-card {
-    background: #ffffff !important;
-    border: 1px solid #e5e5e5 !important;
-    box-shadow: none !important;
-    backdrop-filter: none !important;
-  }
-
-  /* Text colors for print */
-  .text-foreground {
-    color: #1a1a1a !important;
-  }
-
-  .text-foreground-muted {
-    color: #666666 !important;
-  }
-
-  .text-primary {
-    color: #0066cc !important;
-  }
-
-  /* Borders for print */
-  .border-zinc-800\/50,
-  .border-zinc-700\/50,
-  .border-zinc-700\/40 {
-    border-color: #e5e5e5 !important;
-  }
-
-  /* Background elevated areas */
-  .bg-zinc-800\/50,
-  .bg-zinc-800\/30,
-  .bg-zinc-800\/40,
-  .bg-background-elevated {
-    background: #f5f5f5 !important;
-  }
-
-  /* Status colors - ensure they print with proper contrast */
-  .text-emerald-400 {
-    color: #059669 !important;
-  }
-
-  .text-amber-400 {
-    color: #d97706 !important;
-  }
-
-  .text-rose-400,
-  .text-red-400 {
-    color: #dc2626 !important;
-  }
-
-  .text-green-400 {
-    color: #16a34a !important;
-  }
-
-  /* Gradient bars convert to solid for print */
-  .bg-gradient-to-r {
-    background: #0066cc !important;
+  .board-grid {
+    background-image: none !important;
   }
 
   /* Page breaks */

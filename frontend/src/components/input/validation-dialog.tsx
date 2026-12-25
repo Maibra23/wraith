@@ -1,11 +1,10 @@
 "use client";
 
 import * as React from "react";
-import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
-import { GlassCard } from "@/components/ui/glass-card";
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
-import { AlertTriangle, CheckCircle2, X, Edit3, ArrowRight } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Edit3, ArrowRight } from "lucide-react";
 
 interface ValidationResult {
   playersDetected: boolean;
@@ -52,134 +51,117 @@ export function ValidationDialog({
   onContinue,
   onEdit,
 }: ValidationDialogProps) {
-  if (!open) return null;
-
   const passedCount = VALIDATION_ITEMS.filter((item) => validation[item.key]).length;
   const allPassed = passedCount === VALIDATION_ITEMS.length;
   const hasWarnings = passedCount < VALIDATION_ITEMS.length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center">
-      <div className="absolute inset-0 bg-background/80 backdrop-blur-sm" onClick={() => onOpenChange(false)} />
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.95 }}
-        className="relative w-full max-w-md mx-4"
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        aria-describedby={undefined}
+        className="w-[calc(100%-2rem)] max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border-line bg-background-card gap-5"
       >
-        <GlassCard className="p-6 space-y-5">
-          {/* Header */}
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className={cn(
-                "h-5 w-5",
-                allPassed ? "text-emerald-400" : "text-amber-400"
-              )} />
-              <h2 className="text-lg font-semibold text-foreground">
-                Add what each outcome is worth
-              </h2>
-            </div>
-            <button
-              onClick={() => onOpenChange(false)}
-              className="p-1 rounded-md hover:bg-zinc-800 transition-colors"
-            >
-              <X className="h-4 w-4 text-foreground-muted" />
-            </button>
-          </div>
+        {/* Header */}
+        <div className="flex items-center gap-2 pr-6">
+          <AlertTriangle className={cn(
+            "h-5 w-5 shrink-0",
+            allPassed ? "text-success" : "text-warning"
+          )} />
+          <DialogTitle>Add what each outcome is worth</DialogTitle>
+        </div>
 
-          {/* Validation items */}
-          <div className="space-y-2">
-            {VALIDATION_ITEMS.map((item) => {
-              const passed = validation[item.key];
-              return (
-                <div
-                  key={item.key}
-                  className={cn(
-                    "flex items-start gap-3 p-3 rounded-lg border",
-                    passed
-                      ? "border-emerald-500/30 bg-emerald-500/5"
-                      : "border-amber-500/30 bg-amber-500/5"
-                  )}
-                >
-                  {passed ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-400 shrink-0 mt-0.5" />
-                  ) : (
-                    <AlertTriangle className="h-4 w-4 text-amber-400 shrink-0 mt-0.5" />
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <p className={cn(
-                      "text-sm font-medium",
-                      passed ? "text-emerald-400" : "text-amber-400"
-                    )}>
-                      {passed ? item.label : `${item.label}: missing`}
+        {/* Validation items */}
+        <div className="space-y-2">
+          {VALIDATION_ITEMS.map((item) => {
+            const passed = validation[item.key];
+            return (
+              <div
+                key={item.key}
+                className={cn(
+                  "flex items-start gap-3 p-3 rounded-lg border",
+                  passed
+                    ? "border-success/30 bg-success/5"
+                    : "border-warning/30 bg-warning/5"
+                )}
+              >
+                {passed ? (
+                  <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" />
+                ) : (
+                  <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" />
+                )}
+                <div className="flex-1 min-w-0">
+                  <p className={cn(
+                    "text-sm font-medium",
+                    passed ? "text-success" : "text-warning"
+                  )}>
+                    {passed ? item.label : `${item.label}: missing`}
+                  </p>
+                  {!passed && (
+                    <p className="text-xs text-foreground-muted mt-0.5">
+                      {item.suggestion}
                     </p>
-                    {!passed && (
-                      <p className="text-xs text-foreground-muted mt-0.5">
-                        {item.suggestion}
-                      </p>
-                    )}
-                  </div>
+                  )}
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })}
+        </div>
 
-          {/* Summary */}
-          <div className="text-sm text-foreground-muted">
-            {allPassed ? (
-              <p className="text-emerald-400">
-                Your scenario looks complete. Ready to analyze!
-              </p>
-            ) : (
-              <p>
-                The answer is computed from numbers, so a scenario without any usually comes back
-                asking for them. Rough values are fine: a 0-10 rating per outcome works.
-                {hasWarnings && passedCount < VALIDATION_ITEMS.length - 1 && " Naming the sides and their choices helps too."}
-              </p>
-            )}
-          </div>
+        {/* Summary */}
+        <div className="text-sm text-foreground-muted">
+          {allPassed ? (
+            <p className="text-success">
+              Your scenario looks complete. Ready to analyze.
+            </p>
+          ) : (
+            <p>
+              The answer is computed from numbers, so a scenario without any usually comes back
+              asking for them. Rough values are fine: a 0-10 rating per outcome works.
+              {hasWarnings && passedCount < VALIDATION_ITEMS.length - 1 && " Naming the sides and their choices helps too."}
+            </p>
+          )}
+        </div>
 
-          {/* Length indicator */}
-          <div className="flex items-center justify-between text-xs text-foreground-muted border-t border-zinc-800/50 pt-3">
-            <span>Scenario length: {validation.length} characters</span>
-            <span className={cn(
-              validation.length >= 200 ? "text-emerald-400" :
-              validation.length >= 100 ? "text-foreground-muted" :
-              "text-amber-400"
-            )}>
-              {validation.length >= 200 ? "Good" :
-               validation.length >= 100 ? "Minimal" :
-               "Very short"}
-            </span>
-          </div>
+        {/* Length indicator */}
+        <div className="flex items-center justify-between text-xs text-foreground-muted border-t border-line pt-3">
+          <span>Scenario length: {validation.length} characters</span>
+          <span className={cn(
+            validation.length >= 200 ? "text-success" :
+            validation.length >= 100 ? "text-foreground-muted" :
+            "text-warning"
+          )}>
+            {validation.length >= 200 ? "Good" :
+             validation.length >= 100 ? "Minimal" :
+             "Very short"}
+          </span>
+        </div>
 
-          {/* Actions */}
-          <div className="flex items-center justify-end gap-3 pt-2">
-            <Button
-              variant="outline"
-              onClick={() => {
-                onEdit();
-                onOpenChange(false);
-              }}
-              className="gap-1.5"
-            >
-              <Edit3 className="h-3.5 w-3.5" />
-              Edit scenario
-            </Button>
-            <Button
-              onClick={() => {
-                onContinue();
-                onOpenChange(false);
-              }}
-              className="gap-1.5"
-            >
-              Continue anyway
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-        </GlassCard>
-      </motion.div>
-    </div>
+        {/* Actions */}
+        <div className="flex items-center justify-end gap-3 pt-2">
+          <Button
+            variant="outline"
+            onClick={() => {
+              onEdit();
+              onOpenChange(false);
+            }}
+            className="gap-1.5"
+          >
+            <Edit3 className="h-3.5 w-3.5" />
+            Edit scenario
+          </Button>
+          <Button
+            onClick={() => {
+              onContinue();
+              onOpenChange(false);
+            }}
+            className="gap-1.5"
+          >
+            Continue anyway
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
