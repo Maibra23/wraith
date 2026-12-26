@@ -101,3 +101,7 @@ npm run build
 - [API](docs/API.md): routes, answers and error codes
 - [Security and privacy](docs/SECURITY.md): what is sent, what is kept and which gaps are known
 - [Deployment](docs/DEPLOYMENT.md): the live setup and how to update it
+
+## Licence
+
+[MIT](LICENSE)
