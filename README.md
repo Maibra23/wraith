@@ -102,6 +102,19 @@ npm run build
 - [Security and privacy](docs/SECURITY.md): what is sent, what is kept and which gaps are known
 - [Deployment](docs/DEPLOYMENT.md): the live setup and how to update it
 
+## How AI tools were used
+
+AI coding tools, including Claude Code, helped to write code, tests and documents in this repository. The explanations in the six solved examples were also prepared with an AI tool. Their numbers come from the solvers.
+
+In the revision of December 2026, Claude Code made the changes and the owner of the project decided:
+
+- which parts had to stay as they were: the solvers that were already correct and the design of the payoff board
+- which model the common value auction uses, and that a simulation has to show that no bidder gains by changing the bid
+- that six solved examples have to open without the backend
+- that the term "dominant strategy" stays
+- that one warning in an older backend package is closed by a small fix in the code, without updating the packages
+- that the leaked keys are replaced and the old branches deleted, without rewriting the history
+
 ## Licence
 
 [MIT](LICENSE)
