@@ -26,7 +26,7 @@ Submit a scenario for analysis. Returns a full analysis result and an `analysis_
 
 | Field         | Type   | Required | Description |
 |---------------|--------|----------|-------------|
-| scenario      | string | yes      | 10–5000 chars; natural-language description of the situation |
+| scenario      | string | yes      | 10 to 5000 characters; plain description of the situation |
 | language      | string | no       | `"en"` or `"sv"`; default `"en"` |
 | privacy_mode  | bool   | no       | Has no effect. Accepted so that older clients keep working; the text is still sent to the language model |
 | example       | bool   | no       | True when `scenario` is one of the site's examples, unedited. The first result is stored for a week and handed to later visitors under a new `analysis_id` (no AI calls). The frontend sets it; default `false` |
@@ -35,30 +35,34 @@ Submit a scenario for analysis. Returns a full analysis result and an `analysis_
 
 ```json
 {
-  "scenario": "I'm negotiating salary with my employer. They offered $55k but market rate is $60k. I have another offer at $50k.",
+  "scenario": "A company offered me a job at $85,000 a year. I have another offer at $80,000, which I'd take if this one falls through. Similar jobs in my city pay about $95,000, so if I say no, they'd have to hire someone else at around that rate. What salary should I ask for?",
   "language": "en"
 }
 ```
 
 **Example response (200)**
 
+Shortened. The numbers are those of the solved example in `frontend/src/data/solved-examples.json`.
+
 ```json
 {
   "analysis_id": "550e8400-e29b-41d4-a716-446655440000",
   "classification": {
     "primary_classification": "nash_bargaining",
-    "confidence": 0.92,
-    "reasoning": "Two parties, divisible surplus, negotiation over split."
+    "confidence": 0.70455,
+    "reasoning": "Two-player negotiation with outside options. Matched: offer, salary"
   },
   "solution": {
-    "recommended_strategy": "Propose split consistent with Nash solution",
-    "expected_outcome": "Expected payoffs: {...}",
-    "success_probability": 0.85,
+    "recommended_strategy": "Accept an equal split.",
+    "expected_outcome": "Agreement at about 87,500: ...",
+    "success_probability": 1.0,
     "equilibrium": {
       "strategies": {},
-      "payoffs": { "player_1": 0.6, "player_2": 0.4 },
+      "payoffs": { "player_1": 7500.0, "player_2": 7500.0 },
       "type": "bargaining_solution"
-    }
+    },
+    "other_equilibria": [],
+    "equilibrium_note": null
   },
   "explanation": {
     "summary": "...",
@@ -71,17 +75,30 @@ Submit a scenario for analysis. Returns a full analysis result and an `analysis_
   },
   "interactive_params": {},
   "visualization": [],
-  "warnings": [],
   "metadata": {
     "processing_time_ms": 12000,
     "model_used": "Qwen/Qwen3-Next-80B-A3B-Instruct:deepinfra",
     "verification_passed": true,
     "verification_status": "verified",
-    "verification_scope": "",
-    "verification_was_checked": true
+    "verification_scope": "bargaining_solution",
+    "verification_was_checked": true,
+    "solver_type": "deterministic",
+    "solver_note": null,
+    "reading_edited": false,
+    "explanation_stale": false
+  },
+  "warnings": [],
+  "players": [{ "id": "player_1", "name": "You" }, { "id": "player_2", "name": "Employer" }],
+  "reading": {
+    "entries": [
+      { "id": "PB", "group": "Price limits", "label": "Most Employer (buyer) would pay", "value": 95000.0, "source": "text" }
+    ],
+    "matrix": null
   }
 }
 ```
+
+`verification_status` is `verified`, `failed` or `skipped`. When it is `skipped`, no separate check exists for that kind of solution, and `verification_was_checked` is `false` although `verification_passed` is `true`. `solver_type` is `llm_fallback` when the numbers are an estimate by the language model.
 
 ---
 
@@ -91,7 +108,7 @@ Retrieve a previous analysis by session ID. Responses are cached (e.g. 1 hour); 
 
 **Path**
 
-- `id` – analysis/session ID (UUID) returned from `POST /analyze`
+- `id`: analysis/session ID (UUID) returned from `POST /analyze`
 
 **Example response (200)**
 
@@ -118,14 +135,14 @@ Re-run analysis with updated parameters (e.g. bargaining power). Invalidates cac
 
 **Path**
 
-- `id` – analysis/session ID (UUID)
+- `id`: analysis/session ID (UUID)
 
 **Request body**
 
 | Field              | Type  | Required | Description |
 |--------------------|-------|----------|-------------|
 | analysis_id        | string| yes      | Same UUID as path `id` |
-| param_adjustments  | object| yes      | Map of parameter name → number (e.g. `{"bargaining_power": 0.7}`) |
+| param_adjustments  | object| yes      | Map of parameter name to number (e.g. `{"bargaining_power": 0.7}`) |
 
 **Example request**
 
@@ -161,13 +178,13 @@ and `metadata.explanation_stale` is `true`; `metadata.reading_edited` is `true`.
 
 | Field  | Type   | Required | Description |
 |--------|--------|----------|-------------|
-| values | object | yes      | Entry id → corrected number, e.g. `{"P1": -4}` |
+| values | object | yes      | Entry id to corrected number, e.g. `{"P1": -4}` |
 
 **Responses**
 
-- **200** – same shape as `POST /analyze`, re-solved with the corrected numbers.
-- **422** – the corrected numbers leave the game incomplete for the exact solver, or an id is unknown.
-- **404** – session not found.
+- **200**: same shape as `POST /analyze`, re-solved with the corrected numbers.
+- **422**: the corrected numbers leave the game incomplete for the exact solver, or an id is unknown.
+- **404**: session not found.
 
 ---
 
@@ -193,21 +210,25 @@ Liveness and LLM readiness. Checks whether the backend and the language model ar
 
 `status` is `"healthy"` when the AI answered recently, `"degraded"` when it was reachable before but its latest call failed, or `"unhealthy"` when it was never reachable. With the HF provider, `/health` uses the outcome of the latest real AI call: it sends its own 5-token probe, with an 8-second limit, only when there has been no call for 12 hours. Fly checks `/health/live` instead, which never calls the AI. `llm.last_error` says why the AI failed, e.g. `HTTPStatusError: Client error '402 Payment Required'` when inference credits run out. The endpoint always answers 200, so an AI outage never restarts the server.
 
-**GET /health/llm** – Returns the raw LLM provider status: loaded, active_model, config (model chain, timeout), `last_success_seconds_ago`, `last_failure_seconds_ago` and `last_error`.
+**GET /health/llm** returns the raw LLM provider status: loaded, active_model, config (model chain, timeout), `last_success_seconds_ago`, `last_failure_seconds_ago` and `last_error`.
 
-One AI call may try every model in the chain, but within `HF_TOTAL_TIMEOUT` seconds in total (default 120). Each model gets `HF_TIMEOUT` or the time left, whichever is less. Before, 3 models × 90s could reach the 300s request limit.
+One AI call may try every model in the chain, but within `HF_TOTAL_TIMEOUT` seconds in total (default 120). Each model gets `HF_TIMEOUT` or the time left, whichever is less.
 
 ---
 
 ## Error codes
 
-| HTTP | Code                 | Meaning |
-|------|----------------------|--------|
-| 400  | VALIDATION_ERROR     | Invalid input (e.g. scenario too short, invalid language). Check `details` for field/constraint. |
-| 404  | session_not_found    | Session not found or expired. |
-| 429  | rate_limit_exceeded  | Too many requests; retry after the indicated period. Response includes `Retry-After` header when available. |
-| 500  | ANALYSIS_FAILED      | Server error during analysis. |
-| 503  | (LLM)                | LLM unavailable (provider error, timeout, or the daily AI budget is used up). |
+| HTTP | Code | Meaning |
+|------|------|---------|
+| 400 | `validation_error` | The request body is not valid, for example a scenario that is too short. `details` names the field. |
+| 400 | `bad_request` | The text was refused by the safety check, or the ID is not a UUID. |
+| 401, 403 | `unauthorized`, `forbidden` | The route needs a valid key. |
+| 404 | `session_not_found` | The result does not exist or has expired. |
+| 422 | `validation_error` | The situation or the corrected numbers cannot be solved as they are. |
+| 429 | `rate_limit_exceeded` | Too many requests. The `Retry-After` header says how long to wait. |
+| 500 | `server_error` | The analysis failed on the server. |
+| 503 | `llm_unavailable`, `service_unavailable` | The language model does not answer, or the daily AI budget is used up. |
+| 504 | `error` | The analysis took too long. |
 
 **Error response shape**
 
@@ -217,14 +238,14 @@ Errors return a consistent envelope:
 {
   "error": {
     "code": "validation_error",
-    "message": "Scenario must be at least 10 characters",
+    "message": "Invalid input.",
     "details": { "validation_errors": [...] },
     "request_id": "<uuid>"
   }
 }
 ```
 
-Common codes: `validation_error` (400), `session_not_found` (404), `rate_limit_exceeded` (429), `analysis_failed` (500). A `request_id` is included for support and logging.
+A `request_id` is included for support and logging.
 
 ---
 

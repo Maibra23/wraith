@@ -86,7 +86,7 @@ docker-frontend:
 
 # -----------------------------------------------------------------------------
 # Docker prod (hybrid): nginx, frontend, Redis, monitoring. Backend runs on host.
-# See docs/DOCKER_RUN_GUIDE.md. Use .env.production (WRAITH_MODEL_DIR e.g. C:/wraith-llm/models).
+# See docs/DEPLOYMENT.md. Use .env.production (WRAITH_MODEL_DIR e.g. C:/wraith-llm/models).
 # -----------------------------------------------------------------------------
 docker-prod-up:
 	@echo "Starting Docker stack (nginx, frontend, Redis, monitoring)..."

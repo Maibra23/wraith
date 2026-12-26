@@ -1,159 +1,70 @@
 # Architecture
 
-## System diagram
-
-```
-                    ┌─────────────────────────────────────────────────────────┐
-                    │                      Frontend (Next.js)                  │
-                    │  Input → Analyze → Results (recommendation, viz, export) │
-                    └─────────────────────────────┬───────────────────────────┘
-                                                  │ HTTP (REST)
-                    ┌─────────────────────────────▼───────────────────────────┐
-                    │                    Backend (FastAPI)                   │
-                    │  /analyze, /analyze/{id}, /analyze/{id}/refine, /health │
-                    │  Caching, rate limiting, validation, error handling     │
-                    └─────────────────────────────┬───────────────────────────┘
-                    ┌─────────────────────────────┼───────────────────────────┐
-                    │                             │                           │
-                    ▼                             ▼                           ▼
-            ┌───────────────┐           ┌─────────────────┐         ┌──────────────────┐
-            │  LLM layer    │           │  Core analyzer   │         │  In-mem (Redis   │
-            │  (HF router)  │           │  Parse → Classify│         │   optional)      │
-            │  Parse, explain│           │  → Solve → Verify│         │  Rate limit   │
-            └───────────────┘           └────────┬────────┘         │  Session      │
-                                                │                   └──────────────┘
-                                                ▼
-            ┌───────────────────────────────────────────────────────────────────┐
-            │                         Solvers (deterministic)                     │
-            │  Matrix, ZeroSum, Bargaining, Extensive, Cooperative, Auction, …   │
-            └───────────────────────────────────────────────────────────────────┘
-                                                │
-                                                ▼
-            ┌───────────────────────────────────────────────────────────────────┐
-            │                      Visualization Builder                          │
-            │  Matrix, Bar, Tree, Pareto, Timeline, Simplex, Shapley (7 types)    │
-            └───────────────────────────────────────────────────────────────────┘
-```
-
-
-
-## Current Architecture Overview
-
-The Wraith pipeline follows: **Parse -> Classify -> Solve -> Verify -> Explain -> Visualize**
+One idea shapes the whole system: the language model works with words, and ordinary code does the mathematics.
 
 ```mermaid
 flowchart TD
-    subgraph LLM_Based["LLM-Based Components"]
-        Parse["1. Parse Scenario"]
-        Disambiguate["3b. LLM Disambiguation"]
-        Explain["5. Explain Solution"]
-        Assumptions["6. Surface Assumptions"]
-    end
+    Input["Text from the visitor"] --> Parse["1. Read: players, choices, numbers"]
+    Parse --> Classify["2. Classify: which type of game"]
+    Classify -->|"confidence below 0.6"| Help["Ask the language model"]
+    Classify -->|"confidence 0.6 or more"| Solve
+    Help --> Solve["3. Solve"]
+    Solve --> Verify["4. Check the solution"]
+    Verify --> Explain["5. Explain in plain words"]
+    Explain --> Charts["6. Build the charts"]
+    Charts --> Output["Result page"]
 
-    subgraph Deterministic["Deterministic Components"]
-        Classify["3a. Rule-Based Classification"]
-        Solve["4. Mathematical Solvers"]
-        Verify["5. Equilibrium Verifiers"]
-        Visualize["7. Visualization Builder"]
-    end
-
-    Input["User Scenario"] --> Parse
-    Parse --> Classify
-    Classify -->|"confidence < 0.6"| Disambiguate
-    Classify -->|"confidence >= 0.6"| Solve
-    Disambiguate --> Solve
-    Solve --> Verify
-    Verify --> Explain
-    Explain --> Assumptions
-    Assumptions --> Visualize
-    Visualize --> Output["API Response"]
+    classDef model fill:#fde9c8,stroke:#b7791f,color:#1a202c
+    classDef code fill:#cfe8f3,stroke:#2b6cb0,color:#1a202c
+    class Parse,Help,Explain model
+    class Classify,Solve,Verify,Charts code
 ```
 
+Orange steps use the hosted language model. Blue steps are code without a language model.
 
+If the solvers cannot handle a situation, the language model may give an estimate instead. Such a result is labelled as an AI estimate and never as a checked solution.
 
-## Component overview
+## Backend (`backend/src`)
 
-### Frontend
+| Folder | What it does |
+|--------|--------------|
+| `api` | FastAPI routes, input checks, keys, rate limits, security headers, chart data |
+| `llm` | Calls to the language model, prompts, time limits and the daily limit on requests |
+| `game_theory` | The 35 game types and the rules that recognise them |
+| `solvers` | One solver for each family of games |
+| `verifiers` | Separate code that checks a solution after it was found |
+| `core` | Runs the steps in order |
+| `analytics` | Code for execution records. Nothing calls it today. |
 
-- **Next.js** app (App Router) with React and TypeScript.
-- **Pages**: home (scenario input), results (recommendation, visualizations, refinement), export (PDF).
-- **API client**: calls backend `/analyze`, `/analyze/{id}`, `/analyze/{id}/refine`; handles errors and retries.
-- **State**: analysis result and session ID; optional React Query for caching.
-- **Build**: standalone output for Docker; lazy-loaded charts (e.g. Recharts) for smaller initial bundle.
+**Solvers.** `matrix.py` and `zero_sum.py` handle two players who choose at the same time, `extensive.py` handles players who move one after the other, `signaling.py` handles hidden types, `bargaining.py`, `auction.py` and `cooperative.py` handle what their names say, and `nplayer.py` handles three or more players and large groups.
 
-### Backend
+**Checks.** The verifier depends on the type of solution: no player gains by changing a choice alone (Nash equilibrium), backward induction (one after the other), equal payoffs across the choices in a mix (mixed strategies), beliefs and plans that fit together (signalling), and a split that gives each side at least what it has without a deal (bargaining). Where no such check applies, for example in auctions, the page shows no "Maths checked" label and the API reports `skipped`.
 
-- **FastAPI** app: routing, validation (Pydantic), middleware (CORS, gzip, rate limit, auth, security headers, request ID).
-- **Routes**: `POST /analyze`, `GET /analyze/{session_id}`, `POST /analyze/{session_id}/refine`, `GET /health`, `GET /health/llm`.
-- **Session store**: in-memory (default); optional Redis via RATE_LIMIT_STORAGE. Docker compose uses in-memory only.
-- **Cache**: in-memory cache for GET analysis responses (e.g. 1h TTL); invalidated on refine.
-- **Orchestration**: core analyzer runs parse → classify → solve → verify → explain and uses session store and cache. PipelineContext carries upstream results (classification reasoning, solver name, verification status) through stages for richer explanations.
+**Language model.** `llm/hf_serverless_provider.py` calls hosted Qwen models through the Hugging Face router. The order of the models is set in `backend/fly.toml`. The visitor's text is part of these calls, so it leaves the server. For work on your own machine, `WRAITH_LLM_PROVIDER=local` uses GGUF files instead. The live service does not use that.
 
-### LLM layer
+**Memory.** Results are kept in the memory of the process for 60 minutes. There is no database for them. Rate limits are kept in memory too, unless `RATE_LIMIT_STORAGE` points to Redis.
 
-- **Role**: Parse scenario text into structured game context; optional classification disambiguation when confidence < 0.6; generate explanations and surface assumptions. Does **not** compute equilibria or verify solutions.
-- **Implementation**: Hosted Qwen models, called over HTTPS through the Hugging Face router and served by DeepInfra. Provider: `backend/src/llm/hf_serverless_provider.py`; the live model chain is set in `backend/fly.toml`. The scenario text is part of these calls, so it leaves the server.
-- **Optional local models**: on your own machine you can set `WRAITH_LLM_PROVIDER=local` and use GGUF files with `llama-cpp-python` (`backend/src/llm/local_provider.py`). This is off by default and not installed on the live server.
-- **Prompts**: parse, classify, explain; JSON schemas for structured extraction. See `backend/src/llm/prompts/`.
-- **Limits**: one time limit per AI call across the whole model chain, and a daily ceiling on AI requests for all visitors together (`backend/src/llm/budget.py`).
+## Frontend (`frontend/src`)
 
-### Solvers
+A Next.js site in TypeScript.
 
-- **Role**: compute equilibria and solutions from a structured game context (deterministic, no LLM).
-- **Types**: matrix games (e.g. prisoner’s dilemma), zero-sum, bargaining (Nash, Rubinstein), extensive form, cooperative, auctions, etc.
-- **Routing**: game type from classification → solver selected by router; solution and optional equilibrium passed to verifiers and then to response formatting.
+| Page | What it shows |
+|------|---------------|
+| `/` | The text box and the examples |
+| `/results/[id]` | The recommendation, the board, the numbers that were read, the charts and the explanation |
+| `/examples` | Six solved examples. They are saved in `src/data/solved-examples.json` and need no backend. |
+| `/export/[id]` | The report as a PDF, made in the browser |
 
-### Verifiers
+Numbers that were misread can be corrected on the results page. The backend then solves the game again without calling the language model.
 
-- **Role**: check that solver output is mathematically consistent (e.g. Nash conditions, bargaining feasibility). No LLM.
-- **Output**: verification result attached to analysis metadata (`verification_passed`).
+## Saved examples
 
-### Visualization Builder
+`scripts/build_solved_examples.py` takes six saved readings, runs the real solvers and writes the results to the frontend. A test fails when the saved results and the solvers disagree. Run the script again after a change to a solver:
 
-- **Role**: Generate appropriate visualizations based on game type, context, and solution. Produces data payloads consumed by frontend components.
-- **Implementation**: `backend/src/api/visualization_builder.py` – routes by game type category and constructs visualization data.
-- **Coverage**: All 35 game types supported with 1-3 complementary visualizations each.
-- **Types**: 7 visualization types:
-  1. **Matrix** – Payoff grids for simultaneous games (2×2 to N-player with slicing)
-  2. **Bar Chart** – Equilibrium payoff comparisons
-  3. **Game Tree** – Sequential decision trees with equilibrium path highlighting
-  4. **Pareto Frontier** – Bargaining space with feasible region and solution points
-  5. **Timeline** – Round-by-round evolution for repeated games
-  6. **Strategy Simplex** – Mixed strategy probability distributions
-  7. **Shapley Breakdown** – Value allocation for cooperative/coalition games
-- **Routing Logic**:
-  - Classic 2×2 games → Matrix + Bar + Simplex (if mixed)
-  - Bargaining games → Pareto + Bar (+ Tree if sequential)
-  - Sequential games → Tree + Matrix (normal form) + Bar
-  - Repeated games → Timeline + Matrix (stage game) + Bar
-  - Multi-player games → Matrix (sliced) + Bar + Simplex
-  - Signaling games → Tree + Bar
-  - Auction games → Bar + Simplex
-  - Cooperative games → Shapley + Bar
-- **Fallback**: Always returns at least one visualization; defaults to bar chart if no specific handler.
-- **Documentation**: `backend/src/api/visualization_builder.py`; `backend/tests/unit/test_visualizations.py` pins what each game family shows.
+```bash
+python -m scripts.build_solved_examples
+```
 
-## Data flow
+## More
 
-1. **Submit** – User enters scenario → frontend `POST /analyze` with `{ scenario, language?, example? }`.
-2. **Parse** – Backend sends the text to the language model to extract players, actions, payoffs, timing, information, etc. into a `GameContext`.
-3. **Classify** – Rule-based (and optional LLM) classification → game type and confidence.
-4. **Solve** – Router picks solver; solver runs on context → solution (and optional equilibrium).
-5. **Verify** – Verifier checks solution; result stored in analysis metadata.
-6. **Explain** – LLM generates reasoning/assumptions from context and solution (parallel execution).
-7. **Visualize** – Visualization builder constructs appropriate viz data based on game type.
-8. **Store & respond** – Result saved in session store; response (and optional cache entry) returned with `analysis_id`, visualizations array.
-9. **Retrieve** – Frontend or client calls `GET /analyze/{id}`; backend returns from cache or session store.
-10. **Refine** – User changes parameters → `POST /analyze/{id}/refine` with `param_adjustments`; backend re-runs from solve step, updates store, invalidates cache, returns new result.
-
-## Key design decisions
-
-- **LLM for language, code for math** – Parsing and explanation use the LLM; classification can use rules + LLM; solving and verification are deterministic code only.
-- **Session-based retrieval** – Analysis is keyed by `analysis_id` (session ID); no long-term user accounts in the base design.
-- **Caching** – GET analysis responses cached (e.g. 1h) to reduce load; refine invalidates cache for that session.
-- **Rate limiting** – Applied per endpoint (e.g. stricter on `/analyze` and `/refine`); storage in memory or Redis.
-- **Optional auth** – API keys supported via `API_KEYS`; every route except `/analyze` and `/health` needs an `X-API-Key` header. Without keys, a development server is open and production keeps those routes closed.
-- **Health** – `/health/live` never calls the model (Fly uses it). `/health` and `/health/llm` report whether the model answered its latest call.
-- **Hosted language model** – The scenario text is sent to an outside provider. The text box says so and asks people to leave out personal details. `docs/SECURITY.md` lists what is sent and what is kept.
-- **Visualization completeness** – All 35 supported game types have tailored visualizations. System guarantees at least one meaningful visualization per analysis.
-- **Documentation** – `docs/API.md`, `docs/SECURITY.md` and the deployment guide in `docs`.
+[API.md](./API.md) lists the routes. [SECURITY.md](./SECURITY.md) says what is sent and what is kept. [DEPLOYMENT.md](./DEPLOYMENT.md) covers the live site.

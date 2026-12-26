@@ -48,7 +48,8 @@ The API accepts `privacy_mode`, but it has no effect. It does not keep the text 
 - The website sends no Content Security Policy header.
 - The dependency audits in CI report warnings but do not stop a build.
 - There has been no outside security review or penetration test.
-- Old branches of this public repository contain keys in their history. The owner has replaced those keys.
+- Some backend packages are older releases with published warnings. The one found to affect this project, a forged `Host` header that opened status pages without a key, is closed by the project's own code in `backend/src/api/middleware/auth.py`. No use of the features behind the other warnings was found.
+- Old branches of this public repository contained keys. The branches are deleted and the owner has replaced the keys, but GitHub can still show some of the old commits.
 
 ## Secrets
 
