@@ -40,11 +40,14 @@ import {
 } from "@/lib/api";
 import { toast } from "@/hooks/use-toast";
 import type { AnalysisResult, EquilibriumResult } from "@/types/analysis";
+import { EXAMPLES_READ_ON, type SolvedExample } from "@/lib/solved-examples";
 import { sectionReveal, highlightPulse } from "@/lib/animations";
 import { ArrowLeft, AlertTriangle, X } from "lucide-react";
 
 interface ResultsPageContentProps {
   sessionId: string;
+  /** A result saved with the site. It is shown as it is, without asking the backend. */
+  example?: SolvedExample;
 }
 
 // ---------------------------------------------------------------------------
@@ -144,15 +147,36 @@ function countEquilibria(solution: AnalysisResult["solution"], solverType?: stri
   return 1 + (solution.other_equilibria?.length ?? 0);
 }
 
-function BackLink() {
+function BackLink({ href = "/", children = "New situation" }: { href?: string; children?: React.ReactNode }) {
   return (
     <Link
-      href="/"
+      href={href}
       className="focus-ring flex items-center gap-1.5 rounded-sm text-sm text-foreground-muted no-underline transition-colors hover:text-foreground"
     >
       <ArrowLeft className="h-4 w-4" aria-hidden />
-      New situation
+      {children}
     </Link>
+  );
+}
+
+/** The situation behind a saved result, and where its numbers and texts come from. */
+function ExampleIntro({ example }: { example: SolvedExample }) {
+  return (
+    <section
+      aria-label="The situation"
+      className="mx-auto mb-10 max-w-3xl space-y-3 rounded-2xl border border-line bg-background-card p-5"
+    >
+      <p className="text-sm font-semibold text-foreground">Solved example: {example.title}</p>
+      <p className="text-[15px] leading-relaxed text-foreground">{example.scenario}</p>
+      <p className="text-sm leading-relaxed text-foreground-muted">
+        This result is saved with the site. A language model read the numbers from the text on{" "}
+        {EXAMPLES_READ_ON}, and the solvers of this app calculated the answer from them. The
+        explanation was prepared in advance with an AI tool.{" "}
+        <Link href="/" className="focus-ring rounded-sm text-primary hover:text-primary-hover">
+          Try your own situation
+        </Link>
+      </p>
+    </section>
   );
 }
 
@@ -160,15 +184,18 @@ function BackLink() {
 function RevealSection({
   children,
   className,
+  still,
 }: {
   children: React.ReactNode;
   className?: string;
+  /** Prerendered pages: hidden HTML from the server would stay hidden for people who turned motion off. */
+  still?: boolean;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
   const isInView = useInView(ref, { once: true, margin: "-60px" });
   const reducedMotion = useReducedMotion();
 
-  if (reducedMotion) return <div className={className}>{children}</div>;
+  if (still || reducedMotion) return <div className={className}>{children}</div>;
 
   return (
     <motion.div
@@ -183,9 +210,9 @@ function RevealSection({
   );
 }
 
-export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
-  const [data, setData] = React.useState<AnalysisResult | null>(null);
-  const [loading, setLoading] = React.useState(true);
+export function ResultsPageContent({ sessionId, example }: ResultsPageContentProps) {
+  const [data, setData] = React.useState<AnalysisResult | null>(example?.result ?? null);
+  const [loading, setLoading] = React.useState(!example);
   const [error, setError] = React.useState<string | null>(null);
   const [refining, setRefining] = React.useState(false);
   const [correcting, setCorrecting] = React.useState(false);
@@ -233,8 +260,8 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
   }, [sessionId]);
 
   React.useEffect(() => {
-    fetchAnalysis();
-  }, [fetchAnalysis]);
+    if (!example) fetchAnalysis();
+  }, [example, fetchAnalysis]);
 
   const handleVizCountChange = React.useCallback((visible: number, total: number) => {
     setVizCount((prev) =>
@@ -305,7 +332,8 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
     }
   };
 
-  const exportButton = data ? (
+  const backLink = example ? <BackLink href="/examples">All examples</BackLink> : <BackLink />;
+  const exportButton = data && !example ? (
     <TooltipProvider>
       <Tooltip>
         <TooltipTrigger asChild>
@@ -411,13 +439,15 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
   return (
     <div className="min-h-screen bg-background board-grid">
       <Header>
-        <BackLink />
+        {backLink}
         {exportButton}
       </Header>
-      <StickyNav showWhatIf={paramCount > 0} left={<BackLink />} right={exportButton} />
+      <StickyNav showWhatIf={paramCount > 0} left={backLink} right={exportButton} />
 
       <main>
         <Container className="pt-8 pb-16 sm:pt-12">
+          {example && <ExampleIntro example={example} />}
+
           {warnings.length > 0 && !warningsDismissed && (
             <div className="mx-auto mb-10 max-w-3xl rounded-2xl border border-warning/40 bg-background-card p-4">
               <div className="flex items-start gap-3">
@@ -493,7 +523,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
                   {data.reading && data.reading.entries.length > 0 && (
                     <ReadingPanel
                       reading={data.reading}
-                      onCorrect={handleCorrectReading}
+                      onCorrect={example ? undefined : handleCorrectReading}
                       isCorrecting={correcting}
                       edited={metadata.reading_edited}
                     />
@@ -513,7 +543,7 @@ export function ResultsPageContent({ sessionId }: ResultsPageContentProps) {
           </section>
 
           {/* Section 3: Explanation (6 parts + Assumptions) */}
-          <RevealSection className="mx-auto mt-14 max-w-5xl">
+          <RevealSection className="mx-auto mt-14 max-w-5xl" still={!!example}>
             <section id="section-3" className="scroll-mt-20" aria-labelledby="section-explanation">
               <h2 id="section-explanation" className="mb-4 text-lg font-semibold text-foreground">
                 Explanation

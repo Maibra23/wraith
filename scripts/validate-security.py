@@ -253,14 +253,14 @@ def main():
         print("\nRecommendations:")
         print("  - Run 'pip-audit' to check for dependency vulnerabilities")
         print("  - Run 'npm audit' in frontend/ for frontend dependencies")
-        print("  - Review docs/SECURITY_CHECKLIST.md before deployment")
+        print("  - Review docs/SECURITY.md before deployment")
         return 0
     else:
         print(f"\n⚠ {total - passed} security checks failed!")
         print("\nNext steps:")
         print("  1. Review failed checks above")
         print("  2. Update .env configuration")
-        print("  3. See docs/SECURITY_AUDIT.md for detailed guidance")
+        print("  3. See docs/SECURITY.md for detailed guidance")
         return 1
 
 

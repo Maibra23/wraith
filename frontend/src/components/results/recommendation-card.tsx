@@ -202,7 +202,7 @@ function formatExpectedOutcome(
 
   // The PDF keeps showing the auction line as plain text
   const match = outcome.match(
-    printMode ? /Expected payoffs:\s*\{([^}]+)\}/i : /(?:Expected payoffs|Equilibrium bids):\s*\{([^}]+)\}/i
+    printMode ? /(?:Expected payoffs|Cost shares):\s*\{([^}]+)\}/i : /(?:Expected payoffs|Equilibrium bids|Cost shares):\s*\{([^}]+)\}/i
   );
   if (match) {
     try {
@@ -473,9 +473,9 @@ function firstCaveat(caveats?: string): string | null {
 /** More players than this and their payoffs move from the verdict to the details panel. */
 const MAX_VERDICT_PLAYERS = 6;
 
-/** "Expected payoffs" or "Equilibrium bids" with one number per player, or null for a sentence. */
+/** "Expected payoffs", "Equilibrium bids" or "Cost shares" with one number per player, or null for a sentence. */
 function outcomeTable(outcome: string): { label: string; players: number } | null {
-  const match = outcome.match(/(Expected payoffs|Equilibrium bids):\s*\{([^}]+)\}/i);
+  const match = outcome.match(/(Expected payoffs|Equilibrium bids|Cost shares):\s*\{([^}]+)\}/i);
   return match ? { label: match[1], players: match[2].split(",").length } : null;
 }
 

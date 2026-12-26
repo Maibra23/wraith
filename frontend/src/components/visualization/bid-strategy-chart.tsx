@@ -132,6 +132,8 @@ export function BidStrategyChart({
                   ? "b(v) = v"
                   : curveType === "all_pay"
                     ? "b(v) = (n-1)/n × vⁿ / v_maxⁿ⁻¹"
+                    : curveType === "common_value"
+                    ? "b(t) = t×(n-1)(n+2)/(2n²)"
                     : "b(v) = v×(n-1)/n"
               }
             />

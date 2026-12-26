@@ -118,9 +118,8 @@ mcp-servers/
 # Diagnostic harness output (regenerated on each run)
 tests/e2e_diagnostic/results/
 
-# graphify: commit only the interactive map
-graphify-out/*
-!graphify-out/graph.html
+# graphify: local code maps
+graphify-out/
 
 # Local development settings
 .cursor/

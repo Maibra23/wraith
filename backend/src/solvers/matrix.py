@@ -304,7 +304,7 @@ class MatrixGameSolver(SolverBase):
                 payoffs=payoffs,
                 is_pure_strategy=True,
                 is_pareto_optimal=pareto,
-                stability_explanation="Both players play dominant strategy.",
+                stability_explanation="Both players play a dominant strategy.",
             )
             equilibria.append(eq)
 

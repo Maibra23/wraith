@@ -20,10 +20,20 @@ jest.mock('framer-motion', () => {
       button: createMotionComponent('button'),
     },
     AnimatePresence: ({ children }: { children: React.ReactNode }) => children,
+    useInView: () => true,
+    useReducedMotion: () => true,
+    useScroll: () => ({ scrollY: 0 }),
+    useMotionValueEvent: () => {},
   }
 })
 
-// Mock ResizeObserver which is not available in jsdom
+// Mock IntersectionObserver and ResizeObserver, which are not available in jsdom
+global.IntersectionObserver = class IntersectionObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof globalThis.IntersectionObserver
+
 global.ResizeObserver = class ResizeObserver {
   observe() {}
   unobserve() {}

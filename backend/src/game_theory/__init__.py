@@ -4,7 +4,7 @@ Game Theory Module.
 This module provides the complete game theory foundation for the Wraith analyzer:
 
 Enums:
-    - GameType: All 31 supported game types
+    - GameType: The supported game types
     - SolutionConcept: Solution concepts (Nash, SPE, Bayesian, etc.)
     - Timing: Game timing structure (simultaneous, sequential, repeated)
     - Information: Information structure (complete, incomplete, asymmetric)

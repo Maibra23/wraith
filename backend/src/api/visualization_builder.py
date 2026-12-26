@@ -807,7 +807,11 @@ def _build_bid_strategy_viz(
     players = context.players
     if not players:
         return None
-    from backend.src.solvers.auction import extract_valuations, uses_complete_information
+    from backend.src.solvers.auction import (
+        common_value_bid_factor,
+        extract_valuations,
+        uses_complete_information,
+    )
 
     # Valuations: the auction solver's own extraction, so chart and result agree
     valuations = extract_valuations(context)
@@ -818,19 +822,23 @@ def _build_bid_strategy_viz(
     bids = eq.payoffs  # auction solver stores optimal bid per bidder here
     is_second_price = gt == GameType.SECOND_PRICE_AUCTION
     is_all_pay = gt == GameType.ALL_PAY_AUCTION
+    is_common_value = gt == GameType.COMMON_VALUE_AUCTION
     max_val = max(valuations.values()) if valuations else 10.0
     max_val = max(max_val, 1.0)
     # Curve: sample 20 points from 0 to max_val. With commonly known values (except in a
-    # second-price auction) the equilibrium is not a bid function of value, so no curve.
+    # second-price or common-value auction) the equilibrium is not a bid function of value,
+    # so no curve.
     curve_points: List[Dict[str, Any]] = []
     steps = 20
-    if is_second_price or not uses_complete_information(context, valuations):
+    if is_second_price or is_common_value or not uses_complete_information(context, valuations):
         for i in range(steps + 1):
             v = (i / steps) * max_val
             if is_second_price:
                 b = v
             elif is_all_pay:
                 b = (n - 1) / n * v ** n / max_val ** (n - 1)
+            elif is_common_value:
+                b = v * common_value_bid_factor(n)
             else:
                 b = v * (n - 1) / n
             curve_points.append({"value": round(v, 2), "bid": round(b, 2)})
@@ -852,6 +860,8 @@ def _build_bid_strategy_viz(
         description = "Equilibrium bids when every bidder's value is known (expected bids for randomizing bidders)"
     elif is_all_pay:
         description = f"Optimal bid as a function of value: (n-1)/n × v^n / v_max^(n-1) (n={n})"
+    elif is_common_value:
+        description = f"Optimal bid as a function of your estimate: estimate × (n-1)(n+2)/(2n²) (n={n})"
     else:
         description = f"Optimal bid as a function of value: shade to (n-1)/n × value (n={n})"
     return Visualization(
@@ -861,9 +871,14 @@ def _build_bid_strategy_viz(
         data={
             "curve_points": curve_points,
             "bidder_points": bidder_points,
-            "x_label": "Value",
+            "x_label": "Estimate" if is_common_value else "Value",
             "y_label": "Expected bid" if not curve_points and not is_second_price else "Optimal bid",
-            "curve_type": "second_price" if is_second_price else ("all_pay" if is_all_pay else "first_price"),
+            "curve_type": (
+                "second_price" if is_second_price
+                else "all_pay" if is_all_pay
+                else "common_value" if is_common_value
+                else "first_price"
+            ),
         },
     )
 

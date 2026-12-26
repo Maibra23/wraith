@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Container } from "@/components/layout/container";
 import { Header } from "@/components/layout/header";
@@ -167,7 +168,14 @@ export default function InputPage() {
 
   return (
     <div className="min-h-screen bg-background board-grid">
-      <Header />
+      <Header>
+        <Link
+          href="/examples"
+          className="focus-ring rounded-sm text-sm text-foreground-muted no-underline transition-colors hover:text-foreground"
+        >
+          Solved examples
+        </Link>
+      </Header>
       <main>
         <Container className="pb-16">
           {isLoading && analyzeStartTime ? (

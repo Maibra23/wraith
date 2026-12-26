@@ -1,0 +1,1488 @@
+[
+ {
+  "id": "friends-move",
+  "topic": "Prisoner's dilemma",
+  "title": "Help a friend move?",
+  "teaser": "Each side does better by not helping, and both end up worse off.",
+  "scenario": "My friend Sam and I are both moving apartments on the same weekend, and we could help each other. We each have to say by Friday whether we'll help, without knowing what the other will say. For each of us, the best case is getting help without having to give any. Next best is both helping each other: tiring, but both moves go fast. Third is neither helping, so we each hire movers. The worst is helping the other and getting no help back. Should I help Sam?",
+  "result": {
+   "analysis_id": "friends-move",
+   "classification": {
+    "primary_classification": "prisoners_dilemma",
+    "confidence": 0.8608800000000001,
+    "reasoning": "Payoff matrix structure: T > R > P > S: defecting dominates, mutual defection is the equilibrium"
+   },
+   "solution": {
+    "recommended_strategy": "Not help",
+    "expected_outcome": "Expected payoffs: {'player_1': 4.0, 'player_2': 4.0}",
+    "success_probability": null,
+    "equilibrium": {
+     "strategies": {
+      "player_1": "Not help",
+      "player_2": "Not help"
+     },
+     "payoffs": {
+      "player_1": 4.0,
+      "player_2": 4.0
+     },
+     "type": "nash"
+    },
+    "other_equilibria": [],
+    "equilibrium_note": "Both players play a dominant strategy."
+   },
+   "explanation": {
+    "summary": "You and Sam each decide whether to help, without knowing what the other will do. The text ranks the outcomes in words, so the reading turned the ranking into scores: 10 for getting help and giving none, 7 for helping each other, 4 for neither helping and 0 for helping alone.",
+    "action": "If only this weekend counts, do not help. If Sam helps, not helping gives you 10 instead of 7. If Sam does not help, it gives you 4 instead of 0. Not helping is better in both cases, which makes it a dominant strategy.",
+    "opponent_perspective": "Sam's scores mirror yours, so Sam reasons the same way and does not help either.",
+    "outcome": "Nobody helps and each side gets 4. That result is stable, because helping alone would drop either of you to 0.",
+    "insights": "- Helping each other would give both of you 7, more than the 4 of the stable result.\n- The problem is the missing commitment. A promise that both sides trust would change the numbers.",
+    "caveats": "The scores show an order, not hours or money. If you and Sam will need each other again, helping can become the better choice, and this calculation leaves that out.",
+    "assumptions": [
+     "The choice is made once and has no effect on later favours.",
+     "Sam ranks the four outcomes the same way you do, as the text says."
+    ]
+   },
+   "interactive_params": {},
+   "visualization": [
+    {
+     "type": "matrix",
+     "title": "Payoff Matrix",
+     "description": "Payoffs for each combination of choices (row player first). The marked cell is the equilibrium: neither player gains by switching alone.",
+     "data": {
+      "rows": [
+       "Help",
+       "Not help"
+      ],
+      "cols": [
+       "Help",
+       "Not help"
+      ],
+      "cells": [
+       [
+        {
+         "p1": 7.0,
+         "p2": 7.0
+        },
+        {
+         "p1": 0.0,
+         "p2": 10.0
+        }
+       ],
+       [
+        {
+         "p1": 10.0,
+         "p2": 0.0
+        },
+        {
+         "p1": 4.0,
+         "p2": 4.0
+        }
+       ]
+      ],
+      "player1_id": "player_1",
+      "player2_id": "player_2",
+      "player1_label": "You",
+      "player2_label": "Sam",
+      "equilibria": [
+       {
+        "row": 1,
+        "col": 1,
+        "label": "Equilibrium"
+       }
+      ],
+      "mark_label": "Equilibrium"
+     },
+     "priority": "primary"
+    },
+    {
+     "type": "bar",
+     "title": "Equilibrium payoffs",
+     "description": "Each player's payoff in the marked equilibrium",
+     "data": {
+      "labels": [
+       "You",
+       "Sam"
+      ],
+      "values": [
+       4.0,
+       4.0
+      ],
+      "value_label": "Payoff"
+     },
+     "priority": "secondary"
+    }
+   ],
+   "metadata": {
+    "processing_time_ms": 0,
+    "model_used": "",
+    "verification_passed": true,
+    "verification_status": "verified",
+    "verification_scope": "pure_nash_2player",
+    "verification_was_checked": true,
+    "solver_type": "deterministic",
+    "solver_note": null,
+    "reading_edited": false,
+    "explanation_stale": false
+   },
+   "warnings": [],
+   "players": [
+    {
+     "id": "player_1",
+     "name": "You"
+    },
+    {
+     "id": "player_2",
+     "name": "Sam"
+    }
+   ],
+   "reading": {
+    "entries": [
+     {
+      "id": "P0",
+      "group": "Payoffs",
+      "label": "You when: Not help, Help",
+      "value": 10.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P1",
+      "group": "Payoffs",
+      "label": "Sam when: Not help, Help",
+      "value": 0.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P2",
+      "group": "Payoffs",
+      "label": "You when: Help, Help",
+      "value": 7.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P3",
+      "group": "Payoffs",
+      "label": "Sam when: Help, Help",
+      "value": 7.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P4",
+      "group": "Payoffs",
+      "label": "You when: Not help, Not help",
+      "value": 4.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P5",
+      "group": "Payoffs",
+      "label": "Sam when: Not help, Not help",
+      "value": 4.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P6",
+      "group": "Payoffs",
+      "label": "You when: Help, Not help",
+      "value": 0.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P7",
+      "group": "Payoffs",
+      "label": "Sam when: Help, Not help",
+      "value": 10.0,
+      "source": "inferred"
+     }
+    ],
+    "matrix": {
+     "row_player": "You",
+     "col_player": "Sam",
+     "rows": [
+      "Help",
+      "Not help"
+     ],
+     "cols": [
+      "Help",
+      "Not help"
+     ],
+     "cells": [
+      [
+       {
+        "p1": "P2",
+        "p2": "P3"
+       },
+       {
+        "p1": "P6",
+        "p2": "P7"
+       }
+      ],
+      [
+       {
+        "p1": "P0",
+        "p2": "P1"
+       },
+       {
+        "p1": "P4",
+        "p2": "P5"
+       }
+      ]
+     ]
+    }
+   }
+  }
+ },
+ {
+  "id": "dinner-plans",
+  "topic": "Coordination",
+  "title": "Where to meet for dinner",
+  "teaser": "Two good answers, and the mathematics does not choose between them.",
+  "scenario": "My partner and I agreed to meet for dinner after work, but both our phones died and we can't reach each other. There are two places we always go: the Thai place and the pizza place. I'd rather have Thai and my partner would rather have pizza, but we'd both much rather eat together than alone. Eating alone is equally bad for both of us, whichever place it is. Where should I go?",
+  "result": {
+   "analysis_id": "dinner-plans",
+   "classification": {
+    "primary_classification": "battle_of_sexes",
+    "confidence": 0.84252,
+    "reasoning": "Payoff matrix structure: Two pure equilibria with conflicting preferences"
+   },
+   "solution": {
+    "recommended_strategy": "Go to Thai place",
+    "expected_outcome": "Expected payoffs: {'player_1': 8.0, 'player_2': 3.0}",
+    "success_probability": null,
+    "equilibrium": {
+     "strategies": {
+      "player_1": "Go to Thai place",
+      "player_2": "Go to Thai place"
+     },
+     "payoffs": {
+      "player_1": 8.0,
+      "player_2": 3.0
+     },
+     "type": "nash"
+    },
+    "other_equilibria": [
+     {
+      "strategies": {
+       "player_1": "Go to pizza place",
+       "player_2": "Go to pizza place"
+      },
+      "payoffs": {
+       "player_1": 3.0,
+       "player_2": 8.0
+      },
+      "type": "nash"
+     },
+     {
+      "strategies": {
+       "player_1": "Go to Thai place 78% of the time, otherwise Go to pizza place",
+       "player_2": "Go to pizza place 78% of the time, otherwise Go to Thai place"
+      },
+      "payoffs": {
+       "player_1": 2.5555555555555554,
+       "player_2": 2.5555555555555554
+      },
+      "type": "nash"
+     }
+    ],
+    "equilibrium_note": "No player can improve by unilateral deviation."
+   },
+   "explanation": {
+    "summary": "You and your partner have to pick the same place without talking. You prefer Thai, your partner prefers pizza, and both of you would rather eat together than alone. The reading scored the favourite place together as 8, the other place together as 3 and eating alone as 1.",
+    "action": "Go to the Thai place if you expect your partner to go there too. It is one of two stable meeting points and the one that suits you best.",
+    "opponent_perspective": "Your partner wants to be where you are. If your partner expects you at the pizza place, going there is the best choice for both of you.",
+    "outcome": "Meeting at the Thai place gives you 8 and your partner 3. Meeting at the pizza place gives you 3 and your partner 8.",
+    "insights": "- Both meetings are Nash equilibria: once you both expect one, nobody gains by going elsewhere.\n- There is a third equilibrium in which both choose at random. It gives each of you about 2.6, less than either meeting.",
+    "caveats": "The calculation cannot say which meeting your partner expects. A habit helps more than the numbers here, such as the place you went to last time.",
+    "assumptions": [
+     "You cannot reach each other before you choose.",
+     "Eating alone is equally bad for both of you, whichever place it is."
+    ]
+   },
+   "interactive_params": {},
+   "visualization": [
+    {
+     "type": "matrix",
+     "title": "Payoff Matrix",
+     "description": "Payoffs for each combination of choices (row player first). 2 cells are equilibria: each is stable once both expect it.",
+     "data": {
+      "rows": [
+       "Go to Thai place",
+       "Go to pizza place"
+      ],
+      "cols": [
+       "Go to Thai place",
+       "Go to pizza place"
+      ],
+      "cells": [
+       [
+        {
+         "p1": 8.0,
+         "p2": 3.0
+        },
+        {
+         "p1": 1.0,
+         "p2": 1.0
+        }
+       ],
+       [
+        {
+         "p1": 1.0,
+         "p2": 1.0
+        },
+        {
+         "p1": 3.0,
+         "p2": 8.0
+        }
+       ]
+      ],
+      "player1_id": "player_1",
+      "player2_id": "player_2",
+      "player1_label": "You",
+      "player2_label": "Partner",
+      "equilibria": [
+       {
+        "row": 0,
+        "col": 0,
+        "label": "Equilibrium"
+       },
+       {
+        "row": 1,
+        "col": 1,
+        "label": "Equilibrium"
+       }
+      ],
+      "mark_label": "Equilibrium"
+     },
+     "priority": "primary"
+    }
+   ],
+   "metadata": {
+    "processing_time_ms": 0,
+    "model_used": "",
+    "verification_passed": true,
+    "verification_status": "verified",
+    "verification_scope": "pure_nash_2player",
+    "verification_was_checked": true,
+    "solver_type": "deterministic",
+    "solver_note": null,
+    "reading_edited": false,
+    "explanation_stale": false
+   },
+   "warnings": [],
+   "players": [
+    {
+     "id": "player_1",
+     "name": "You"
+    },
+    {
+     "id": "player_2",
+     "name": "Partner"
+    }
+   ],
+   "reading": {
+    "entries": [
+     {
+      "id": "P0",
+      "group": "Payoffs",
+      "label": "You when: Go to Thai place, Go to Thai place",
+      "value": 8.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P1",
+      "group": "Payoffs",
+      "label": "Partner when: Go to Thai place, Go to Thai place",
+      "value": 3.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P2",
+      "group": "Payoffs",
+      "label": "You when: Go to pizza place, Go to pizza place",
+      "value": 3.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P3",
+      "group": "Payoffs",
+      "label": "Partner when: Go to pizza place, Go to pizza place",
+      "value": 8.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P4",
+      "group": "Payoffs",
+      "label": "You when: Go to Thai place, Go to pizza place",
+      "value": 1.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P5",
+      "group": "Payoffs",
+      "label": "Partner when: Go to Thai place, Go to pizza place",
+      "value": 1.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P6",
+      "group": "Payoffs",
+      "label": "You when: Go to pizza place, Go to Thai place",
+      "value": 1.0,
+      "source": "inferred"
+     },
+     {
+      "id": "P7",
+      "group": "Payoffs",
+      "label": "Partner when: Go to pizza place, Go to Thai place",
+      "value": 1.0,
+      "source": "inferred"
+     }
+    ],
+    "matrix": {
+     "row_player": "You",
+     "col_player": "Partner",
+     "rows": [
+      "Go to Thai place",
+      "Go to pizza place"
+     ],
+     "cols": [
+      "Go to Thai place",
+      "Go to pizza place"
+     ],
+     "cells": [
+      [
+       {
+        "p1": "P0",
+        "p2": "P1"
+       },
+       {
+        "p1": "P4",
+        "p2": "P5"
+       }
+      ],
+      [
+       {
+        "p1": "P6",
+        "p2": "P7"
+       },
+       {
+        "p1": "P2",
+        "p2": "P3"
+       }
+      ]
+     ]
+    }
+   }
+  }
+ },
+ {
+  "id": "first-price-auction",
+  "topic": "Auction",
+  "title": "Silent auction for a cabin",
+  "teaser": "How far below your own value should a sealed bid be?",
+  "scenario": "At a school fundraiser there is a silent auction for a weekend at a lake cabin. Each of the 5 bidders, including me, writes one bid on a card without seeing the others. The highest bid wins and pays exactly what they wrote. The weekend is worth $500 to me, so that's the most I'd pay. How much should I write?",
+  "result": {
+   "analysis_id": "first-price-auction",
+   "classification": {
+    "primary_classification": "first_price_auction",
+    "confidence": 0.6829333333333333,
+    "reasoning": "First-price sealed-bid auction detected"
+   },
+   "solution": {
+    "recommended_strategy": "bid 400.00",
+    "expected_outcome": "Equilibrium bids: {'player_1': 400.0}",
+    "success_probability": null,
+    "equilibrium": {
+     "strategies": {
+      "player_1": "bid 400.00"
+     },
+     "payoffs": {
+      "player_1": 400.0
+     },
+     "type": "bayesian_nash"
+    },
+    "other_equilibria": [],
+    "equilibrium_note": "Shade bid to (n-1)/n × value (first-price equilibrium)."
+   },
+   "explanation": {
+    "summary": "Five bidders each write one hidden bid. The highest bid wins and pays what it says. The weekend is worth $500 to you.",
+    "action": "Write $400. With five bidders the equilibrium bid is four fifths of your own value.",
+    "opponent_perspective": "The other bidders do not know your value either. Each of them bids four fifths of what the weekend is worth to them.",
+    "outcome": "If $400 wins, you pay $400 for something worth $500 to you and gain $100. If somebody bids more, you pay nothing.",
+    "insights": "- Bidding the full $500 can never gain you anything, because you would pay all that the weekend is worth.\n- More bidders mean a higher bid. With two bidders the same rule gives $250, with ten it gives $450.",
+    "caveats": "The rule assumes that the bidders' values are spread evenly from zero up to some maximum. At a small fundraiser people may bid for the cause, and then the numbers are different.",
+    "assumptions": [
+     "Every bidder knows only their own value.",
+     "Bidders care about the average gain and do not pay extra to avoid risk."
+    ]
+   },
+   "interactive_params": {},
+   "visualization": [
+    {
+     "type": "bar",
+     "title": "Equilibrium bids",
+     "description": "What each bidder should bid",
+     "data": {
+      "labels": [
+       "You"
+      ],
+      "values": [
+       400.0
+      ],
+      "value_label": "Bid"
+     },
+     "priority": "primary"
+    },
+    {
+     "type": "bid_strategy",
+     "title": "Equilibrium Bidding Strategy",
+     "description": "Optimal bid as a function of value: shade to (n-1)/n × value (n=5)",
+     "data": {
+      "curve_points": [
+       {
+        "value": 0.0,
+        "bid": 0.0
+       },
+       {
+        "value": 25.0,
+        "bid": 20.0
+       },
+       {
+        "value": 50.0,
+        "bid": 40.0
+       },
+       {
+        "value": 75.0,
+        "bid": 60.0
+       },
+       {
+        "value": 100.0,
+        "bid": 80.0
+       },
+       {
+        "value": 125.0,
+        "bid": 100.0
+       },
+       {
+        "value": 150.0,
+        "bid": 120.0
+       },
+       {
+        "value": 175.0,
+        "bid": 140.0
+       },
+       {
+        "value": 200.0,
+        "bid": 160.0
+       },
+       {
+        "value": 225.0,
+        "bid": 180.0
+       },
+       {
+        "value": 250.0,
+        "bid": 200.0
+       },
+       {
+        "value": 275.0,
+        "bid": 220.0
+       },
+       {
+        "value": 300.0,
+        "bid": 240.0
+       },
+       {
+        "value": 325.0,
+        "bid": 260.0
+       },
+       {
+        "value": 350.0,
+        "bid": 280.0
+       },
+       {
+        "value": 375.0,
+        "bid": 300.0
+       },
+       {
+        "value": 400.0,
+        "bid": 320.0
+       },
+       {
+        "value": 425.0,
+        "bid": 340.0
+       },
+       {
+        "value": 450.0,
+        "bid": 360.0
+       },
+       {
+        "value": 475.0,
+        "bid": 380.0
+       },
+       {
+        "value": 500.0,
+        "bid": 400.0
+       }
+      ],
+      "bidder_points": [
+       {
+        "label": "You",
+        "value": 500.0,
+        "bid": 400.0
+       }
+      ],
+      "x_label": "Value",
+      "y_label": "Optimal bid",
+      "curve_type": "first_price"
+     },
+     "priority": "secondary"
+    }
+   ],
+   "metadata": {
+    "processing_time_ms": 0,
+    "model_used": "",
+    "verification_passed": true,
+    "verification_status": "skipped",
+    "verification_scope": "not_applicable",
+    "verification_was_checked": false,
+    "solver_type": "deterministic",
+    "solver_note": null,
+    "reading_edited": false,
+    "explanation_stale": false
+   },
+   "warnings": [
+    "This analysis assumes risk-neutral bidders. Risk-averse bidders typically bid higher (closer to their value) in first-price auctions.",
+    "Optimal bid formula b*(v) = v×(n-1)/n assumes rivals' values are spread uniformly. With different value distributions, the optimal shading factor may vary."
+   ],
+   "players": [
+    {
+     "id": "player_1",
+     "name": "You"
+    },
+    {
+     "id": "player_2",
+     "name": "Bidder 2"
+    },
+    {
+     "id": "player_3",
+     "name": "Bidder 3"
+    },
+    {
+     "id": "player_4",
+     "name": "Bidder 4"
+    },
+    {
+     "id": "player_5",
+     "name": "Bidder 5"
+    }
+   ],
+   "reading": {
+    "entries": [
+     {
+      "id": "O:player_1",
+      "group": "What winning is worth",
+      "label": "You",
+      "value": 500.0,
+      "source": "text"
+     }
+    ],
+    "matrix": null
+   }
+  }
+ },
+ {
+  "id": "salary-negotiation",
+  "topic": "Bargaining",
+  "title": "Asking for a higher salary",
+  "teaser": "What each side does without a deal decides the split.",
+  "scenario": "A company offered me a job at $85,000 a year. I have another offer at $80,000, which I'd take if this one falls through. Similar jobs in my city pay about $95,000, so if I say no, they'd have to hire someone else at around that rate. What salary should I ask for?",
+  "result": {
+   "analysis_id": "salary-negotiation",
+   "classification": {
+    "primary_classification": "nash_bargaining",
+    "confidence": 0.70455,
+    "reasoning": "Two-player negotiation with outside options. Matched: offer, salary"
+   },
+   "solution": {
+    "recommended_strategy": "Accept an equal split.",
+    "expected_outcome": "Agreement at about 87,500: Employer would pay at most 95,000 and you would accept at least 80,000, so the 15,000 gap is split. Both parties gain from this deal. The total value created is 15000.",
+    "success_probability": 1.0,
+    "equilibrium": {
+     "strategies": {},
+     "payoffs": {
+      "player_2": 7500.0,
+      "player_1": 7500.0
+     },
+     "type": "bargaining_solution"
+    },
+    "other_equilibria": [],
+    "equilibrium_note": null
+   },
+   "explanation": {
+    "summary": "You can take another job at $80,000. The company would have to pay someone else about $95,000. Every salary between those two numbers is better for both sides than no deal.",
+    "action": "Aim for about $87,500. It is the middle of the range and $2,500 more than the current offer.",
+    "opponent_perspective": "Paying you $87,500 still saves the company $7,500 compared with hiring someone else at $95,000.",
+    "outcome": "The range is $15,000 wide. An even split gives each side $7,500 compared with no deal.",
+    "insights": "- Your other offer sets the bottom of the range. If it rises by $1,000, the even split rises by $500.\n- The rate for similar jobs sets the top of the range in the same way.",
+    "caveats": "This is the Nash bargaining solution. It describes a fair split between equally strong sides and does not predict how a real talk will end.",
+    "assumptions": [
+     "The company really would pay about $95,000 to someone else.",
+     "Only the salary counts, not other parts of the two jobs."
+    ]
+   },
+   "interactive_params": {},
+   "visualization": [
+    {
+     "type": "pareto_frontier",
+     "title": "Bargaining Space",
+     "description": "The solid line is every way to split the 15,000 at stake without leaving value unused; the star is the agreed split and the diamond is where each side ends up with no deal.",
+     "data": {
+      "feasible_points": [],
+      "frontier_points": [
+       {
+        "x": 0.0,
+        "y": 15000.0
+       },
+       {
+        "x": 15000.0,
+        "y": 0.0
+       }
+      ],
+      "disagreement_point": {
+       "x": 0.0,
+       "y": 0.0,
+       "label": "No deal"
+      },
+      "solution_point": {
+       "x": 7500.0,
+       "y": 7500.0,
+       "label": "Agreement"
+      },
+      "x_label": "You gain",
+      "y_label": "Employer gain"
+     },
+     "priority": "primary"
+    },
+    {
+     "type": "bar",
+     "title": "Each side's gain over its price limit",
+     "description": "How the value at stake is divided",
+     "data": {
+      "labels": [
+       "Employer",
+       "You"
+      ],
+      "values": [
+       7500.0,
+       7500.0
+      ],
+      "value_label": "Gain"
+     },
+     "priority": "secondary"
+    }
+   ],
+   "metadata": {
+    "processing_time_ms": 0,
+    "model_used": "",
+    "verification_passed": true,
+    "verification_status": "verified",
+    "verification_scope": "bargaining_solution",
+    "verification_was_checked": true,
+    "solver_type": "deterministic",
+    "solver_note": null,
+    "reading_edited": false,
+    "explanation_stale": false
+   },
+   "warnings": [
+    "Payoffs show each side's gain over its price limit."
+   ],
+   "players": [
+    {
+     "id": "player_1",
+     "name": "You"
+    },
+    {
+     "id": "player_2",
+     "name": "Employer"
+    }
+   ],
+   "reading": {
+    "entries": [
+     {
+      "id": "PB",
+      "group": "Price limits",
+      "label": "Most Employer (buyer) would pay",
+      "value": 95000.0,
+      "source": "text"
+     },
+     {
+      "id": "PS",
+      "group": "Price limits",
+      "label": "Least you (seller) would accept",
+      "value": 80000.0,
+      "source": "text"
+     },
+     {
+      "id": "O:player_1",
+      "group": "Fallback if there is no deal",
+      "label": "You",
+      "value": 80000.0,
+      "source": "text"
+     },
+     {
+      "id": "O:player_2",
+      "group": "Fallback if there is no deal",
+      "label": "Employer",
+      "value": 95000.0,
+      "source": "text"
+     }
+    ],
+    "matrix": null
+   }
+  }
+ },
+ {
+  "id": "shared-taxi",
+  "topic": "Cooperation",
+  "title": "Splitting a taxi fare",
+  "teaser": "A fair share of a $50 fare for three people on one road.",
+  "scenario": "Ana, Ben and I are taking one taxi home from the airport. We all live along the same road, so the taxi drops me first, then Ana, then Ben. On my own, a taxi to my place would cost $30, to Ana's $40, and to Ben's $50. Sharing, the whole trip costs $50, the same as Ben's trip alone. How should we split the $50 fare fairly?",
+  "result": {
+   "analysis_id": "shared-taxi",
+   "classification": {
+    "primary_classification": "cost_sharing_game",
+    "confidence": 0.82824,
+    "reasoning": "Values listed for every group, and the question is how to share a cost"
+   },
+   "solution": {
+    "recommended_strategy": "Pay your Shapley cost share",
+    "expected_outcome": "Cost shares: {'player_1': 10.0, 'player_2': 14.999999999999998, 'player_3': 24.999999999999996}",
+    "success_probability": null,
+    "equilibrium": {
+     "strategies": {
+      "player_1": "Pay your Shapley cost share",
+      "player_2": "Pay your Shapley cost share",
+      "player_3": "Pay your Shapley cost share"
+     },
+     "payoffs": {
+      "player_1": 10.0,
+      "player_2": 14.999999999999998,
+      "player_3": 24.999999999999996
+     },
+     "type": "shapley_value"
+    },
+    "other_equilibria": [],
+    "equilibrium_note": "Shapley cost shares: each person pays the average extra cost they add to every group they could join, and the payments add up to the full 50.00. You pay 10.00; Ana pays 15.00; Ben pays 25.00. The split is in the core: no smaller group could get more by breaking away."
+   },
+   "explanation": {
+    "summary": "Three people share one taxi along the same road. Alone the trips would cost $30, $40 and $50. Together the whole trip costs $50.",
+    "action": "Pay $10. Ana pays $15 and Ben pays $25.",
+    "opponent_perspective": "Ana and Ben also save. Ana pays $15 instead of $40, and Ben pays $25 instead of $50.",
+    "outcome": "The three payments add up to the full $50, and nobody pays more than their own trip would cost.",
+    "insights": "- The first $30 of the road is used by all three, so each pays $10 of it.\n- The next $10 is used by Ana and Ben, $5 each. The last $10 is used by Ben alone.\n- This is the Shapley value: the average extra cost each person adds.",
+    "caveats": "The Shapley value is one idea of fairness. Other rules, such as splitting in proportion to the single fares, give other numbers.",
+    "assumptions": [
+     "The taxi passes your stop and Ana's stop without a detour.",
+     "A smaller group would pay the fare of its longest trip."
+    ]
+   },
+   "interactive_params": {},
+   "visualization": [
+    {
+     "type": "shapley_breakdown",
+     "title": "Fair Cost Split",
+     "description": "Shapley-based payment each player makes toward the shared cost",
+     "data": {
+      "players": [
+       {
+        "player": "You",
+        "value": 10.0,
+        "percentage": 20.0
+       },
+       {
+        "player": "Ana",
+        "value": 15.0,
+        "percentage": 30.0
+       },
+       {
+        "player": "Ben",
+        "value": 25.0,
+        "percentage": 50.0
+       }
+      ],
+      "grand_coalition_value": 50.0,
+      "total_label": "Total cost"
+     },
+     "priority": "primary"
+    }
+   ],
+   "metadata": {
+    "processing_time_ms": 0,
+    "model_used": "",
+    "verification_passed": true,
+    "verification_status": "skipped",
+    "verification_scope": "not_applicable",
+    "verification_was_checked": false,
+    "solver_type": "deterministic",
+    "solver_note": null,
+    "reading_edited": false,
+    "explanation_stale": false
+   },
+   "warnings": [],
+   "players": [
+    {
+     "id": "player_1",
+     "name": "You"
+    },
+    {
+     "id": "player_2",
+     "name": "Ana"
+    },
+    {
+     "id": "player_3",
+     "name": "Ben"
+    }
+   ],
+   "reading": {
+    "entries": [
+     {
+      "id": "P0",
+      "group": "Payoffs",
+      "label": "You alone",
+      "value": -30.0,
+      "source": "text"
+     },
+     {
+      "id": "P1",
+      "group": "Payoffs",
+      "label": "Ana alone",
+      "value": -40.0,
+      "source": "text"
+     },
+     {
+      "id": "P2",
+      "group": "Payoffs",
+      "label": "Ben alone",
+      "value": -50.0,
+      "source": "text"
+     },
+     {
+      "id": "P3",
+      "group": "Payoffs",
+      "label": "You with Ana",
+      "value": -40.0,
+      "source": "text"
+     },
+     {
+      "id": "P4",
+      "group": "Payoffs",
+      "label": "You with Ben",
+      "value": -50.0,
+      "source": "text"
+     },
+     {
+      "id": "P5",
+      "group": "Payoffs",
+      "label": "Ana with Ben",
+      "value": -50.0,
+      "source": "text"
+     },
+     {
+      "id": "P6",
+      "group": "Payoffs",
+      "label": "You with Ana and Ben",
+      "value": -50.0,
+      "source": "text"
+     }
+    ],
+    "matrix": null
+   }
+  }
+ },
+ {
+  "id": "job-signaling",
+  "topic": "Signalling",
+  "title": "Is a certificate worth it?",
+  "teaser": "An exam pays off when it costs less for skilled people.",
+  "scenario": "Employers in my field can't tell from an interview whether someone is highly skilled or average, and about half the applicants are highly skilled. A certification exam costs a highly skilled person about $2,000 in fees and study time, but an average person needs courses and retakes that cost about $25,000. Employers pay $90,000 to people they believe are highly skilled and $70,000 to everyone else, and they want to pay each person what that person is really worth. I'm highly skilled. Should I get certified?",
+  "result": {
+   "analysis_id": "job-signaling",
+   "classification": {
+    "primary_classification": "job_market_signaling",
+    "confidence": 0.7219333333333333,
+    "reasoning": "Sender has private types and a costly signal in a hiring context"
+   },
+   "solution": {
+    "recommended_strategy": "if Highly skilled: Get certified; if Average: Do not get certified",
+    "expected_outcome": "Expected payoffs: {'player_1': 79000.0, 'player_2': 0.0}",
+    "success_probability": null,
+    "equilibrium": {
+     "strategies": {
+      "player_1": "if Highly skilled: Get certified; if Average: Do not get certified",
+      "player_2": "after 'Get certified': Offer $90,000; after 'Do not get certified': Offer $70,000"
+     },
+     "payoffs": {
+      "player_1": 79000.0,
+      "player_2": 0.0
+     },
+     "type": "perfect_bayesian"
+    },
+    "other_equilibria": [
+     {
+      "strategies": {
+       "player_1": "if Highly skilled: Do not get certified; if Average: Do not get certified",
+       "player_2": "after 'Get certified': Offer $90,000; after 'Do not get certified': Offer $90,000"
+      },
+      "payoffs": {
+       "player_1": 90000.0,
+       "player_2": -10000.0
+      },
+      "type": "perfect_bayesian"
+     },
+     {
+      "strategies": {
+       "player_1": "if Highly skilled: Do not get certified; if Average: Do not get certified",
+       "player_2": "after 'Get certified': Offer $70,000; after 'Do not get certified': Offer $90,000"
+      },
+      "payoffs": {
+       "player_1": 90000.0,
+       "player_2": -10000.0
+      },
+      "type": "perfect_bayesian"
+     },
+     {
+      "strategies": {
+       "player_1": "if Highly skilled: Do not get certified; if Average: Do not get certified",
+       "player_2": "after 'Get certified': Offer $70,000; after 'Do not get certified': Offer $70,000"
+      },
+      "payoffs": {
+       "player_1": 70000.0,
+       "player_2": -10000.0
+      },
+      "type": "perfect_bayesian"
+     }
+    ],
+    "equilibrium_note": "Separating perfect Bayesian equilibrium: each type sends a different message, so the message reveals the type. Employer's beliefs: after 'Get certified' (Highly skilled 100%, Average 0%); after 'Do not get certified' (Highly skilled 0%, Average 100%). None of your types gains by sending another message, and each response is the best reply to those beliefs. Expected payoffs: You 79,000, Employer 0. The game has 4 pure-strategy equilibria."
+   },
+   "explanation": {
+    "summary": "Employers cannot see who is highly skilled. They pay $90,000 to people they believe are highly skilled and $70,000 to everyone else. The certificate costs a highly skilled person $2,000 and an average person $25,000.",
+    "action": "Get certified. You receive $90,000 and pay $2,000 for the exam, which leaves $88,000. Without the certificate you would get $70,000.",
+    "opponent_perspective": "In this result only highly skilled people get certified, so the employer can rely on the certificate and pays each person what they are worth.",
+    "outcome": "A highly skilled applicant ends with $88,000 and an average one with $70,000. The $79,000 shown above is the average of these two, because half the applicants are highly skilled.",
+    "insights": "- An average person would end with $65,000 after paying for the certificate, less than the $70,000 without it. That gap is why employers can believe the certificate.\n- If the exam cost everyone $2,000, it would prove nothing.",
+    "caveats": "The game has other equilibria in which nobody gets certified. Which one applies depends on what employers believe, so check that employers in your field really pay more for this certificate.",
+    "assumptions": [
+     "About half of the applicants are highly skilled.",
+     "Employers know what the certificate costs each kind of applicant."
+    ]
+   },
+   "interactive_params": {},
+   "visualization": [
+    {
+     "type": "game_tree",
+     "title": "Signaling Tree",
+     "description": "Chance decides your type; you pick a message; Employer sees only the message. Highlighted paths are each type's equilibrium play; message labels show Employer's belief.",
+     "data": {
+      "nodes": [
+       {
+        "id": "root",
+        "label": "draws the type",
+        "player": "Chance",
+        "is_terminal": false,
+        "is_equilibrium_path": true
+       },
+       {
+        "id": "n0",
+        "label": "Highly skilled",
+        "player": "You",
+        "is_terminal": false,
+        "is_equilibrium_path": true
+       },
+       {
+        "id": "n1",
+        "label": "sees Get certifi…",
+        "player": "Employer",
+        "is_terminal": false,
+        "is_equilibrium_path": true
+       },
+       {
+        "id": "n2",
+        "label": "Highly skilled / Get certified / Offer $90,000",
+        "is_terminal": true,
+        "is_equilibrium_path": true,
+        "payoffs": {
+         "You": 88000.0,
+         "Employer": -0.0
+        }
+       },
+       {
+        "id": "n3",
+        "label": "Highly skilled / Get certified / Offer $70,000",
+        "is_terminal": true,
+        "is_equilibrium_path": false,
+        "payoffs": {
+         "You": 68000.0,
+         "Employer": -20000.0
+        }
+       },
+       {
+        "id": "n4",
+        "label": "sees Do not get …",
+        "player": "Employer",
+        "is_terminal": false,
+        "is_equilibrium_path": false
+       },
+       {
+        "id": "n5",
+        "label": "Highly skilled / Do not get certified / Offer $90,000",
+        "is_terminal": true,
+        "is_equilibrium_path": false,
+        "payoffs": {
+         "You": 90000.0,
+         "Employer": -0.0
+        }
+       },
+       {
+        "id": "n6",
+        "label": "Highly skilled / Do not get certified / Offer $70,000",
+        "is_terminal": true,
+        "is_equilibrium_path": false,
+        "payoffs": {
+         "You": 70000.0,
+         "Employer": -20000.0
+        }
+       },
+       {
+        "id": "n7",
+        "label": "Average",
+        "player": "You",
+        "is_terminal": false,
+        "is_equilibrium_path": true
+       },
+       {
+        "id": "n8",
+        "label": "sees Get certifi…",
+        "player": "Employer",
+        "is_terminal": false,
+        "is_equilibrium_path": false
+       },
+       {
+        "id": "n9",
+        "label": "Average / Get certified / Offer $90,000",
+        "is_terminal": true,
+        "is_equilibrium_path": false,
+        "payoffs": {
+         "You": 65000.0,
+         "Employer": -20000.0
+        }
+       },
+       {
+        "id": "n10",
+        "label": "Average / Get certified / Offer $70,000",
+        "is_terminal": true,
+        "is_equilibrium_path": false,
+        "payoffs": {
+         "You": 45000.0,
+         "Employer": -0.0
+        }
+       },
+       {
+        "id": "n11",
+        "label": "sees Do not get …",
+        "player": "Employer",
+        "is_terminal": false,
+        "is_equilibrium_path": true
+       },
+       {
+        "id": "n12",
+        "label": "Average / Do not get certified / Offer $90,000",
+        "is_terminal": true,
+        "is_equilibrium_path": false,
+        "payoffs": {
+         "You": 90000.0,
+         "Employer": -20000.0
+        }
+       },
+       {
+        "id": "n13",
+        "label": "Average / Do not get certified / Offer $70,000",
+        "is_terminal": true,
+        "is_equilibrium_path": true,
+        "payoffs": {
+         "You": 70000.0,
+         "Employer": -0.0
+        }
+       }
+      ],
+      "edges": [
+       {
+        "from": "root",
+        "to": "n0",
+        "action": "Highly skilled",
+        "probability": 0.5,
+        "is_equilibrium_path": true
+       },
+       {
+        "from": "n0",
+        "to": "n1",
+        "action": "Get certified",
+        "is_equilibrium_path": true,
+        "belief_label": "Employer then believes: Highly skilled 100%",
+        "belief_probability": 1.0
+       },
+       {
+        "from": "n1",
+        "to": "n2",
+        "action": "Offer $90,000",
+        "is_equilibrium_path": true,
+        "is_best_response": true
+       },
+       {
+        "from": "n1",
+        "to": "n3",
+        "action": "Offer $70,000",
+        "is_equilibrium_path": false,
+        "is_best_response": false
+       },
+       {
+        "from": "n0",
+        "to": "n4",
+        "action": "Do not get certified",
+        "is_equilibrium_path": false,
+        "belief_label": "Employer then believes: Highly skilled 0%",
+        "belief_probability": 0.0
+       },
+       {
+        "from": "n4",
+        "to": "n5",
+        "action": "Offer $90,000",
+        "is_equilibrium_path": false,
+        "is_best_response": false
+       },
+       {
+        "from": "n4",
+        "to": "n6",
+        "action": "Offer $70,000",
+        "is_equilibrium_path": false,
+        "is_best_response": true
+       },
+       {
+        "from": "root",
+        "to": "n7",
+        "action": "Average",
+        "probability": 0.5,
+        "is_equilibrium_path": true
+       },
+       {
+        "from": "n7",
+        "to": "n8",
+        "action": "Get certified",
+        "is_equilibrium_path": false,
+        "belief_label": "Employer then believes: Highly skilled 100%",
+        "belief_probability": 0.0
+       },
+       {
+        "from": "n8",
+        "to": "n9",
+        "action": "Offer $90,000",
+        "is_equilibrium_path": false,
+        "is_best_response": true
+       },
+       {
+        "from": "n8",
+        "to": "n10",
+        "action": "Offer $70,000",
+        "is_equilibrium_path": false,
+        "is_best_response": false
+       },
+       {
+        "from": "n7",
+        "to": "n11",
+        "action": "Do not get certified",
+        "is_equilibrium_path": true,
+        "belief_label": "Employer then believes: Highly skilled 0%",
+        "belief_probability": 1.0
+       },
+       {
+        "from": "n11",
+        "to": "n12",
+        "action": "Offer $90,000",
+        "is_equilibrium_path": false,
+        "is_best_response": false
+       },
+       {
+        "from": "n11",
+        "to": "n13",
+        "action": "Offer $70,000",
+        "is_equilibrium_path": true,
+        "is_best_response": true
+       }
+      ],
+      "payoff_order": [
+       "You",
+       "Employer"
+      ],
+      "note": null
+     },
+     "priority": "primary"
+    },
+    {
+     "type": "bar",
+     "title": "Expected payoffs",
+     "description": "Each side's payoff averaged over the sender's possible types",
+     "data": {
+      "labels": [
+       "You",
+       "Employer"
+      ],
+      "values": [
+       79000.0,
+       0.0
+      ],
+      "value_label": "Payoff"
+     },
+     "priority": "secondary"
+    }
+   ],
+   "metadata": {
+    "processing_time_ms": 0,
+    "model_used": "",
+    "verification_passed": true,
+    "verification_status": "verified",
+    "verification_scope": "perfect_bayesian",
+    "verification_was_checked": true,
+    "solver_type": "deterministic",
+    "solver_note": null,
+    "reading_edited": false,
+    "explanation_stale": false
+   },
+   "warnings": [],
+   "players": [
+    {
+     "id": "player_1",
+     "name": "You"
+    },
+    {
+     "id": "player_2",
+     "name": "Employer"
+    }
+   ],
+   "reading": {
+    "entries": [
+     {
+      "id": "S0s",
+      "group": "Payoffs by private type",
+      "label": "Your payoff when type 'Highly skilled', message 'Get certified', response 'Offer $90,000'",
+      "value": 88000.0,
+      "source": "inferred"
+     },
+     {
+      "id": "S0r",
+      "group": "Payoffs by private type",
+      "label": "Employer's payoff when type 'Highly skilled', message 'Get certified', response 'Offer $90,000'",
+      "value": -0.0,
+      "source": "inferred"
+     },
+     {
+      "id": "S1s",
+      "group": "Payoffs by private type",
+      "label": "Your payoff when type 'Highly skilled', message 'Get certified', response 'Offer $70,000'",
+      "value": 68000.0,
+      "source": "inferred"
+     },
+     {
+      "id": "S1r",
+      "group": "Payoffs by private type",
+      "label": "Employer's payoff when type 'Highly skilled', message 'Get certified', response 'Offer $70,000'",
+      "value": -20000.0,
+      "source": "inferred"
+     },
+     {
+      "id": "S2s",
+      "group": "Payoffs by private type",
+      "label": "Your payoff when type 'Highly skilled', message 'Do not get certified', response 'Offer $90,000'",
+      "value": 90000.0,
+      "source": "text"
+     },
+     {
+      "id": "S2r",
+      "group": "Payoffs by private type",
+      "label": "Employer's payoff when type 'Highly skilled', message 'Do not get certified', response 'Offer $90,000'",
+      "value": -0.0,
+      "source": "inferred"
+     },
+     {
+      "id": "S3s",
+      "group": "Payoffs by private type",
+      "label": "Your payoff when type 'Highly skilled', message 'Do not get certified', response 'Offer $70,000'",
+      "value": 70000.0,
+      "source": "text"
+     },
+     {
+      "id": "S3r",
+      "group": "Payoffs by private type",
+      "label": "Employer's payoff when type 'Highly skilled', message 'Do not get certified', response 'Offer $70,000'",
+      "value": -20000.0,
+      "source": "inferred"
+     },
+     {
+      "id": "S4s",
+      "group": "Payoffs by private type",
+      "label": "Your payoff when type 'Average', message 'Get certified', response 'Offer $90,000'",
+      "value": 65000.0,
+      "source": "inferred"
+     },
+     {
+      "id": "S4r",
+      "group": "Payoffs by private type",
+      "label": "Employer's payoff when type 'Average', message 'Get certified', response 'Offer $90,000'",
+      "value": -20000.0,
+      "source": "inferred"
+     },
+     {
+      "id": "S5s",
+      "group": "Payoffs by private type",
+      "label": "Your payoff when type 'Average', message 'Get certified', response 'Offer $70,000'",
+      "value": 45000.0,
+      "source": "inferred"
+     },
+     {
+      "id": "S5r",
+      "group": "Payoffs by private type",
+      "label": "Employer's payoff when type 'Average', message 'Get certified', response 'Offer $70,000'",
+      "value": -0.0,
+      "source": "inferred"
+     },
+     {
+      "id": "S6s",
+      "group": "Payoffs by private type",
+      "label": "Your payoff when type 'Average', message 'Do not get certified', response 'Offer $90,000'",
+      "value": 90000.0,
+      "source": "text"
+     },
+     {
+      "id": "S6r",
+      "group": "Payoffs by private type",
+      "label": "Employer's payoff when type 'Average', message 'Do not get certified', response 'Offer $90,000'",
+      "value": -20000.0,
+      "source": "inferred"
+     },
+     {
+      "id": "S7s",
+      "group": "Payoffs by private type",
+      "label": "Your payoff when type 'Average', message 'Do not get certified', response 'Offer $70,000'",
+      "value": 70000.0,
+      "source": "text"
+     },
+     {
+      "id": "S7r",
+      "group": "Payoffs by private type",
+      "label": "Employer's payoff when type 'Average', message 'Do not get certified', response 'Offer $70,000'",
+      "value": -0.0,
+      "source": "inferred"
+     }
+    ],
+    "matrix": null
+   }
+  }
+ }
+]

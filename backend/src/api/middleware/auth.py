@@ -151,7 +151,8 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
         # Let CORS preflight through without auth
         if request.method == "OPTIONS":
             return await call_next(request)
-        path = request.url.path
+        # The path the router uses. request.url is built from the Host header, which can be forged.
+        path = request.scope["path"]
         if path in PUBLIC_ENDPOINTS:
             return await call_next(request)
 

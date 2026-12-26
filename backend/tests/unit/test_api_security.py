@@ -82,6 +82,13 @@ def test_key_routes_need_a_valid_key(keys):
     assert client.post("/llm/chat", headers={"X-API-Key": KEY}, json={}).status_code == 200
 
 
+@pytest.mark.parametrize("host", ["site/health?x=", "site/analyze/?x=", "site/health#"])
+def test_forged_host_does_not_open_key_routes(keys, host):
+    """Starlette builds request.url from the Host header, so its path can be made up."""
+    client = TestClient(_app())
+    assert client.post("/llm/chat", headers={"Host": host}, json={}).status_code == 401
+
+
 def test_visitor_route_is_open_without_a_key(keys):
     assert TestClient(_app()).post("/analyze/", json={}).status_code == 200
 
