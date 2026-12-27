@@ -25,13 +25,17 @@ import math
 import time
 from collections import Counter
 from dataclasses import dataclass
-from typing import Dict, List, Optional, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+from scipy.optimize import minimize_scalar
 
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext
 from backend.src.solvers.base import SolverBase, SolverResult
+from backend.src.solvers.matrix import find_mixed_equilibrium_support_enum
+from backend.src.solvers.payoff_matrix import PayoffMatrix
+from backend.src.utils.formatting import format_share
 
 MAX_PROFILES = 4096
 _TOL = 1e-9
@@ -54,6 +58,21 @@ def _parse_profile(outcome: str, actions: List[List[str]]) -> Optional[Profile]:
         return None
     idx = [_match_action(part, acts) for part, acts in zip(parts, actions)]
     return None if any(i is None for i in idx) else tuple(idx)
+
+
+def _situation(prof: Profile, i: int, n_actions: int) -> Tuple[int, Tuple[int, ...]]:
+    """What player i's payoff depends on in a symmetric game: own action, others per action."""
+    others = Counter(prof[:i] + prof[i + 1:])
+    return prof[i], tuple(others.get(a, 0) for a in range(n_actions))
+
+
+def _same_payoffs_for_all(table: Dict[Profile, List[float]], n_actions: int) -> bool:
+    """True when the same situation pays every player the same (having the same choices is not enough)."""
+    seen: Dict[Tuple[int, Tuple[int, ...]], float] = {}
+    return all(
+        abs(seen.setdefault(_situation(prof, i, n_actions), v) - v) <= 1e-6
+        for prof, vals in table.items() for i, v in enumerate(vals)
+    )
 
 
 def build_payoff_table(
@@ -81,21 +100,21 @@ def build_payoff_table(
 
     n = len(pids)
     all_profiles = list(itertools.product(*[range(len(a)) for a in actions]))
-    if all(len(known.get(prof, {})) == n for prof in all_profiles):
+    complete = sum(len(vals) == n for vals in known.values())
+    if complete == n_profiles:
         table = {prof: [known[prof][i] for i in range(n)] for prof in all_profiles}
         return pids, actions, table, []
 
     labels0 = [a.lower() for a in actions[0]]
     if not all([a.lower() for a in acts] == labels0 for acts in actions):
         raise ValueError(
-            f"Payoffs given for {len(known)} of {n_profiles} action profiles and the "
-            "game is not symmetric, so the rest cannot be inferred."
+            f"Payoffs for everyone are given for {complete} of {n_profiles} combinations of choices. "
+            "Add the missing numbers for an exact answer."
         )
 
     # Symmetric game: payoff = f(own action, counts of the others' actions)
     def key(prof: Profile, i: int) -> Tuple[int, Tuple[int, ...]]:
-        others = Counter(prof[:i] + prof[i + 1:])
-        return prof[i], tuple(others.get(a, 0) for a in range(len(labels0)))
+        return _situation(prof, i, len(labels0))
 
     needed = {key(prof, i) for prof in all_profiles for i in range(n)}
     rule = _rule_payoffs(context, actions[0], n)
@@ -106,8 +125,8 @@ def build_payoff_table(
             k = key(prof, i)
             if k in f and abs(f[k] - v) > 1e-6 and not rule_complete:
                 raise ValueError(
-                    "The listed payoffs are not symmetric: the same situation pays "
-                    "different amounts to different players."
+                    "Some payoffs are missing, and the players do not all get the same amounts, so the "
+                    "missing ones cannot be worked out. Add them for an exact answer."
                 )
             f[k] = v
     warnings: List[str] = []
@@ -123,16 +142,17 @@ def build_payoff_table(
     if missing:
         own, counts = sorted(missing)[0]
         raise ValueError(
-            f"Missing payoff for choosing '{actions[0][own]}' when the others choose "
-            + ", ".join(f"{c}x '{actions[0][a]}'" for a, c in enumerate(counts) if c)
-            + f" ({len(missing)} situation(s) undescribed)."
+            f"The payoff for choosing '{actions[0][own]}' is missing for the case that "
+            + " and ".join(f"{c} of the others choose{'s' if c == 1 else ''} '{actions[0][a]}'" for a, c in enumerate(counts) if c)
+            + (f" ({len(missing)} missing cases in total)." if len(missing) > 1 else ".")
+            + " Add it for an exact answer."
         )
     table = {prof: [f[key(prof, i)] for i in range(n)] for prof in all_profiles}
     if rule_complete:
         return pids, actions, table, []  # nothing was filled in: the rule gives every situation
     return pids, actions, table, warnings or [
-        "Symmetric game: payoffs for unlisted orderings of the same choices were filled "
-        "in from the listed ones."
+        "Payoffs that were not listed were taken from the listed ones, assuming that everyone gets "
+        "the same amounts in the same situation."
     ]
 
 
@@ -197,41 +217,128 @@ def _expected_payoff(own: int, p: float, n: int, table: Dict[Profile, List[float
     return total
 
 
-def symmetric_mixed_equilibria(
-    n: int, table: Dict[Profile, List[float]]
-) -> List[float]:
-    """Probabilities p in (0, 1) at which a player is indifferent between the two actions."""
-    def gap(p: float) -> float:
-        return _expected_payoff(0, p, n, table) - _expected_payoff(1, p, n, table)
-
-    roots: List[float] = []
-    grid = [i / 400 for i in range(1, 400)]
-    for a, b in zip(grid, grid[1:]):
-        ga, gb = gap(a), gap(b)
-        if abs(ga) < 1e-12:
-            roots.append(a)
-            continue
-        if ga * gb < 0:
-            lo, hi = a, b
-            for _ in range(60):
-                mid = (lo + hi) / 2
-                if gap(lo) * gap(mid) <= 0:
-                    hi = mid
-                else:
-                    lo = mid
-            roots.append((lo + hi) / 2)
-    deduped: List[float] = []
-    for r in roots:
-        if all(abs(r - d) > 1e-4 for d in deduped):
-            deduped.append(r)
-    return deduped
-
-
 @functools.lru_cache(maxsize=8)
 def _log_binomial_coefficients(m: int) -> np.ndarray:
     """log C(m, j) for j = 0..m; reused by every probability the mixed-equilibrium search tries."""
     j = np.arange(m + 1)
     return np.array([math.lgamma(m + 1) - math.lgamma(x + 1) - math.lgamma(m - x + 1) for x in j])
+
+
+def _head_count_distribution(m: int, p: np.ndarray) -> np.ndarray:
+    """P(j of m people choose an action), j = 0..m, for each probability in p (all within (0, 1))."""
+    j = np.arange(m + 1)
+    return np.exp(_log_binomial_coefficients(m) + np.outer(np.log(p), j) + np.outer(np.log1p(-p), m - j))
+
+
+# Where the search looks: evenly spaced, plus log-odds steps because in a large group the
+# probability of a rare action (one volunteer in 100) lies far below the first even step
+_SEARCH_GRID = np.unique(np.concatenate([
+    np.linspace(0, 1, 401)[1:-1],
+    1 / (1 + np.exp(-np.linspace(-20, 20, 401))),
+]))
+
+
+def _indifference_points(gain: np.ndarray) -> List[float]:
+    """
+    Every p in (0, 1) at which the expected `gain` is 0, when each of the others picks the action
+    with probability p and gain[j] is what choosing it adds when j others do. Empty when the gain
+    is 0 throughout: then every p works and there is no particular one to report.
+    """
+    m = len(gain) - 1
+    size = np.abs(gain)
+    if not size.any():
+        return []
+
+    def balances(p: np.ndarray) -> np.ndarray:
+        """Expected gain relative to the amounts it is made of, so that rare cases still count."""
+        w = _head_count_distribution(m, p)
+        total = w @ size
+        return np.divide(w @ gain, total, out=np.zeros(len(p)), where=total > 0)
+
+    def balance(p: float) -> float:
+        return float(balances(np.array([p]))[0])
+
+    def crossing(lo: float, hi: float) -> float:
+        positive = balance(lo) > 0
+        for _ in range(80):
+            mid = (lo + hi) / 2
+            value = balance(mid)
+            if value == 0:
+                return mid
+            if (value > 0) == positive:
+                lo = mid
+            else:
+                hi = mid
+        return (lo + hi) / 2
+
+    values = np.concatenate([balances(part) for part in np.array_split(_SEARCH_GRID, 8)])
+    points = [(float(p), float(v)) for p, v in zip(_SEARCH_GRID, values) if abs(v) > 1e-11]
+    roots = [crossing(a, b) for (a, va), (b, vb) in zip(points, points[1:]) if va * vb < 0]
+    # The curve can also touch 0, or dip past it and back, between two points on the same side
+    for (a, va), (mid, vm), (b, vb) in zip(points, points[1:], points[2:]):
+        if va * vm < 0 or vm * vb < 0 or abs(vm) > min(abs(va), abs(vb)):
+            continue
+        if abs(vm) > abs(va) + abs(vb) - 2 * abs(vm):
+            continue  # too flat to reach 0 between these points
+        sign = 1 if vm > 0 else -1
+        lowest = minimize_scalar(
+            lambda p: sign * balance(p), bounds=(a, b), method="bounded", options={"xatol": 1e-12}
+        )
+        if lowest.fun < -1e-10:
+            roots += [crossing(a, float(lowest.x)), crossing(float(lowest.x), b)]
+        elif lowest.fun < 1e-10:
+            roots.append(float(lowest.x))
+    return sorted(roots)
+
+
+def _gains(with_action: Sequence[float], without: Sequence[float]) -> np.ndarray:
+    """What choosing the action adds, by head-count; rounding noise counts as exactly 0."""
+    a, b = np.array(with_action, dtype=float), np.array(without, dtype=float)
+    gain = a - b
+    gain[np.abs(gain) < 1e-12 * max(1.0, np.abs(a).max(), np.abs(b).max())] = 0.0
+    return gain
+
+
+def symmetric_mixed_equilibria(
+    n: int, table: Dict[Profile, List[float]]
+) -> List[float]:
+    """
+    Probabilities p in (0, 1) at which a player is indifferent between the two actions. Only for
+    tables in which everyone faces the same payoffs (see _same_payoffs_for_all).
+    """
+    def by_head_count(own: int) -> List[float]:
+        return [table[(own,) + (0,) * k + (1,) * (n - 1 - k)][0] for k in range(n)]
+
+    return _indifference_points(_gains(by_head_count(0), by_head_count(1)))
+
+
+def _two_player_mixed_equilibrium(
+    pids: List[str], actions: List[List[str]], table: Dict[Profile, List[float]]
+) -> Optional[EquilibriumResult]:
+    """The mixed equilibrium of two players whose payoffs differ, so that their chances differ too."""
+    payoffs = [np.zeros((len(actions[0]), len(actions[1]))) for _ in pids]
+    for prof, vals in table.items():
+        for i, value in enumerate(vals):
+            payoffs[i][prof] = value
+    found = find_mixed_equilibrium_support_enum(PayoffMatrix(pids, dict(zip(pids, actions)), payoffs))
+    if found is None or any(sum(p > 1e-9 for p in found[key]) < 2 for key in ("p1_mix", "p2_mix")):
+        return None
+    mixes = {pid: dict(zip(actions[i], found[key])) for i, (pid, key) in enumerate(zip(pids, ("p1_mix", "p2_mix")))}
+    return EquilibriumResult(
+        equilibrium_type="nash",
+        strategies={
+            pid: ", ".join(f"{a} with probability {format_share(p)}" for a, p in mix.items() if p > 1e-9)
+            for pid, mix in mixes.items()
+        },
+        payoffs=found["payoffs"],
+        is_pure_strategy=False,
+        mixed_strategy=mixes,
+        is_pareto_optimal=None,
+        stability_explanation=(
+            "Mixed equilibrium: the chances of each player make the other's choices pay the same on "
+            "average, so no one gains by changing."
+        ),
+    )
 
 
 @dataclass(frozen=True)
@@ -259,42 +366,14 @@ class PopulationGame:
         n = self.size
         return (k * self.with_counted[k - 1] if k else 0.0) + ((n - k) * self.without[k] if k < n else 0.0)
 
-    def _others_distribution(self, p: float) -> np.ndarray:
-        """P(j of the other size-1 people choose `counted`) when each does with probability p."""
-        m = self.size - 1
-        j = np.arange(m + 1)
-        return np.exp(_log_binomial_coefficients(m) + j * math.log(p) + (m - j) * math.log1p(-p))
-
     def expected(self, p: float) -> Tuple[float, float]:
         """Expected payoff of choosing `counted` and `other` when everyone else mixes with p."""
-        w = self._others_distribution(p)
+        w = _head_count_distribution(self.size - 1, np.array([p]))[0]
         return float(w @ np.array(self.with_counted)), float(w @ np.array(self.without))
 
     def mixed_equilibria(self) -> List[float]:
         """Probabilities p in (0, 1) at which choosing either action pays the same on average."""
-        def gap(q: float) -> float:
-            a, b = self.expected(q)
-            return a - b
-
-        scale = max(1.0, max(abs(v) for v in self.with_counted + self.without))
-        roots: List[float] = []
-        grid = [i / 400 for i in range(1, 400)]
-        gaps = [gap(q) for q in grid]
-        for i in range(len(grid) - 1):
-            a, b, ga, gb = grid[i], grid[i + 1], gaps[i], gaps[i + 1]
-            if abs(ga) < 1e-12 * scale:
-                roots.append(a)
-            elif ga * gb < 0:
-                lo, hi, glo = a, b, ga
-                for _ in range(60):
-                    mid = (lo + hi) / 2
-                    gm = gap(mid)
-                    if glo * gm <= 0:
-                        hi = mid
-                    else:
-                        lo, glo = mid, gm
-                roots.append((lo + hi) / 2)
-        return [r for i, r in enumerate(roots) if all(abs(r - d) > 1e-4 for d in roots[:i])]
+        return _indifference_points(_gains(self.with_counted, self.without))
 
 
 def population_game(context: GameContext) -> Optional[PopulationGame]:
@@ -326,8 +405,8 @@ def population_game(context: GameContext) -> Optional[PopulationGame]:
             without[entry.total] = float(entry.value)
     if len(with_counted) < n or len(without) < n:
         raise ValueError(
-            f"The group rule gives payoffs for {len(with_counted) + len(without)} of the "
-            f"{2 * n} head-counts in a group of {n}"
+            f"Payoffs are given for {len(with_counted) + len(without)} of the {2 * n} cases that can "
+            f"happen in a group of {n}. Add the missing numbers for an exact answer."
         )
     return PopulationGame(
         size=n, counted=counted, other=other,
@@ -380,18 +459,18 @@ def population_equilibria(g: PopulationGame) -> Tuple[List[EquilibriumResult], i
         key = f"Each of the {n}"
         out.append(EquilibriumResult(
             equilibrium_type="nash",
-            strategies={key: f"{g.counted} with probability {p:.0%}, otherwise {g.other}"},
+            strategies={key: f"{g.counted} with probability {format_share(p)}, otherwise {g.other}"},
             payoffs={key: value},
             is_pure_strategy=False,
             mixed_strategy={key: {g.counted: p, g.other: 1 - p}},
             is_pareto_optimal=None,
             stability_explanation=(
                 f"Symmetric mixed equilibrium: when everyone else picks '{g.counted}' with "
-                f"probability {p:.1%}, '{g.counted}' and '{g.other}' pay the same on average "
+                f"probability {format_share(p)}, '{g.counted}' and '{g.other}' pay the same on average "
                 f"({_fmt(value)}), so no one gains by changing."
             ),
             group_plan=(f"Without agreeing who does what, each person chooses '{g.counted}' "
-                        f"{p:.0%} of the time."),
+                        f"{format_share(p)} of the time."),
         ))
     return out, len(stable)
 
@@ -453,7 +532,10 @@ class NPlayerGameSolver(SolverBase):
         labels = {p.id: (p.label or p.id) for p in context.players}
         n = len(pids)
         pure = pure_nash_equilibria(actions, table)
-        symmetric = all([a.lower() for a in acts] == [b.lower() for b in actions[0]] for acts in actions)
+        symmetric = (
+            all([a.lower() for a in acts] == [b.lower() for b in actions[0]] for acts in actions)
+            and _same_payoffs_for_all(table, len(actions[0]))
+        )
         mixed = (
             symmetric_mixed_equilibria(n, table)
             if symmetric and len(actions[0]) == 2
@@ -479,23 +561,31 @@ class NPlayerGameSolver(SolverBase):
             first, second = actions[0][0], actions[0][1]
             equilibria.append(EquilibriumResult(
                 equilibrium_type="nash",
-                strategies={pid: f"{first} with probability {p:.0%}, otherwise {second}" for pid in pids},
+                strategies={pid: f"{first} with probability {format_share(p)}, otherwise {second}" for pid in pids},
                 payoffs={pid: value for pid in pids},
                 is_pure_strategy=False,
                 mixed_strategy={pid: {first: p, second: 1 - p} for pid in pids},
                 is_pareto_optimal=None,
                 stability_explanation=(
                     f"Symmetric mixed equilibrium: when everyone else picks '{first}' with "
-                    f"probability {p:.1%}, '{first}' and '{second}' pay the same on average "
+                    f"probability {format_share(p)}, '{first}' and '{second}' pay the same on average "
                     f"({_fmt(value)}), so no one gains by changing."
                 ),
             ))
+        two_player_mix = (
+            _two_player_mixed_equilibrium(pids, actions, table) if n == 2 and not symmetric else None
+        )
+        if two_player_mix is not None:
+            equilibria.append(two_player_mix)
         if not equilibria:
             return SolverResult(
                 success=False,
                 solver_name=self.name,
                 computation_time_ms=(time.perf_counter() - t0) * 1000.0,
-                error_message="No equilibrium found.",
+                error_message=(
+                    "No combination of fixed choices is stable, and random choices are calculated only "
+                    "for groups in which everyone has the same payoffs."
+                ),
             )
 
         # Primary: the best symmetric pure equilibrium (everyone does the same thing), else the
@@ -521,6 +611,8 @@ class NPlayerGameSolver(SolverBase):
         summary = f"{len(pure)} pure-strategy equilibri{'um' if len(pure) == 1 else 'a'}"
         if mixed:
             summary += f" and {len(mixed)} symmetric mixed equilibri{'um' if len(mixed) == 1 else 'a'}"
+        if two_player_mix is not None:
+            summary += " and a mixed equilibrium"
         if pure and not sym_pure:
             example = equilibria[0]  # best pure equilibrium
             summary += (

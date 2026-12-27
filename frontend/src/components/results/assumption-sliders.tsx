@@ -115,7 +115,8 @@ function PayoffDelta({
   current: EquilibriumResult;
   paramChanges?: { key: string; from: number; to: number; label: string }[];
 }) {
-  const players = Object.keys(current.payoffs);
+  // Only players with a payoff before and after: a missing one is not a payoff of 0
+  const players = Object.keys(current.payoffs).filter((p) => p in previous.payoffs);
   const hasPayoffChange = players.some(
     (p) => current.payoffs[p] !== previous.payoffs[p]
   );
@@ -126,8 +127,8 @@ function PayoffDelta({
   if (!hasPayoffChange && !hasStrategyChange) return null;
 
   // Delta summary banner (2c)
-  const totalPrevPayoff = players.reduce((s, p) => s + (previous.payoffs[p] ?? 0), 0);
-  const totalCurrPayoff = players.reduce((s, p) => s + (current.payoffs[p] ?? 0), 0);
+  const totalPrevPayoff = players.reduce((s, p) => s + previous.payoffs[p], 0);
+  const totalCurrPayoff = players.reduce((s, p) => s + current.payoffs[p], 0);
   const totalDelta = totalCurrPayoff - totalPrevPayoff;
 
   return (
@@ -163,8 +164,8 @@ function PayoffDelta({
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {players.map((player) => {
-              const prev = previous.payoffs[player] ?? 0;
-              const curr = current.payoffs[player] ?? 0;
+              const prev = previous.payoffs[player];
+              const curr = current.payoffs[player];
               const delta = curr - prev;
 
               return (

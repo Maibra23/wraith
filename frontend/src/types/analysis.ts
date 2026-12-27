@@ -230,12 +230,14 @@ export interface ReadingEntry {
   id: string;
   group: string;
   label: string;
-  value: number;
+  /** null when the scenario does not give the number (source "missing"). */
+  value: number | null;
   /**
    * "text": written in the scenario. "inferred": worked out or chosen from the description.
-   * "changed": set by the user after the analysis. Missing or null: stored before this was recorded.
+   * "changed": set by the user after the analysis. "missing": needed for an exact answer but not given.
+   * Absent or null: stored before this was recorded.
    */
-  source?: "text" | "inferred" | "changed" | null;
+  source?: "text" | "inferred" | "changed" | "missing" | null;
 }
 
 /** Two-player payoffs as a table: each cell holds the entry ids of both payoffs. */

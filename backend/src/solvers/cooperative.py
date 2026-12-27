@@ -84,8 +84,7 @@ class CharacteristicFunction:
                 values[coalition] = vals[0]  # the same v(S) repeated per player
             elif set(by_player) == set(coalition):
                 values[coalition] = sum(vals)  # one share per member -> v(S) is their total
-            else:
-                values[coalition] = vals[0]
+            # Different amounts for only some of the members: the value of the group is not known
 
         return cls(values=values)
 
@@ -158,12 +157,48 @@ def _shared_cost(context: GameContext) -> float | None:
     return amounts.pop() if len(amounts) == 1 else None
 
 
-_PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*%")
+_PERCENT = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|percent\b|per cent\b)", re.I)
 _QUOTA = re.compile(
-    r"(more than|over|above|at least|a majority of|majority of)\s+(\d+(?:\.\d+)?)\s*%"
-    r"|(\d+(?:\.\d+)?)\s*%\s*(or more|to pass|needed|required|majority)",
+    r"(more than|over|above|at least|a majority of|majority of|needs?|requires?|quota of|threshold of)"
+    r"\s+(\d+(?:\.\d+)?)\s*(?:%|percent\b|per cent\b)"
+    r"|(\d+(?:\.\d+)?)\s*(?:%|percent\b|per cent\b)\s*(or more|to pass|needed|required|majority)",
     re.I,
 )
+_FRACTION_QUOTA = re.compile(
+    r"(more than|over|above)?\s*(?:a\s+|one\s+)?\b(half|two[- ]thirds?|2/3|three[- ](?:quarters?|fourths?)|3/4"
+    r"|three[- ]fifths?|3/5|four[- ]fifths?|4/5)(?!\w)",
+    re.I,
+)
+_FRACTION_LEVEL = {"half": 50.0, "two thi": 200 / 3, "2/3": 200 / 3, "three q": 75.0, "three fo": 75.0,
+                   "3/4": 75.0, "three fi": 60.0, "3/5": 60.0, "four": 80.0, "4/5": 80.0}
+_VOTE_RULE_WORDS = re.compile(r"\b(?:needs?|needed|requir\w*|pass\w*|majority|approv\w*|must|quota|threshold|win\w*)\b", re.I)
+_UNANIMOUS = re.compile(r"\bunanim\w+|\b(?:all|everyone|everybody|every)(?:\s+\w+){0,2}\s+(?:must|has to|have to|needs to|need to) (?:agree|approve|vote|say yes|support)", re.I)
+# Rules that vote shares alone do not describe
+_SPECIAL_VOTE_RULE = re.compile(r"\bveto|\bcasting vote|\btie[- ]?break|\bsuper-?majority", re.I)
+
+
+def _voting_rule(text: str) -> tuple[float, bool, bool] | None:
+    """
+    The share of the votes a motion needs: (percent, strictly more than?, stated in the text?).
+    None when the text describes a rule that vote shares alone cannot express, such as a veto.
+    """
+    if _SPECIAL_VOTE_RULE.search(text):
+        return None
+    m = _QUOTA.search(text)
+    if m:
+        phrase = (m.group(1) or "").lower()
+        strict = phrase in ("more than", "over", "above") or "majority" in phrase
+        return float(m.group(2) or m.group(3)), strict, True
+    for sentence in re.split(r"[.!?;]\s+|\n", text):
+        m = _FRACTION_QUOTA.search(sentence)
+        if m and _VOTE_RULE_WORDS.search(sentence):
+            words = m.group(2).lower().replace("-", " ")
+            level = next(v for start, v in _FRACTION_LEVEL.items() if words.startswith(start))
+            return level, bool(m.group(1)), True
+        m = _UNANIMOUS.search(sentence)
+        if m and not re.search(r"\bnot\b|n't\b", sentence[:m.start()]):
+            return 100.0, False, True
+    return 50.0, True, bool(re.search(r"\bmajority\b", text, re.I))
 
 
 def _weighted_voting_game(context: GameContext):
@@ -180,10 +215,11 @@ def _weighted_voting_game(context: GameContext):
         m = _PERCENT.search(p.label or "")
         if m:
             weights[p.id] = float(m.group(1))
-    quota_match = _QUOTA.search(text)
-    quota_spans = []
-    if quota_match:
-        quota_spans.append(quota_match.span())
+    rule = _voting_rule(text)
+    if rule is None:
+        return None
+    level, strict, stated = rule
+    quota_spans = [m.span() for m in [_QUOTA.search(text)] if m]
     if len(weights) != len(players):
         shares = [
             float(m.group(1)) for m in _PERCENT.finditer(text)
@@ -195,12 +231,6 @@ def _weighted_voting_game(context: GameContext):
     total = sum(weights.values())
     if total <= 0:
         return None
-    if quota_match:
-        phrase = (quota_match.group(1) or "").lower()
-        level = float(quota_match.group(2) or quota_match.group(3))
-        strict = phrase in ("more than", "over", "above") or phrase.startswith(("a majority", "majority"))
-    else:
-        level, strict = 50.0, True
     threshold = level / 100 * total if level <= 100 and total > 100.5 else level
 
     def wins(S) -> bool:
@@ -213,7 +243,8 @@ def _weighted_voting_game(context: GameContext):
             values[frozenset(S)] = 1.0 if wins(S) else 0.0
     note = (
         f"Voting power computed from vote shares {', '.join(f'{w:g}' for w in weights.values())} "
-        f"with a quota of {'more than' if strict else 'at least'} {level:g}% "
+        f"with a quota of {'more than' if strict else 'at least'} {level:.4g}% "
+        f"{'' if stated else '(assumed, because the text does not say how many votes are needed) '}"
         "(Shapley-Shubik index: how often each voter turns a losing group into a winning one)."
     )
     return CharacteristicFunction(values), note
@@ -303,7 +334,7 @@ class CooperativeSolver(SolverBase):
             return SolverResult(
                 success=False,
                 solver_name=self.name,
-                error_message=f"Failed to build characteristic function: {e}",
+                error_message=f"The group values could not be read: {e}",
             )
         weighted_note = None
         if len(char_func.values) <= 1 and game_type == GameType.VOTING_GAME:
@@ -316,9 +347,12 @@ class CooperativeSolver(SolverBase):
                 solver_name=self.name,
                 computation_time_ms=(time.perf_counter() - t0) * 1000.0,
                 error_message=(
-                    "Coalition values not extracted. For cooperative / cost-sharing / voting games, "
-                    "provide payoffs with outcome as coalition identifier (e.g. 'player_1', 'player_1,player_2') "
-                    "and value as the coalition value v(S)."
+                    "The shares of the votes, or the number of votes needed to win, could not be read. "
+                    "State each voter's share in percent and how many votes a decision needs "
+                    "for an exact answer."
+                    if game_type == GameType.VOTING_GAME else
+                    "No group values were found. Say what each person gets or pays alone, "
+                    "what each smaller group does, and what everyone does together, for an exact answer."
                 ),
             )
         players = [p.id for p in context.players]
@@ -329,7 +363,7 @@ class CooperativeSolver(SolverBase):
                 success=False,
                 solver_name=self.name,
                 computation_time_ms=(time.perf_counter() - t0) * 1000.0,
-                error_message="The value of the full group (all players together) was not given.",
+                error_message="The value for all players together is missing. Add it for an exact answer.",
             )
         warnings: List[str] = [weighted_note] if weighted_note else []
         missing = [
@@ -338,9 +372,21 @@ class CooperativeSolver(SolverBase):
             if S not in char_func.values
         ]
         if missing:
+            groups = [" and ".join(labels[p] for p in players if p in S) for S in missing]
+            if game_type != GameType.VOTING_GAME:
+                more = f" ({len(missing)} values are missing in total)" if len(missing) > 1 else ""
+                alone = " alone" if len(missing[0]) == 1 else " together, without the others,"
+                return SolverResult(
+                    success=False,
+                    solver_name=self.name,
+                    computation_time_ms=(time.perf_counter() - t0) * 1000.0,
+                    error_message=(
+                        f"The value for {groups[0]}{alone} is missing{more}. Add it for an exact answer."
+                    ),
+                )
             warnings.append(
-                f"{len(missing)} smaller group value(s) were not given and were taken as 0: "
-                + ", ".join("+".join(labels[p] for p in sorted(S)) for S in missing[:6])
+                "These groups were not mentioned as winning a vote, so they count as losing it: "
+                + "; ".join(groups[:6]) + (f" and {len(groups) - 6} more" if len(groups) > 6 else "") + "."
             )
 
         cost = _shared_cost(context) if game_type == GameType.COST_SHARING_GAME else None

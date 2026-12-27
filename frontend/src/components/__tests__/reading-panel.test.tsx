@@ -89,6 +89,47 @@ describe('ReadingPanel', () => {
     fireEvent.click(screen.getByText(/Undo changes/))
     expect(box).toHaveValue('-40')
   })
+
+  describe('with a number the text leaves out', () => {
+    const gap: Reading = {
+      ...reading,
+      entries: reading.entries.map((e) => (e.id === 'P3' ? { ...e, id: 'M3', value: null, source: 'missing' } : e)),
+      matrix: { ...reading.matrix!, cells: [[{ p1: 'P0', p2: 'P1' }], [{ p1: 'P2', p2: 'M3' }]] },
+    }
+    const missingBox = () => screen.getByLabelText("City's payoff for Evade and Check")
+
+    it('counts it in the summary', () => {
+      expect(readingSummary(gap.entries)).toBe('4 numbers taken from your text, 1 missing')
+      expect(readingSummary(gap.entries.filter((e) => e.source === 'missing'))).toBe('1 number missing')
+    })
+
+    it('opens by itself and shows an empty box, never a zero', () => {
+      render(<ReadingPanel reading={gap} onCorrect={jest.fn()} isCorrecting={false} />)
+      expect(missingBox()).toHaveValue('')
+      expect(missingBox()).toHaveAccessibleDescription('missing')
+      expect(missingBox()).toHaveAttribute('aria-invalid', 'false')
+      expect(screen.getByText(/does not give one number needed for an exact answer, so the answer above is an AI estimate/)).toBeInTheDocument()
+      expect(screen.getByText('Fill in the missing numbers to re-solve.')).toBeInTheDocument()
+    })
+
+    it('sends the filled number, a zero included', () => {
+      const onCorrect = jest.fn()
+      render(<ReadingPanel reading={gap} onCorrect={onCorrect} isCorrecting={false} />)
+      fireEvent.change(missingBox(), { target: { value: '0' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Re-solve with 1 change' }))
+      expect(onCorrect).toHaveBeenCalledWith({ M3: 0 })
+    })
+
+    it('still refuses text and an emptied box that had a number', () => {
+      render(<ReadingPanel reading={gap} onCorrect={jest.fn()} isCorrecting={false} />)
+      fireEvent.change(missingBox(), { target: { value: 'abc' } })
+      expect(screen.getByText('Enter a number in every box.')).toBeInTheDocument()
+      fireEvent.change(missingBox(), { target: { value: '' } })
+      expect(screen.queryByText('Enter a number in every box.')).not.toBeInTheDocument()
+      fireEvent.change(screen.getByLabelText("City's payoff for Pay and Check"), { target: { value: '' } })
+      expect(screen.getByText('Enter a number in every box.')).toBeInTheDocument()
+    })
+  })
 })
 
 describe('parseDraftNumber', () => {

@@ -13,9 +13,35 @@ from typing import Dict, List, Optional, Tuple
 import numpy as np
 
 from backend.src.models.game import GameContext
+from backend.src.utils.player_names import subject, verb_for
 from backend.src.utils.warning_collector import emit_warning
 
 logger = logging.getLogger(__name__)
+
+
+def _short(text: str, limit: int) -> str:
+    return text if len(text) <= limit else text[: limit - 3].rstrip() + "..."
+
+
+def _missing_payoff_message(
+    labels: List[str], actions_0: List[str], actions_1: List[str], missing: List[Tuple[int, int, int]]
+) -> str:
+    """Name the first gap in the table in plain words. Kept under 200 characters: it is shown to the user."""
+    who = [subject(_short(label, 16)) for label in labels]
+    cells = len(actions_0) * len(actions_1)
+    empty = [k for k in (0, 1) if sum(m[0] == k for m in missing) == cells]
+    if len(empty) == 2:
+        return "No payoffs were found. Say what each combination of choices is worth to each side."
+    if empty:
+        return f"No payoffs were found for {who[empty[0]]}. Say what each combination of choices is worth to {who[empty[0]]}."
+    k, i, j = missing[0]
+    case = " and ".join(
+        f"{name} {verb_for(name, 'chooses')} '{_short(action, 20)}'"
+        for name, action in zip(who, (actions_0[i], actions_1[j]))
+    )
+    if len(missing) == 1:
+        return f"The payoff for {who[k]} is missing when {case}. Add this number for an exact answer."
+    return f"{len(missing)} payoffs are missing, such as the one for {who[k]} when {case}. Add them for an exact answer."
 
 
 class PayoffMatrix:
@@ -269,7 +295,7 @@ class PayoffMatrix:
         for po in context.payoffs:
             player_idx = 0 if po.player == pids[0] else 1 if po.player == pids[1] else None
             if player_idx is None:
-                msg = f"Payoff for unknown player '{po.player}' dropped (known: {pids})"
+                msg = f"A payoff for '{po.player}' was left out because '{po.player}' is not one of the two players."
                 logger.warning("PayoffMatrix: %s", msg)
                 emit_warning(msg, stage="solving")
                 continue
@@ -283,67 +309,19 @@ class PayoffMatrix:
                 unmatched_outcomes.append(po.outcome)
 
         if unmatched_outcomes:
-            msg = f"{len(unmatched_outcomes)} outcome(s) could not be matched to action indices: {unmatched_outcomes[:5]}"
+            shown = ", ".join(f"'{o}'" for o in dict.fromkeys(unmatched_outcomes[:3]))
+            msg = f"Some payoffs were left out because their outcome does not match the listed choices: {shown}."
             logger.warning("PayoffMatrix: %s", msg)
             emit_warning(msg, stage="solving")
 
-        # --- Partial recovery: fill missing cells ---
-        missing_0 = np.isnan(payoffs[0])
-        missing_1 = np.isnan(payoffs[1])
-        total_cells = n0 * n1
-        filled_0 = total_cells - int(np.sum(missing_0))
-        filled_1 = total_cells - int(np.sum(missing_1))
-
-        if np.any(missing_0) or np.any(missing_1):
-            # Strategy A: If we have one player's payoffs complete but other is missing,
-            # and the game looks symmetric, mirror the payoffs.
-            if filled_0 == total_cells and filled_1 == 0 and n0 == n1:
-                payoffs[1] = payoffs[0].T
-                logger.info("PayoffMatrix: mirrored player_0 payoffs to player_1 (symmetric assumption)")
-            elif filled_1 == total_cells and filled_0 == 0 and n0 == n1:
-                payoffs[0] = payoffs[1].T
-                logger.info("PayoffMatrix: mirrored player_1 payoffs to player_0 (symmetric assumption)")
-
-            # Strategy B: Fill remaining NaN cells with 0.0 if we have at least 50% coverage
-            missing_0 = np.isnan(payoffs[0])
-            missing_1 = np.isnan(payoffs[1])
-            filled_0 = total_cells - int(np.sum(missing_0))
-            filled_1 = total_cells - int(np.sum(missing_1))
-            coverage = (filled_0 + filled_1) / (2 * total_cells) if total_cells > 0 else 0
-
-            if coverage >= 0.75:
-                if np.any(missing_0):
-                    n_missing = int(np.sum(missing_0))
-                    payoffs[0] = np.nan_to_num(payoffs[0], nan=0.0)
-                    msg = f"Filled {n_missing} missing {pids[0]} payoff cells with 0.0"
-                    logger.warning("PayoffMatrix: %s", msg)
-                    emit_warning(msg, stage="solving")
-                if np.any(missing_1):
-                    n_missing = int(np.sum(missing_1))
-                    payoffs[1] = np.nan_to_num(payoffs[1], nan=0.0)
-                    msg = f"Filled {n_missing} missing {pids[1]} payoff cells with 0.0"
-                    logger.warning("PayoffMatrix: %s", msg)
-                    emit_warning(msg, stage="solving")
-            else:
-                # Build diagnostic message
-                diag_parts = [
-                    f"Matrix requires {total_cells} cells per player "
-                    f"({n0} actions x {n1} actions) but only "
-                    f"{filled_0}/{total_cells} filled for {pids[0]}, "
-                    f"{filled_1}/{total_cells} for {pids[1]}."
-                ]
-                if unmatched_outcomes:
-                    diag_parts.append(
-                        f"Unmatched outcomes: {unmatched_outcomes[:3]}"
-                    )
-                diag_parts.append(
-                    f"Actions: {pids[0]}={actions_0}, {pids[1]}={actions_1}. "
-                    "Outcomes must reference action names (e.g. 'Action1, Action2') "
-                    "or use index format 'i_j'."
-                )
-                raise ValueError(
-                    "Cannot build PayoffMatrix: payoffs incomplete. " + " ".join(diag_parts)
-                )
+        # Never fill a gap, neither with 0 nor by mirroring the other side's numbers: invented
+        # payoffs can turn the answer around, and the result would still be marked exact
+        missing = [
+            (k, i, j) for i in range(n0) for j in range(n1) for k in (0, 1) if np.isnan(payoffs[k][i, j])
+        ]
+        if missing:
+            labels = [p.label or p.id for p in context.players]
+            raise ValueError(_missing_payoff_message(labels, actions_0, actions_1, missing))
 
         return cls(player_ids=pids, action_names=action_names, payoffs=payoffs)
 
@@ -404,67 +382,12 @@ HARMONY_MATRIX = PayoffMatrix.from_explicit(
     [[4, 2], [3, 1]],
 )
 
-# Map GameType values to canonical (payoff_p1, payoff_p2) arrays for fallback.
-# Action names will be taken from the GameContext if available.
-CANONICAL_PAYOFFS: Dict[str, Tuple[List[List[float]], List[List[float]]]] = {
-    "prisoners_dilemma": ([[3, 0], [5, 1]], [[3, 5], [0, 1]]),
-    "chicken": ([[0, -1], [1, -10]], [[0, 1], [-1, -10]]),
-    "stag_hunt": ([[4, 0], [3, 3]], [[4, 3], [0, 3]]),
-    "battle_of_sexes": ([[2, 0], [0, 1]], [[1, 0], [0, 2]]),
-    "matching_pennies": ([[1, -1], [-1, 1]], [[-1, 1], [1, -1]]),
-    "coordination": ([[2, 0], [0, 2]], [[2, 0], [0, 2]]),
-    "deadlock": ([[1, 0], [3, 2]], [[1, 3], [0, 2]]),
-    "harmony": ([[4, 3], [2, 1]], [[4, 2], [3, 1]]),
-    # Fallback for repeated / multiplayer types (analyzed as stage game)
-    "repeated_prisoners_dilemma": ([[3, 0], [5, 1]], [[3, 5], [0, 1]]),
-    "grim_trigger": ([[3, 0], [5, 1]], [[3, 5], [0, 1]]),
-    "tit_for_tat": ([[3, 0], [5, 1]], [[3, 5], [0, 1]]),
-    "forgiving_tit_for_tat": ([[3, 0], [5, 1]], [[3, 5], [0, 1]]),
-    "public_goods": ([[2, 0], [3, 1]], [[2, 3], [0, 1]]),  # Contribute / Free-ride
-    "volunteer_dilemma": ([[0, 1], [1, 1]], [[0, 1], [1, 1]]),  # Volunteer / Wait
-    "tragedy_of_commons": ([[2, 0], [3, 1]], [[2, 3], [0, 1]]),  # Restrain / Overuse
-}
-
-
-def build_canonical_matrix(
-    game_type_value: str,
-    context: "GameContext",
-) -> Optional["PayoffMatrix"]:
-    """Build a PayoffMatrix using canonical payoffs for a known game type.
-
-    Uses the action names from *context* (so the equilibrium references the
-    user's actual labels) but substitutes standard textbook payoffs.
-    Returns None if the game type has no canonical payoffs or context has
-    wrong player count / action count.
-    """
-    canonical = CANONICAL_PAYOFFS.get(game_type_value)
-    if canonical is None:
-        return None
-    p1_payoffs, p2_payoffs = canonical
-    n_rows = len(p1_payoffs)
-    n_cols = len(p1_payoffs[0]) if p1_payoffs else 0
-    if len(context.players) != 2:
-        return None
-    pid0 = context.players[0].id
-    pid1 = context.players[1].id
-    actions_0 = context.actions.get(pid0, [])
-    actions_1 = context.actions.get(pid1, [])
-    # If the context has exactly the right number of actions, use them.
-    # Otherwise, generate default names.
-    if len(actions_0) != n_rows:
-        actions_0 = [f"Action {i+1}" for i in range(n_rows)]
-    if len(actions_1) != n_cols:
-        actions_1 = [f"Action {i+1}" for i in range(n_cols)]
-    try:
-        return PayoffMatrix.from_explicit(
-            actions_0, actions_1, p1_payoffs, p2_payoffs,
-            player_1_id=pid0, player_2_id=pid1,
-        )
-    except ValueError:
-        return None
-
 
 def find_dominant_strategy(matrix: PayoffMatrix, player_idx: int) -> Optional[int]:
+    """
+    First action that is never worse than any other, whatever the other player does, or None.
+    Ties count, so the action may be only weakly dominant (see is_strictly_dominant).
+    """
     if player_idx not in (0, 1):
         raise ValueError("player_idx must be 0 or 1")
     n0, n1 = matrix.shape
@@ -485,6 +408,18 @@ def find_dominant_strategy(matrix: PayoffMatrix, player_idx: int) -> Optional[in
         if dominant:
             return k
     return None
+
+
+def is_strictly_dominant(matrix: PayoffMatrix, player_idx: int, action: int) -> bool:
+    """True when `action` pays more than every other action, whatever the other player does."""
+    own = matrix.payoffs[player_idx] if player_idx == 0 else matrix.payoffs[player_idx].T
+    return bool(np.all(own[action] > np.delete(own, action, axis=0)))
+
+
+def is_indifferent(matrix: PayoffMatrix, player_idx: int) -> bool:
+    """True when the player's own choice never changes their payoff."""
+    own = matrix.payoffs[player_idx] if player_idx == 0 else matrix.payoffs[player_idx].T
+    return bool(np.all(own == own[0]))
 
 
 def _action_profile_payoffs(matrix: PayoffMatrix, action_profile: Dict[str, int]) -> List[float]:

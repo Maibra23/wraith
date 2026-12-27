@@ -5,7 +5,7 @@ Bargaining solver for Nash bargaining solution (surplus division).
 import re
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import BargainingSolution, GameContext
@@ -113,6 +113,98 @@ def estimate_bargaining_power(context: GameContext) -> float:
     return 0.5 + shift
 
 
+_NO_DEAL = re.compile(
+    r"\bno[ -](?:deal|agreement|sale|contract|trade)\b|\breject|\bwalk\w*[ -]away\b|\bdisagree|\bimpasse\b"
+    r"|\b(?:talks|negotiations?) (?:fail|break)", re.I,
+)
+_DISCOUNT_VALUE = re.compile(r"(?<![\d.])(0?\.\d+|1(?:\.0+)?|0)(?!\.?\d|\s*%|\s*percent)")
+_DISCOUNTING = re.compile(
+    r"\bdiscount(?:s|ed|ing)?\s+(?:\w+\s+)?factors?\b"
+    r"|\bdiscount(?:s|ed|ing)?\b.*\b(?:rounds?|periods?|later|future|delays?|waiting)\b", re.I
+)
+_SHRINKS = re.compile(
+    r"\b(?:shrinks?|loses?|drops?|falls?|declines?|decreases?|decays?)\b[^.;]{0,40}?\b(\d+(?:\.\d+)?)\s*(?:%|percent\b)"
+    r"[^.;]{0,40}?\b(?:each|every|per|with each)\s+(?:round|day|week|month|year|turn|period|rejected offer|rejection|delay)",
+    re.I,
+)
+_FIRST_OFFER = re.compile(
+    r"\b(?:first offer|opening offer|offers? first|proposes? first|goes? first|moves? first|starts?)\b", re.I
+)
+_FIRST_PERSON = re.compile(r"\b(?:i|me|my|mine|we|us|our|ours)\b", re.I)
+
+
+def _named_in(clause: str, context: GameContext) -> Optional[str]:
+    """The one of the two players a clause is about, or None when it names both or neither."""
+    named = [
+        p.id for p in context.players[:2]
+        if any(re.search(rf"\b{re.escape(t)}\b", clause.lower())
+               for t in re.findall(r"[a-z][a-z'&.-]+", (p.label or "").lower()) if t not in _GENERIC_LABEL_WORDS)
+        or (is_you(p.label or "") and _FIRST_PERSON.search(clause))
+    ]
+    return named[0] if len(named) == 1 else None
+
+
+def stated_discount_factors(context: GameContext) -> Optional[Dict[str, float]]:
+    """
+    What a payoff is worth to each side after one more round of talks, as a share of its value now,
+    read from "a discount factor of 0.9", "discount factors 0.9 and 0.8" or "the pie shrinks by 10%
+    each round". None when the text gives no such number or does not say whose it is.
+    """
+    text = context.raw_scenario or ""
+    p1, p2 = context.players[0].id, context.players[1].id
+    shrink = _SHRINKS.search(text)
+    if shrink and 0 <= float(shrink.group(1)) <= 100:
+        d = 1 - float(shrink.group(1)) / 100
+        return {p1: d, p2: d}
+    values: List[float] = []
+    owners: List[Optional[str]] = []
+    for sentence in re.split(r"(?<=[.!?;])\s+|\n", text):
+        if not _DISCOUNTING.search(sentence):
+            continue
+        for clause in re.split(r",\s+|\band\b|\bwhile\b|\bbut\b", sentence, flags=re.I):
+            found = _DISCOUNT_VALUE.findall(clause)
+            values += [float(v) for v in found]
+            owners += [_named_in(clause, context)] * len(found)
+    if len(values) == 1 and owners[0] is None:
+        return {p1: values[0], p2: values[0]}
+    if len(values) != 2:
+        return None
+    if set(owners) == {p1, p2}:
+        return dict(zip(owners, values))
+    if owners[1] is None and owners[0] in (None, p1):
+        return {p1: values[0], p2: values[1]}  # "you and Sam have discount factors 0.9 and 0.8"
+    return None
+
+
+def rubinstein_share(d_first: float, d_second: float) -> Optional[float]:
+    """The share of the side that makes the first offer, (1 - d2) / (1 - d1 * d2); None when both are 1."""
+    return None if d_first * d_second >= 1 else (1 - d_second) / (1 - d_first * d_second)
+
+
+def alternating_offers_power(context: GameContext) -> Tuple[Optional[float], str]:
+    """Player 1's share of the gain in alternating offers (None without discount factors), and a note."""
+    factors = stated_discount_factors(context)
+    p1, p2 = context.players[0].id, context.players[1].id
+    if factors is None:
+        return None, (
+            "The text does not give the cost of waiting a round for both sides, so both count as equally "
+            "patient. The side for which waiting costs more would get less."
+        )
+    first = next(
+        (who for clause in re.split(r"[.;,!?\n]|\band\b", context.raw_scenario or "")
+         if _FIRST_OFFER.search(clause) and (who := _named_in(clause, context))), p1
+    )
+    share = rubinstein_share(factors[first], factors[p2 if first == p1 else p1])
+    if share is None:
+        return 0.5, "Waiting costs neither side anything, so the calculation uses an equal split."
+    labels = {p.id: subject(p.label or p.id) for p in context.players}
+    return (share if first == p1 else 1 - share), (
+        f"{labels[first][0].upper() + labels[first][1:]} {verb_for(labels[first], 'makes')} the first offer and "
+        f"{verb_for(labels[first], 'gets')} {share:.1%} of the gain. A payoff one round later counts "
+        f"{factors[p1]:.4g} for {labels[p1]} and {factors[p2]:.4g} for {labels[p2]} (Rubinstein bargaining)."
+    )
+
+
 def _fmt_money(x: float) -> str:
     return f"{x:,.0f}" if abs(x - round(x)) < 1e-6 else f"{x:,.2f}"
 
@@ -164,18 +256,13 @@ class BargainingSolver(SolverBase):
             return False
         return True
 
-    def _infer_batnas_from_payoffs(self, context: GameContext) -> Optional[Dict[str, float]]:
-        """When outside_options is missing, infer BATNAs as min payoff per player (worst-case no-deal proxy)."""
-        if len(context.players) < 2 or not context.payoffs:
-            return None
-        pids = [context.players[0].id, context.players[1].id]
-        min_per_player: Dict[str, float] = {pid: float("inf") for pid in pids}
-        for p in context.payoffs:
-            if p.player in min_per_player and p.value is not None:
-                min_per_player[p.player] = min(min_per_player[p.player], float(p.value))
-        if any(v == float("inf") for v in min_per_player.values()):
-            return None
-        return min_per_player
+    def _no_deal_payoffs(self, context: GameContext) -> Dict[str, float]:
+        """What each side gets in a listed outcome that says there is no deal ("No deal", "Reject")."""
+        pids = {p.id for p in context.players[:2]}
+        return {
+            p.player: float(p.value) for p in context.payoffs
+            if p.player in pids and _NO_DEAL.search(p.outcome or "")
+        }
 
     def solve(self, context: GameContext, game_type: GameType) -> SolverResult:
         t0 = time.perf_counter()
@@ -191,28 +278,27 @@ class BargainingSolver(SolverBase):
             priced = self._solve_price_negotiation(context, game_type, labels, t0)
             if priced is not None:
                 return priced
-        if pid1 not in outside or pid2 not in outside:
-            inferred = self._infer_batnas_from_payoffs(context)
-            if inferred is not None:
-                outside = {**inferred, **{k: v for k, v in outside.items() if k in (pid1, pid2)}}
-                warnings.append(
-                    "Walk-away values were not stated; each side's worst listed outcome "
-                    "was used as its fallback."
-                )
-            elif game_type in (GameType.DIVIDE_DOLLAR, GameType.KALAI_SMORODINSKY):
-                outside = {pid1: 0.0, pid2: 0.0}
-                warnings.append(
-                    "The scenario doesn't say what each side gets if there is no deal; "
-                    "assuming nothing for both (equal split)."
-                )
-            else:
+        unstated = [pid for pid in (pid1, pid2) if pid not in outside]
+        if unstated:
+            listed = self._no_deal_payoffs(context)
+            outside.update({pid: listed[pid] for pid in unstated if pid in listed})
+            unstated = [pid for pid in unstated if pid not in listed]
+        if unstated:
+            who = " and ".join(subject(labels[pid]) for pid in unstated)
+            verb = verb_for(labels[unstated[0]], "gets") if len(unstated) == 1 else "get"
+            if game_type != GameType.DIVIDE_DOLLAR:
                 return SolverResult(
                     success=False,
                     solver_name=self.name,
-                    error_message="Bargaining requires outside_options (BATNA) for both players.",
+                    error_message=f"What {who} {verb} without a deal is missing. Add it for an exact answer.",
                 )
-        d1 = float(outside.get(pid1, 0.0))
-        d2 = float(outside.get(pid2, 0.0))
+            # Dividing a fixed amount: without an agreement nobody gets a part of it
+            outside.update({pid: 0.0 for pid in unstated})
+            warnings.append(
+                f"The text does not say what {who} {verb} without a deal, so the calculation uses nothing (0)."
+            )
+        d1 = float(outside[pid1])
+        d2 = float(outside[pid2])
         for pid, d in ((pid1, d1), (pid2, d2)):
             if d < 0:
                 warnings.append(
@@ -221,7 +307,13 @@ class BargainingSolver(SolverBase):
                 )
 
         terms: Optional[str] = None
-        total_value = self._infer_total_value(context)
+        total_value, half = self._infer_total_value(context)
+        if total_value is not None and half:
+            outcome, pid = half[0]
+            warnings.append(
+                f"The outcome \"{outcome}\" has no payoff for {subject(labels[pid])}, so it was left out"
+                + (f", like {len(half) - 1} more." if len(half) > 1 else ".")
+            )
         if total_value is None and game_type in (GameType.DIVIDE_DOLLAR, GameType.ULTIMATUM_GAME):
             # "split a $1,000 bonus": the pie is the one amount the scenario states
             amounts = {
@@ -236,6 +328,16 @@ class BargainingSolver(SolverBase):
                         "Any pair of claims that adds up exactly to the total is stable; the equal "
                         "split is the one both sides can expect the other to choose."
                     )
+        if total_value is None and half:
+            outcome, pid = half[0]
+            return SolverResult(
+                success=False,
+                solver_name=self.name,
+                error_message=(
+                    f"The payoff of {subject(labels[pid])} for \"{outcome[:60]}\" is missing. "
+                    "Add it for an exact answer."
+                ),
+            )
         if total_value is None:
             if d1 > 0 and d2 > 0 and abs(d1 - d2) > 1e-9:
                 # Price negotiation: the two figures bound the zone of possible agreement
@@ -252,8 +354,8 @@ class BargainingSolver(SolverBase):
                     success=False,
                     solver_name=self.name,
                     error_message=(
-                        "Could not determine the total value at stake: no agreement "
-                        "payoffs were listed."
+                        "Could not determine the total value at stake. Say how much there is to divide, "
+                        "or what each side gets from a deal, for an exact answer."
                     ),
                 )
 
@@ -265,7 +367,7 @@ class BargainingSolver(SolverBase):
                 f"anything at least as good as {'your' if is_you(labels[pid2]) else 'their'} fallback."
             )
         else:
-            power = estimate_bargaining_power(context)
+            power = self._first_player_weight(context, game_type, warnings)
         setup = BargainingSetup(
             total_value=total_value,
             player_1_batna=d1,
@@ -298,6 +400,7 @@ class BargainingSolver(SolverBase):
         `terms`. Returns None when the limits don't name the two players.
         """
         pn = context.price_negotiation
+        warnings = ["Payoffs show each side's gain over its price limit."]
         ids = {p.id for p in context.players}
         if pn.buyer not in ids or pn.seller not in ids or pn.buyer == pn.seller:
             return None
@@ -306,7 +409,7 @@ class BargainingSolver(SolverBase):
         if game_type == GameType.ULTIMATUM_GAME:
             weight_p1 = 1.0
         else:
-            weight_p1 = estimate_bargaining_power(context)
+            weight_p1 = self._first_player_weight(context, game_type, warnings)
         buyer_weight = weight_p1 if pn.buyer == p1 else 1.0 - weight_p1
         power = {pn.buyer: buyer_weight, pn.seller: 1.0 - buyer_weight}
         buyer, seller = subject(labels[pn.buyer]), subject(labels[pn.seller])
@@ -339,20 +442,31 @@ class BargainingSolver(SolverBase):
             bargaining_solution=solution,
             solver_name=self.name,
             computation_time_ms=(time.perf_counter() - t0) * 1000.0,
-            warnings=["Payoffs show each side's gain over its price limit."],
+            warnings=warnings,
         )
 
-    def _infer_total_value(self, context: GameContext) -> Optional[float]:
+    @staticmethod
+    def _first_player_weight(context: GameContext, game_type: GameType, warnings: List[str]) -> float:
+        """Player 1's share of the gain: from the discount factors in alternating offers, else from the text."""
+        if game_type == GameType.ALTERNATING_OFFERS:
+            power, note = alternating_offers_power(context)
+            warnings.append(note)
+            if power is not None:
+                return power
+        return estimate_bargaining_power(context)
+
+    @staticmethod
+    def _infer_total_value(context: GameContext) -> Tuple[Optional[float], List[Tuple[str, str]]]:
         """
-        Value of the best agreement: the largest joint payoff over outcomes where both
-        players' payoffs are listed. None when no such outcome exists.
+        Value of the best agreement: the largest joint payoff over agreements where both players'
+        payoffs are listed (None when there is none), and (outcome, player) for each payoff that is
+        missing because only the other side's was given.
         """
-        if len(context.players) < 2 or not context.payoffs:
-            return None
-        pids = (context.players[0].id, context.players[1].id)
+        pids = [p.id for p in context.players[:2]]
         by_outcome: Dict[str, Dict[str, float]] = {}
-        for p in context.payoffs:
-            if p.player in pids:
+        for p in context.payoffs or []:
+            if p.player in pids and not _NO_DEAL.search(p.outcome or ""):
                 by_outcome.setdefault(p.outcome, {})[p.player] = float(p.value)
         joint = [sum(v.values()) for v in by_outcome.values() if len(v) == 2]
-        return max(joint) if joint else None
+        half = [(o, next(pid for pid in pids if pid not in v)) for o, v in by_outcome.items() if len(v) == 1]
+        return (max(joint) if joint else None), half

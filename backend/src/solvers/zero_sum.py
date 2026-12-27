@@ -126,39 +126,29 @@ class ZeroSumSolver(SolverBase):
         total = matrix.payoffs[0] + matrix.payoffs[1]
         return bool(np.all(np.abs(total - total.flat[0]) <= tol))
 
-    def _build_matrix(self, context: GameContext, game_type: GameType) -> Optional[PayoffMatrix]:
-        """The payoff table from the parse, or None (textbook payoffs are never substituted)."""
-        try:
-            return PayoffMatrix.from_game_context(context)
-        except (ValueError, KeyError):
-            return None
-
     def can_solve(self, context: GameContext, game_type: GameType) -> bool:
         if game_type not in self._SUPPORTED:
             return False
         if len(context.players) != 2:
             return False
-        matrix = self._build_matrix(context, game_type)
-        if matrix is None:
+        try:
+            matrix = PayoffMatrix.from_game_context(context)
+        except ValueError:
             return False
-        if not self._is_zero_sum(matrix):
-            return False
-        return True
+        return self._is_zero_sum(matrix)
 
     def solve(self, context: GameContext, game_type: GameType) -> SolverResult:
         t0 = time.perf_counter()
         valid, err = self.validate_context(context)
         if not valid:
             return SolverResult(success=False, solver_name=self.name, error_message=err)
-        matrix = self._build_matrix(context, game_type)
-        if matrix is None:
-            return SolverResult(
-                success=False, solver_name=self.name,
-                error_message="Could not build payoff matrix from scenario.",
-            )
+        try:
+            matrix = PayoffMatrix.from_game_context(context)
+        except ValueError as e:  # names the missing number; textbook payoffs are never substituted
+            return SolverResult(success=False, solver_name=self.name, error_message=str(e))
         if not self._is_zero_sum(matrix):
             # Labelled zero-sum from the wording, but the payoffs say otherwise: solve the
-            # general game rather than fail (no LLM fallback exists for matrix games)
+            # general game rather than fail
             from backend.src.solvers.matrix import MatrixGameSolver
 
             # Not a warning for the user: inspection-style games land here by design

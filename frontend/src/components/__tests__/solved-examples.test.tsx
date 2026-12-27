@@ -40,4 +40,15 @@ describe("solved examples", () => {
     expect(screen.queryByRole("button", { name: /re-solve|re-analyze|export/i })).not.toBeInTheDocument();
     expect(screen.queryByText(/re-solve/i)).not.toBeInTheDocument();
   });
+
+  it("shows every warning when asked", () => {
+    const example = SOLVED_EXAMPLES[0];
+    const warnings = ["First note.", "Second note.", "Third note.", "Fourth note."];
+    const result = { ...example.result, warnings };
+    render(<ResultsPageContent sessionId={example.id} example={{ ...example, result }} />);
+    expect(screen.queryByText("Third note.")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Show 2 more" }));
+    for (const w of warnings) expect(screen.getByText(w)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Show \d+ more/ })).not.toBeInTheDocument();
+  });
 });

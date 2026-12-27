@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from backend.src.utils.warning_collector import emit_warning
+from backend.src.utils.player_names import possessive, subject
 
 logger = logging.getLogger(__name__)
 
@@ -89,17 +89,6 @@ class Payoff(BaseModel):
         default=None,
         description="Unit for the value (e.g., USD, points)"
     )
-
-    @field_validator("value", mode="before")
-    @classmethod
-    def coerce_value_to_float(cls, v: Any) -> float:
-        """Accept LLM output where value may be null; coerce to 0.0."""
-        if v is None:
-            msg = "Payoff value was null; coerced to 0.0 — this may distort analysis"
-            logger.warning(msg)
-            emit_warning(msg, stage="parsing")
-            return 0.0
-        return float(v)
 
 
 class CountPayoff(BaseModel):
@@ -269,16 +258,19 @@ def _numbers_in_text(text: str) -> set:
     return found
 
 
-def _apply_signal_amounts(sig: "SignalingStructure", actions: Dict[str, List[str]], text: str = "") -> None:
+def _apply_signal_amounts(
+    sig: "SignalingStructure", actions: Dict[str, List[str]], text: str = ""
+) -> Optional[str]:
     """
     "LLM for language, code for math" for signals before a payment: when the parse gives the
     amounts (worth per type, pay per response, message costs), every type x message x response
     payoff is computed here. Hand-written tables mixed up signs and costs. Amounts that don't
-    cover every type and response are ignored, and the listed payoffs stay.
+    cover every type and response are ignored, and the listed payoffs stay. Returns a warning when
+    a message cost is missing.
     """
     amounts = sig.amounts
     if amounts is None:
-        return
+        return None
     type_names = [t.name for t in sig.types]
     messages = list(actions.get(sig.sender) or [])
     responses = list(actions.get(sig.receiver) or [])
@@ -292,21 +284,26 @@ def _apply_signal_amounts(sig: "SignalingStructure", actions: Dict[str, List[str
                              sender=table[(t, r)].sender, receiver=table[(t, r)].receiver)
                 for t in type_names for m in messages for r in responses
             ]
-        return
+        return None
     if (
         not type_names or not messages or not responses
         or any(t not in amounts.worth for t in type_names)
         or any(r not in amounts.response_pay for r in responses)
     ):
-        return
+        return None
     # Worth, pay and costs must be amounts the scenario states: a number found nowhere in the text
     # (a cost the user never gave) would be an invented payoff, so the amounts are not used
     stated = _numbers_in_text(text)
     used = list(amounts.worth.values()) + list(amounts.response_pay.values())
     used += [abs(c.cost) for c in amounts.message_cost]
     if any(v != 0 and abs(v) not in stated for v in used):
-        return
+        return None
     cost = {(c.type, c.message): c.cost for c in amounts.message_cost}
+    # A message without any cost is free. One that has a cost for some types only has a gap.
+    for m in messages:
+        missing = [t for t in type_names if (t, m) not in cost]
+        if missing and len(missing) < len(type_names):
+            return f"The cost of '{m}' for '{missing[0]}' is missing. Add it for an exact answer."
     sig.payoffs = [
         SignalPayoff(
             type=t,
@@ -317,6 +314,9 @@ def _apply_signal_amounts(sig: "SignalingStructure", actions: Dict[str, List[str
         )
         for t in type_names for m in messages for r in responses
     ]
+    if not any(c.cost for c in amounts.message_cost):
+        return "The text gives no cost for any message, so the calculation treats all of them as free."
+    return None
 
 
 def _receiver_ignores_message(sig: "SignalingStructure") -> bool:
@@ -342,6 +342,19 @@ def _player_actions(data: Dict[str, Any]) -> Tuple[List[str], Dict[str, Dict[str
     return ids, canon
 
 
+def _names(data: Dict[str, Any]) -> Dict[str, str]:
+    """Player id -> name, as read by the parse."""
+    names = {}
+    for p in data.get("players") or []:
+        pid, name = (p.get("id"), p.get("label")) if isinstance(p, dict) else (p.id, p.label)
+        names[pid] = name or pid
+    return names
+
+
+def _warn(data: Dict[str, Any], message: str) -> None:
+    data["coercion_warnings"] = list(data.get("coercion_warnings") or []) + [message]
+
+
 def _as_number(value: Any) -> Optional[float]:
     try:
         number = float(value)
@@ -362,8 +375,9 @@ def _apply_payoff_components(data: Dict[str, Any]) -> None:
     ids, canon = _player_actions(data)
     if len(ids) not in (2, 3) or any(not canon[pid] for pid in ids):
         return
-    valid = []
+    valid, unusable = [], []
     for c in components:
+        unusable.append(c)
         if not isinstance(c, dict) or c.get("player") not in canon:
             continue
         amount = _as_number(c.get("amount"))
@@ -379,17 +393,67 @@ def _apply_payoff_components(data: Dict[str, Any]) -> None:
             conditions[pid] = canon[pid][key]
         if conditions is not None:
             valid.append((c["player"], amount, conditions))
+            unusable.pop()
     # Every player needs at least one amount, or the list is partial and the table would be wrong
     if {pid for pid, _, _ in valid} != set(ids):
         return
     unit = next((p.get("unit") for p in data.get("payoffs") or [] if isinstance(p, dict) and p.get("unit")), None)
-    payoffs = []
+    payoffs, without_amount = [], []
     for profile in product(*[list(canon[pid].values()) for pid in ids]):
         chosen = dict(zip(ids, profile))
+        outcome = ", ".join(profile)
         for pid in ids:
-            value = sum(a for who, a, cond in valid if who == pid and all(chosen[k] == v for k, v in cond.items()))
-            payoffs.append({"player": pid, "outcome": ", ".join(profile), "value": value, "unit": unit})
+            matching = [a for who, a, cond in valid if who == pid and all(chosen[k] == v for k, v in cond.items())]
+            if not matching:
+                without_amount.append((pid, outcome))
+            payoffs.append({"player": pid, "outcome": outcome, "value": sum(matching), "unit": unit})
     data["payoffs"] = payoffs
+    if unusable:
+        label = next((c["label"] for c in unusable if isinstance(c, dict) and c.get("label")), None)
+        example = f", such as '{label}'" if label else ""
+        _warn(data, f"{len(unusable)} of the {len(components)} amounts could not be used{example}. "
+                    "Check the payoffs in the reading.")
+    if without_amount:
+        pid, outcome = without_amount[0]
+        rest = len(without_amount) - 1
+        more = f" The same goes for {rest} more payoff{'s' if rest > 1 else ''}." if rest else ""
+        _warn(data, f"The text gives no amount for {subject(_names(data)[pid])} in the case '{outcome}', "
+                    f"so the calculation uses nothing (0).{more}")
+
+
+def _drop_entries_without_numbers(data: Dict[str, Any]) -> None:
+    """
+    One unknown number in a group rule or a signaling table leaves out that entry only. The solver
+    then says how many cases have no payoff, instead of losing the whole table.
+    """
+    for field_name, needed in (("group_payoff_rule", ("value", "total")), ("signaling", ("sender", "receiver"))):
+        structure = data.get(field_name)
+        entries = structure.get("payoffs") if isinstance(structure, dict) else None
+        if isinstance(entries, list):
+            structure["payoffs"] = [
+                e for e in entries
+                if not isinstance(e, dict) or all(_as_number(e.get(k)) is not None for k in needed)
+            ]
+
+
+def _structure_gap(field_name: str, value: Any) -> Optional[str]:
+    """What is missing in a half-filled structure, or None when it held nothing worth mentioning."""
+    if not isinstance(value, dict):
+        return None
+    if field_name == "price_negotiation":
+        limits = {
+            "The highest price the buyer would pay": value.get("buyer_max"),
+            "The lowest price the seller would accept": value.get("seller_min"),
+        }
+        missing = [text for text, number in limits.items() if _as_number(number) is None]
+        return f"{missing[0]} is missing. Add it for an exact answer." if len(missing) == 1 else None
+    if field_name == "signaling":
+        for t in value.get("types") or []:
+            if isinstance(t, dict) and t.get("name") and _as_number(t.get("prior")) is None:
+                return f"The chance of '{t['name']}' is missing. Add it for an exact answer."
+    if value.get("payoffs") or value.get("amounts"):
+        return "Some of the payoffs could not be read. Check the numbers in the reading."
+    return None
 
 
 def _group_size(rule: Dict[str, Any], listed: int) -> int:
@@ -418,16 +482,31 @@ def _apply_group_rule_amounts(data: Dict[str, Any]) -> None:
         return
     counted = first[counted_key]
     other = next(a for k, a in first.items() if k != counted_key)
-    own = _as_number(amounts.get("own_amount", 0)) or 0.0
-    per = _as_number(amounts.get("per_count_amount", 0)) or 0.0
-    bonus = _as_number(amounts.get("threshold_amount", 0)) or 0.0
+    given = {
+        key: _as_number(amounts.get(key))
+        for key in ("own_amount", "per_count_amount", "threshold_amount", "crowd_amount")
+    }
+    own, per, bonus, crowd_amount = (v or 0.0 for v in given.values())
     threshold = amounts.get("threshold")
     threshold = int(threshold) if _as_number(threshold) is not None else None
     if threshold is not None and threshold <= 0:
         threshold = None  # models write 0 for "no threshold"
     crowd = amounts.get("crowd_limit")
     crowd = int(crowd) if _as_number(crowd) is not None and _as_number(crowd) > 0 else None
-    crowd_amount = _as_number(amounts.get("crowd_amount", 0)) or 0.0
+    # A limit without its amount, or a rule without any amount, has a number missing
+    gap = None
+    if threshold is not None and given["threshold_amount"] is None:
+        gap = f"what everybody gets once {threshold} choose '{counted}'"
+    elif crowd is not None and given["crowd_amount"] is None:
+        gap = f"what changes when more than {crowd} choose '{counted}'"
+    elif not any(given.values()):
+        gap = f"what '{counted}' changes for each person"
+    if gap:
+        _warn(data, f"The text does not say {gap}. Add this number for an exact answer.")
+        return
+    if given["own_amount"] is None:
+        _warn(data, f"The text gives no cost or gain for choosing '{counted}' itself, "
+                    "so the calculation uses nothing (0).")
 
     def value(chose_counted: bool, total: int) -> float:
         v = (own if chose_counted else 0.0) + per * total
@@ -564,29 +643,15 @@ class GameContext(BaseModel):
     def normalize_outside_options(cls, v: Any) -> Any:
         """
         Accept LLM output where BATNA (best alternative to negotiated agreement) values
-        may be null or non-numeric strings; coerce null and non-numeric to 0.0.
-
-        Note: Coercion warnings are collected separately via model_validator.
+        may be null or text. Such a value is unknown, so it is left out and never set to 0;
+        detect_coercion_warnings tells the user about it.
         """
         if v is None:
             return None
         if not isinstance(v, dict):
             return v
-        cleaned: Dict[str, float] = {}
-        for k, x in v.items():
-            if x is None:
-                cleaned[k] = 0.0
-            elif isinstance(x, (int, float)):
-                cleaned[k] = float(x)
-            elif isinstance(x, str):
-                try:
-                    cleaned[k] = float(x)
-                except ValueError:
-                    # LLM returned descriptive text instead of a number — treat as unknown
-                    cleaned[k] = 0.0
-            else:
-                cleaned[k] = 0.0
-        return cleaned
+        cleaned = {k: _as_number(x) for k, x in v.items()}
+        return {k: x for k, x in cleaned.items() if x is not None}
 
     @field_validator('players')
     @classmethod
@@ -657,37 +722,19 @@ class GameContext(BaseModel):
     @classmethod
     def detect_coercion_warnings(cls, data: Any) -> Any:
         """
-        Detect BATNA (best alternative to negotiated agreement) values that will be coerced
-        and add warnings to help users understand assumptions made.
+        Tell the user about a BATNA (best alternative to negotiated agreement) given in words.
+        A null needs no warning here: the solvers name a missing value when they need it.
         """
         if not isinstance(data, dict):
             return data
-
-        warnings = list(data.get('coercion_warnings', []))
         outside_options = data.get('outside_options')
-
-        if outside_options is not None and isinstance(outside_options, dict):
+        if isinstance(outside_options, dict):
+            names = _names(data)
             for player_id, value in outside_options.items():
-                if value is None:
-                    warnings.append(
-                        f"BATNA (best alternative if no deal) for {player_id} was null; "
-                        "defaulted to 0.0 — this assumes they have no fallback option"
-                    )
-                elif isinstance(value, str):
-                    try:
-                        float(value)
-                    except ValueError:
-                        warnings.append(
-                            f"BATNA (best alternative if no deal) for {player_id} was '{value}' "
-                            "(non-numeric); defaulted to 0.0 — specify a number for accurate analysis"
-                        )
-                elif not isinstance(value, (int, float)):
-                    warnings.append(
-                        f"BATNA (best alternative if no deal) for {player_id} had invalid type; "
-                        "defaulted to 0.0"
-                    )
-
-        data['coercion_warnings'] = warnings
+                if value is not None and _as_number(value) is None:
+                    who = possessive(names.get(player_id, player_id), start=True)
+                    _warn(data, f"{who} alternative to an agreement ('{value}') is not a number, "
+                                "so it was left out.")
         return data
 
     @model_validator(mode='before')
@@ -716,7 +763,9 @@ class GameContext(BaseModel):
         sig = self.signaling
         if sig is None:
             return self
-        _apply_signal_amounts(sig, self.actions or {}, self.raw_scenario)
+        note = _apply_signal_amounts(sig, self.actions or {}, self.raw_scenario)
+        if note:
+            self.coercion_warnings = list(self.coercion_warnings) + [note]
         if not _receiver_ignores_message(sig):
             # The message can't change who the sender really is, so the receiver's payoff for a
             # (type, response) must be the same whatever was said. A table that breaks this was
@@ -746,28 +795,25 @@ class GameContext(BaseModel):
     def drop_symbolic_payoffs(cls, data: Any) -> Any:
         """
         When the scenario gives no number for an outcome (an unknown offer "x"), some models write
-        a symbol or formula ("x", "1000 - x") as the value. Such a payoff is dropped with a warning,
-        so one unknown amount neither fails the whole parse nor turns into an invented number.
+        a symbol or formula ("x", "1000 - x") or null as the value. Such a payoff is dropped with a
+        warning, so one unknown amount neither fails the whole parse nor turns into an invented number.
         """
         if not isinstance(data, dict) or not isinstance(data.get('payoffs'), list):
             return data
         kept, dropped = [], []
         for p in data['payoffs']:
-            value = p.get('value') if isinstance(p, dict) else None
-            if isinstance(value, str):
-                try:
-                    float(value)
-                except ValueError:
-                    dropped.append(p)
-                    continue
-            kept.append(p)
+            if isinstance(p, dict) and 'value' in p and _as_number(p['value']) is None:
+                dropped.append(p)
+            else:
+                kept.append(p)
         if dropped:
-            examples = ", ".join(f"'{p['value']}'" for p in dropped[:3])
-            msg = (f"Ignored {len(dropped)} payoff(s) that were not numbers ({examples}); "
-                   "state amounts as numbers for a full analysis")
+            examples = ", ".join(f"'{p['value']}'" for p in dropped[:3] if p['value'] is not None)
+            what = "1 payoff that was not a number" if len(dropped) == 1 else (
+                f"{len(dropped)} payoffs that were not numbers")
+            msg = f"Left out {what}{f' ({examples})' if examples else ''}. State amounts as numbers for a full analysis."
             logger.info(msg)
             data['payoffs'] = kept
-            data['coercion_warnings'] = list(data.get('coercion_warnings', [])) + [msg]
+            _warn(data, msg)
         return data
 
     @model_validator(mode='before')
@@ -776,10 +822,12 @@ class GameContext(BaseModel):
         """
         The optional structures (group payoff rule, price limits, signaling types) are extras
         on top of the core parse; the LLM sometimes fills them halfway (e.g. a buyer of null).
-        An incomplete one is dropped so it can never make the whole parse fail.
+        An incomplete one is dropped so it can never make the whole parse fail. When it held
+        numbers, the user is told what is missing.
         """
         if not isinstance(data, dict):
             return data
+        _drop_entries_without_numbers(data)
         for field_name, model in (
             ("group_payoff_rule", GroupPayoffRule),
             ("price_negotiation", PriceNegotiation),
@@ -792,6 +840,9 @@ class GameContext(BaseModel):
                 model.model_validate(value)
             except Exception as e:
                 logger.info("Dropping incomplete %s from parse: %s", field_name, str(e).splitlines()[0])
+                gap = _structure_gap(field_name, value)
+                if gap:
+                    _warn(data, gap)
                 data[field_name] = None
         return data
 

@@ -306,10 +306,8 @@ export function PayoffMatrix({
                 const d1 = eqPayoffs && p1 !== null ? p1 - eqPayoffs.p1 : null;
                 const d2 = eqPayoffs && p2 !== null ? p2 - eqPayoffs.p2 : null;
                 const showDeviation = !multipleMarks && !isEq && (d1 !== null || d2 !== null) && (d1 !== 0 || d2 !== 0);
-                const p1Val = p1 ?? 0;
-                const p2Val = p2 ?? 0;
-                const isPositiveVsEq = eqPayoffs && (p1Val > eqPayoffs.p1 || p2Val > eqPayoffs.p2);
-                const isNegativeVsEq = eqPayoffs && !isEq && (p1Val < eqPayoffs.p1 || p2Val < eqPayoffs.p2);
+                const isPositiveVsEq = eqPayoffs && ((d1 ?? 0) > 0 || (d2 ?? 0) > 0);
+                const isNegativeVsEq = eqPayoffs && !isEq && ((d1 ?? 0) < 0 || (d2 ?? 0) < 0);
 
                 // Collect all numeric payoffs
                 const payoffEntries = Object.entries(cell).filter(

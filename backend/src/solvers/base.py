@@ -17,6 +17,11 @@ from backend.src.models.game import (
 )
 
 
+# Every solver message about a number the user did not give ends with a request that contains this.
+# The API shows such a message as it is, because it names what to add.
+ASKS_FOR_NUMBERS = "for an exact answer"
+
+
 @dataclass
 class SolverMetadata:
     """
@@ -64,6 +69,12 @@ class SolverResult:
     warnings: List[str] = field(default_factory=list)
     error_message: Optional[str] = None
     metadata: Optional[SolverMetadata] = None
+
+
+def is_estimate(result: Optional[SolverResult]) -> bool:
+    """True when the answer is an estimate by the language model and not calculated."""
+    metadata = result.metadata if result else None
+    return metadata is not None and metadata.solver_type == "llm_fallback"
 
 
 class SolverBase(ABC):

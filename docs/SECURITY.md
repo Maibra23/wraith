@@ -9,7 +9,7 @@ This page describes what the code does today, including what is missing. The liv
 3. The backend keeps the result in memory for 60 minutes so that the results page can be reopened. It is not written to a database, and a restart clears it.
 4. The browser keeps recent results in its session storage until the tab is closed.
 
-What Hugging Face and DeepInfra store is decided by their terms, not by this project. **Leave out names and other personal details.** The text box says the same.
+What Hugging Face and DeepInfra store is decided by their terms, not by this project. **Leave out names and other personal details.**
 
 While a result is kept, anyone who has its link can read it. The link contains a random UUID.
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import time
 from typing import Any, Dict, List, Optional, Set
 
@@ -20,6 +21,7 @@ from backend.src.models.game import (
     EquilibriumResult,
     GameContext,
 )
+from backend.src.solvers.auction import bidder_count
 from backend.src.solvers.base import SolverResult
 
 logger = logging.getLogger(__name__)
@@ -160,6 +162,30 @@ _AUCTION_SCHEMA: Dict[str, Any] = {
 }
 
 
+def _number(value: Any) -> Optional[float]:
+    """A finite number from the model's answer, or None for a missing, null or worded value."""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def _numbers(values: Any) -> Dict[str, float]:
+    """The entries of the model's answer that hold a number. A missing one is left out, never set to 0."""
+    items = values.items() if isinstance(values, dict) else ()
+    return {str(k): n for k, v in items if (n := _number(v)) is not None}
+
+
+def _failed(solver_name: str, message: str, t0: float) -> SolverResult:
+    return SolverResult(
+        success=False,
+        solver_name=solver_name,
+        error_message=message,
+        computation_time_ms=(time.perf_counter() - t0) * 1000,
+    )
+
+
 def _format_context(context: GameContext) -> str:
     """Serialize GameContext to a compact text block for the LLM prompt."""
     lines = [f"Scenario: {context.raw_scenario or '(none)'}"]
@@ -196,7 +222,7 @@ def _build_bargaining_prompt(context: GameContext, game_type: GameType) -> str:
 
 INSTRUCTIONS:
 1. Identify the disagreement point (BATNA) for each player.
-   - If "walks away with nothing" or no mention of alternative, BATNA = 0.
+   - If "walks away with nothing", BATNA = 0. If the text mentions no alternative, use 0 and say so in the reasoning.
    - If "current job pays $X" or "can get $X elsewhere", BATNA = X.
 2. Compute the total surplus available for division.
 3. Apply the Nash Bargaining Solution: each player gets BATNA + share of surplus
@@ -345,7 +371,7 @@ Return JSON with:
 
 def _build_auction_prompt(context: GameContext, game_type: GameType) -> str:
     ctx_text = _format_context(context)
-    n = len(context.players)
+    n = bidder_count(context)
     return f"""You are a game theory expert. Solve this {game_type.value} auction.
 
 {ctx_text}
@@ -425,12 +451,22 @@ class LLMSolver:
         p1_id = context.players[0].id if context.players else "player_1"
         p2_id = context.players[1].id if len(context.players) > 1 else "player_2"
 
-        p1_share = float(raw.get("player_1_share", 0))
-        p2_share = float(raw.get("player_2_share", 0))
-        p1_batna = float(raw.get("player_1_batna", 0))
-        p2_batna = float(raw.get("player_2_batna", 0))
-        total_surplus = float(raw.get("total_surplus", p1_share + p2_share - p1_batna - p2_batna))
-        p1_power = float(raw.get("player_1_power", 0.5))
+        p1_share, p2_share, p1_batna, p2_batna = (
+            _number(raw.get(key))
+            for key in ("player_1_share", "player_2_share", "player_1_batna", "player_2_batna")
+        )
+        if None in (p1_share, p2_share, p1_batna, p2_batna):
+            return _failed(
+                "LLM Solver (Bargaining)",
+                "The estimate left out what a side gets with or without a deal.", t0,
+            )
+        gain = p1_share + p2_share - p1_batna - p2_batna
+        total_surplus = _number(raw.get("total_surplus"))
+        if total_surplus is None:
+            total_surplus = gain
+        p1_power = _number(raw.get("player_1_power"))
+        if p1_power is None:
+            p1_power = min(1.0, max(0.0, (p1_share - p1_batna) / gain)) if gain > 0 else 0.5
         deal_reached = bool(raw.get("deal_reached", True))
 
         bargaining = BargainingSolution(
@@ -467,9 +503,11 @@ class LLMSolver:
             system_prompt="You are a game theory solver. Return only valid JSON.",
             temperature=0.2,
         )
-        strategies = raw.get("strategies", {})
-        payoffs_raw = raw.get("payoffs", {})
-        payoffs = {k: float(v) for k, v in payoffs_raw.items()}
+        solver_name = "LLM Solver (Signaling)" if signaling else "LLM Solver (Sequential)"
+        strategies = raw.get("strategies") or {}
+        payoffs = _numbers(raw.get("payoffs"))
+        if not strategies:
+            return _failed(solver_name, "LLM produced no equilibrium strategies.", t0)
         eq_type = raw.get("equilibrium_type", "perfect_bayesian" if signaling else "subgame_perfect")
         is_pure = raw.get("is_pure_strategy", True)
 
@@ -488,7 +526,7 @@ class LLMSolver:
         return SolverResult(
             success=True,
             equilibrium=equilibrium,
-            solver_name="LLM Solver (Signaling)" if signaling else "LLM Solver (Sequential)",
+            solver_name=solver_name,
             computation_time_ms=elapsed,
             warnings=warnings,
         )
@@ -503,15 +541,10 @@ class LLMSolver:
             system_prompt="You are a game theory solver. Return only valid JSON.",
             temperature=0.2,
         )
-        strategies = raw.get("strategies", {})
-        payoffs = {k: float(v) for k, v in raw.get("payoffs", {}).items()}
+        strategies = raw.get("strategies") or {}
+        payoffs = _numbers(raw.get("payoffs"))
         if not strategies:
-            return SolverResult(
-                success=False,
-                solver_name="LLM Solver (N-player)",
-                error_message="LLM produced no equilibrium strategies.",
-                computation_time_ms=(time.perf_counter() - t0) * 1000,
-            )
+            return _failed("LLM Solver (N-player)", "LLM produced no equilibrium strategies.", t0)
 
         equilibrium = EquilibriumResult(
             equilibrium_type=raw.get("equilibrium_type", "nash_equilibrium"),
@@ -543,19 +576,11 @@ class LLMSolver:
             system_prompt="You are a game theory solver. Return only valid JSON.",
             temperature=0.2,
         )
-        allocations_raw = raw.get("allocations", {})
-        allocations = {k: float(v) for k, v in allocations_raw.items()}
-        grand_value = float(raw.get("grand_coalition_value", sum(allocations.values())))
-
-        if not allocations:
-            return SolverResult(
-                success=False,
-                solver_name="LLM Solver (Cooperative)",
-                error_message="LLM produced empty Shapley allocations.",
-                computation_time_ms=(time.perf_counter() - t0) * 1000,
-            )
-
+        allocations = _numbers(raw.get("allocations"))
         player_ids = [p.id for p in context.players]
+        if not allocations:
+            return _failed("LLM Solver (Cooperative)", "LLM produced empty Shapley allocations.", t0)
+
         strategies = {p: "Shapley allocation" for p in player_ids}
         equilibrium = EquilibriumResult(
             equilibrium_type="shapley_value",
@@ -586,9 +611,10 @@ class LLMSolver:
             system_prompt="You are a game theory solver. Return only valid JSON.",
             temperature=0.2,
         )
-        strategies = raw.get("strategies", {})
-        payoffs_raw = raw.get("payoffs", {})
-        payoffs = {k: float(v) for k, v in payoffs_raw.items()}
+        strategies = raw.get("strategies") or {}
+        payoffs = _numbers(raw.get("payoffs"))
+        if not strategies:
+            return _failed("LLM Solver (Auction)", "LLM produced no bids.", t0)
         eq_type = raw.get("equilibrium_type", "bayesian_nash")
 
         equilibrium = EquilibriumResult(

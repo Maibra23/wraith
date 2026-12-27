@@ -219,7 +219,9 @@ export function renderVisualization(
         // Grouped bars: one bar per series for each label
         const chartData = labels.map((label: string, i: number) => {
           const row: { name: string; [key: string]: string | number } = { name: label };
-          series.forEach((s, k) => { row[`s${k}`] = s.values[i] ?? 0; });
+          series.forEach((s, k) => {
+            if (typeof s.values[i] === "number") row[`s${k}`] = s.values[i]; // no bar for a missing value
+          });
           return row;
         });
         const colors = printMode ? ["#3b82f6", "#f59e0b", "#22c55e", "#a855f7"] : seriesColors();
@@ -231,10 +233,9 @@ export function renderVisualization(
           />
         );
       }
-      const chartData = labels.map((label: string, i: number) => ({
-        name: label,
-        value: values![i] ?? 0,
-      }));
+      const chartData = labels
+        .map((label: string, i: number) => ({ name: label, value: values![i] }))
+        .filter((bar) => typeof bar.value === "number");
       return (
         <LazyPayoffChart
           data={chartData}

@@ -15,6 +15,7 @@ from typing import Dict, List, Tuple, Union
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext
 from backend.src.solvers.base import SolverBase, SolverResult
+from backend.src.utils.formatting import format_share
 
 
 @dataclass
@@ -116,7 +117,7 @@ def complete_info_all_pay(valuations: Dict[str, float]) -> Tuple[Dict[str, float
         stay_out = 1 - v2 / v1
         bids[second] = (v2 / v1) * v2 / 2
         labels[second] = (
-            f"bid 0 with probability {stay_out:.0%}, otherwise uniformly between 0 and {v2:,.2f}"
+            f"bid 0 with probability {format_share(stay_out)}, otherwise uniformly between 0 and {v2:,.2f}"
         )
         payoffs[top] = v1 - v2
     else:
@@ -218,11 +219,40 @@ def outside_option_is_value(
     return is_auction and not any(p.player == player_id and p.value > 0 for p in context.payoffs)
 
 
+_NUMBER_WORDS = {
+    word: n for n, word in enumerate(
+        "two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+        "sixteen seventeen eighteen nineteen twenty".split(), start=2)
+}
+_BIDDER_COUNT = re.compile(
+    rf"(?<![$\d.,])\b(\d{{1,3}}|{'|'.join(_NUMBER_WORDS)})\s+((?:(?!of\b)[a-z-]+\s+){{0,2}}?)"
+    r"(bidders|buyers|participants|contestants|competitors|rivals|others)\b"
+    rf"|\b(\d{{1,3}}|{'|'.join(_NUMBER_WORDS)})\s+of\s+us\b",
+    re.I,
+)
+_BESIDES_YOU = re.compile(r"\b(other|others|rival|rivals|competing|competitors|more|additional)\b", re.I)
+
+
+def bidder_count(context: GameContext) -> int:
+    """
+    How many people bid: the number in the text ("10 bidders", "4 other buyers") when it is larger
+    than the number of listed players, because the reading often lists only a few of them.
+    """
+    counts = [len(context.players)]
+    for m in _BIDDER_COUNT.finditer(context.raw_scenario or ""):
+        word = (m.group(1) or m.group(4)).lower()
+        n = _NUMBER_WORDS.get(word) or int(word)
+        besides_you = bool(m.group(3)) and _BESIDES_YOU.search(f"{m.group(2)}{m.group(3)}")
+        counts.append(n + 1 if besides_you else n)
+    return max(counts)
+
+
 def uses_complete_information(context: GameContext, valuations: Dict[str, float]) -> bool:
     """True when every bidder's value is known and the scenario is complete-information."""
     return (
         (context.information or "").lower() == "complete"
         and len(context.players) >= 2
+        and bidder_count(context) == len(context.players)
         and all(p.id in valuations for p in context.players)
     )
 
@@ -327,10 +357,30 @@ class AuctionSolver(SolverBase):
                 success=False,
                 solver_name=self.name,
                 computation_time_ms=(time.perf_counter() - t0) * 1000.0,
-                error_message="No bidder valuations were found in the scenario.",
+                error_message=(
+                    "No bidder's value was found. Say how much the item is worth to you or to the others "
+                    "for an exact answer."
+                ),
             )
         warnings: List[str] = []
         complete = uses_complete_information(context, setup.valuations)
+        if game_type == GameType.ALL_PAY_AUCTION and not complete and len(setup.valuations) < 2:
+            # The bid falls quickly as the possible values of the others rise; assuming that
+            # nobody can value the prize more would invent the number that decides the answer
+            return SolverResult(
+                success=False,
+                solver_name=self.name,
+                computation_time_ms=(time.perf_counter() - t0) * 1000.0,
+                error_message=(
+                    "When everybody pays their bid, the best bid depends on what the prize is worth to "
+                    "the others. Add that value for an exact answer."
+                ),
+            )
+        if setup.num_bidders > len(context.players) and game_type != GameType.SECOND_PRICE_AUCTION:
+            warnings.append(
+                f"The text mentions {setup.num_bidders} bidders, so the bids are calculated for "
+                f"{setup.num_bidders}, although only {len(context.players)} are listed."
+            )
         strategies: Dict[str, str] = {}
         stability = ""
         if game_type == GameType.SECOND_PRICE_AUCTION:
@@ -412,5 +462,5 @@ class AuctionSolver(SolverBase):
         return AuctionSetup(
             valuations=extract_valuations(context),
             auction_type=self._TYPE_MAP.get(game_type, "first_price"),
-            num_bidders=len(context.players),
+            num_bidders=bidder_count(context),
         )

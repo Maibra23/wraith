@@ -22,7 +22,7 @@ interface ReadingPanelProps {
 type Draft = Record<string, string>;
 
 function toDraft(entries: ReadingEntry[]): Draft {
-  return Object.fromEntries(entries.map((e) => [e.id, String(e.value)]));
+  return Object.fromEntries(entries.map((e) => [e.id, e.value === null ? "" : String(e.value)]));
 }
 
 /** Parse a typed number; accepts "1,200", "$40", "-4", "1.5". */
@@ -33,6 +33,9 @@ export function parseDraftNumber(text: string): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+/** A missing number that is still an empty box. */
+const isUnfilled = (text: string, original: number | null) => original === null && text.trim() === "";
+
 const countNumbers = (n: number) => `${n} number${n === 1 ? "" : "s"}`;
 
 /** What the header claims about the numbers. It says "from your text" only about numbers recorded as such. */
@@ -41,15 +44,17 @@ export function readingSummary(entries: ReadingEntry[]): string {
   const text = count("text");
   const inferred = count("inferred");
   const changed = count("changed");
-  if (text + inferred + changed < entries.length) return `${countNumbers(entries.length)} used for the answer`;
+  const missing = count("missing");
+  if (text + inferred + changed + missing < entries.length) return `${countNumbers(entries.length)} used for the answer`;
   const parts: string[] = [];
   if (text > 0) parts.push(`${countNumbers(text)} taken from your text`);
   if (inferred > 0) parts.push(text > 0 ? `${inferred} inferred` : `${countNumbers(inferred)} inferred from your description`);
   if (changed > 0) parts.push(parts.length > 0 ? `${changed} changed by you` : `${countNumbers(changed)} changed by you`);
+  if (missing > 0) parts.push(parts.length > 0 ? `${missing} missing` : `${countNumbers(missing)} missing`);
   return parts.join(", ");
 }
 
-const SOURCE_NOTES: Record<string, string> = { inferred: "inferred", changed: "changed by you" };
+const SOURCE_NOTES: Record<string, string> = { inferred: "inferred", changed: "changed by you", missing: "missing" };
 
 function NumberCell({
   id,
@@ -63,7 +68,7 @@ function NumberCell({
 }: {
   id: string;
   value: string;
-  original: number;
+  original: number | null;
   onChange: (id: string, value: string) => void;
   label: string;
   source: ReadingEntry["source"];
@@ -73,13 +78,14 @@ function NumberCell({
   const noteId = React.useId();
   const parsed = parseDraftNumber(value);
   const changed = parsed !== null && parsed !== original;
+  const invalid = parsed === null && !isUnfilled(value, original);
   const note = source ? SOURCE_NOTES[source] : undefined;
   return (
     <span className="inline-flex flex-col items-center gap-0.5">
       <input
         aria-label={label}
         aria-describedby={note ? noteId : undefined}
-        aria-invalid={parsed === null}
+        aria-invalid={invalid}
         inputMode="decimal"
         value={value}
         disabled={disabled}
@@ -88,8 +94,8 @@ function NumberCell({
         className={cn(
           "w-24 rounded-md border bg-background px-1 py-1 text-center font-mono text-sm tabular-nums max-sm:[td_&]:w-16",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          source === "inferred" && "border-dashed",
-          parsed === null ? "border-destructive" : changed ? "border-warning/70 text-warning" : "border-line-strong"
+          (source === "inferred" || source === "missing") && "border-dashed",
+          invalid ? "border-destructive" : changed ? "border-warning/70 text-warning" : "border-line-strong"
         )}
       />
       {note && (
@@ -106,7 +112,8 @@ function NumberCell({
  * corrected here; the game is then re-solved and re-checked without another AI call.
  */
 export function ReadingPanel({ reading, onCorrect, isCorrecting = false, edited, className }: ReadingPanelProps) {
-  const [open, setOpen] = React.useState(false);
+  const missingCount = reading.entries.filter((e) => e.source === "missing").length;
+  const [open, setOpen] = React.useState(missingCount > 0);
   const [draft, setDraft] = React.useState<Draft>(() => toDraft(reading.entries));
   React.useEffect(() => setDraft(toDraft(reading.entries)), [reading]);
 
@@ -120,7 +127,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting = false, edited,
   let invalid = false;
   for (const e of reading.entries) {
     const n = parseDraftNumber(draft[e.id] ?? "");
-    if (n === null) invalid = true;
+    if (n === null) invalid ||= !isUnfilled(draft[e.id] ?? "", e.value);
     else if (n !== e.value) changes[e.id] = n;
   }
   const changeCount = Object.keys(changes).length;
@@ -154,7 +161,9 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting = false, edited,
       {open && (
         <div className="space-y-5 border-t border-line px-5 py-4">
           <p className="text-sm text-foreground-muted">
-            The answer is computed from these numbers.
+            {missingCount === 0
+              ? "The answer is computed from these numbers."
+              : `Your text does not give ${missingCount === 1 ? "one number" : `${missingCount} numbers`} needed for an exact answer, so the answer above is an AI estimate. Fill in the empty ${missingCount === 1 ? "box" : "boxes"} and re-solve to replace it with a calculated one.`}
             {reading.entries.some((e) => e.source === "inferred") &&
               " The ones marked inferred are not written in your text. They were worked out or chosen from your description, so check those first."}{" "}
             {onCorrect &&
@@ -193,7 +202,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting = false, edited,
                             <NumberCell
                               id={cell.p1}
                               value={draft[cell.p1] ?? ""}
-                              original={byId[cell.p1]?.value ?? 0}
+                              original={byId[cell.p1]?.value ?? null}
                               source={byId[cell.p1]?.source}
                               onChange={setValue}
                               disabled={isCorrecting}
@@ -204,7 +213,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting = false, edited,
                             <NumberCell
                               id={cell.p2}
                               value={draft[cell.p2] ?? ""}
-                              original={byId[cell.p2]?.value ?? 0}
+                              original={byId[cell.p2]?.value ?? null}
                               source={byId[cell.p2]?.source}
                               onChange={setValue}
                               disabled={isCorrecting}
@@ -260,7 +269,9 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting = false, edited,
               )}
               {invalid && <span className="text-xs text-destructive">Enter a number in every box.</span>}
               {!invalid && changeCount === 0 && (
-                <span className="text-xs text-foreground-muted">Edit any number to re-solve.</span>
+                <span className="text-xs text-foreground-muted">
+                  {missingCount > 0 ? "Fill in the missing numbers to re-solve." : "Edit any number to re-solve."}
+                </span>
               )}
             </div>
           )}
