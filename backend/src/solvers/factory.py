@@ -15,7 +15,7 @@ from backend.src.game_theory.definitions import GameType, Timing, get_game_chara
 from backend.src.models.game import GameContext
 from backend.src.solvers.auction import AuctionSolver
 from backend.src.solvers.bargaining import BargainingSolver
-from backend.src.solvers.base import SolverBase, SolverResult
+from backend.src.solvers.base import ASKS_FOR_NUMBERS, SolverBase, SolverResult
 from backend.src.solvers.cooperative import CooperativeSolver
 from backend.src.solvers.extensive import ExtensiveFormSolver
 from backend.src.solvers.matrix import MatrixGameSolver
@@ -23,6 +23,7 @@ from backend.src.solvers.nplayer import NPlayerGameSolver
 from backend.src.solvers.signaling import SignalingSolver
 from backend.src.solvers.validation_rules import is_valid_result
 from backend.src.solvers.zero_sum import ZeroSumSolver
+from backend.src.utils.player_names import subject
 
 if TYPE_CHECKING:
     from backend.src.solvers.llm_solver import LLMSolver
@@ -36,8 +37,7 @@ _FALLBACK_ROUTING: Dict[GameType, tuple] = {
     # Repeated games can be analyzed as single-round matrix games
     GameType.REPEATED_PRISONERS_DILEMMA: (
         "matrix",
-        "Repeated play is analyzed from the single-round payoffs: the one-round equilibrium "
-        "plus the cooperation that repetition can sustain (folk theorem, grim trigger)."
+        "Repeated play is analyzed from the payoffs of a single round."
     ),
     GameType.GRIM_TRIGGER: (
         "matrix",
@@ -49,8 +49,7 @@ _FALLBACK_ROUTING: Dict[GameType, tuple] = {
     ),
     GameType.FORGIVING_TIT_FOR_TAT: (
         "matrix",
-        "Forgiving tit-for-tat is analyzed using the underlying stage game payoffs "
-        "(approximated by tit-for-tat's cooperation threshold)."
+        "Forgiving tit-for-tat is analyzed using the underlying stage game payoffs."
     ),
     # Multi-player games can use matrix solver for 2-player versions
     GameType.PUBLIC_GOODS: (
@@ -208,14 +207,6 @@ class SolverFactory:
                 )
             # Add fallback warning
             warnings.append(message)
-            # When matrix solver is used as fallback (e.g. tit_for_tat, public_goods),
-            # ensure context has actions so validate_context passes and canonical matrix can be built.
-            if (
-                game_type not in solver.supported_game_types
-                and len(context.players) == 2
-                and (not context.actions or any(not context.actions.get(p.id) for p in context.players))
-            ):
-                context.actions = {p.id: ["Action 1", "Action 2"] for p in context.players}
 
         result = solver.solve(context, game_type)
 
@@ -314,6 +305,9 @@ class HybridSolverFactory:
                 ),
             )
         else:
+            if ASKS_FOR_NUMBERS in (result.error_message or ""):
+                # The user can fix a missing number, unlike a failed estimate
+                llm_result.error_message = result.error_message
             llm_result.metadata = SolverMetadata(
                 solver_type="llm_fallback",
                 verified=False,
@@ -339,8 +333,8 @@ class HybridSolverFactory:
             bs = result.bargaining_solution
             # Check individual rationality: split >= BATNA
             for pid, share in bs.equilibrium_split.items():
-                batna = bs.reservation_values.get(pid, 0)
-                if share < batna - 0.01:
+                batna = bs.reservation_values.get(pid)
+                if batna is not None and share < batna - 0.01:
                     errors.append(f"{pid} share {share} < BATNA {batna}")
 
             # Check efficiency: sum of shares should use full surplus
@@ -351,13 +345,12 @@ class HybridSolverFactory:
                 errors.append(f"Surplus mismatch: shares={total_share}, expected={expected_total}")
 
         # Verify equilibrium (Shapley, etc.)
-        if result.equilibrium and result.equilibrium.payoffs:
+        if result.equilibrium:
             payoffs = result.equilibrium.payoffs
             # Check all players have payoffs
-            player_ids = [p.id for p in context.players]
-            missing = [p for p in player_ids if p not in payoffs]
+            missing = [subject(p.label or p.id) for p in context.players if p.id not in payoffs]
             if missing:
-                errors.append(f"Missing payoffs for: {missing}")
+                errors.append(f"The estimate gives no payoff for {' and '.join(missing)}")
 
             # Check no negative payoffs (for most games)
             if game_type.value not in [

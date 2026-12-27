@@ -220,6 +220,7 @@ export function ResultsPageContent({ sessionId, example }: ResultsPageContentPro
   const [highlightRecommendation, setHighlightRecommendation] = React.useState(false);
   const [highlightedEquilibrium, setHighlightedEquilibrium] = React.useState<EquilibriumResult | null>(null);
   const [warningsDismissed, setWarningsDismissed] = React.useState(false);
+  const [allWarnings, setAllWarnings] = React.useState(false);
   const reducedMotion = useReducedMotion();
 
   // Track previous equilibrium for comparison overlay
@@ -455,10 +456,20 @@ export function ResultsPageContent({ sessionId, example }: ResultsPageContentPro
                 <div className="flex-1 min-w-0">
                   <h2 className="text-sm font-semibold text-warning mb-1">Analysis Warnings</h2>
                   <ul className="space-y-1 text-sm text-foreground-muted">
-                    {warnings.slice(0, 2).map((w, i) => (
+                    {warnings.slice(0, allWarnings ? undefined : 2).map((w, i) => (
                       <li key={i}>{w}</li>
                     ))}
-                    {warnings.length > 2 && <li className="text-warning">+{warnings.length - 2} more</li>}
+                    {warnings.length > 2 && !allWarnings && (
+                      <li>
+                        <button
+                          type="button"
+                          onClick={() => setAllWarnings(true)}
+                          className="focus-ring rounded-sm text-warning underline underline-offset-4"
+                        >
+                          Show {warnings.length - 2} more
+                        </button>
+                      </li>
+                    )}
                   </ul>
                 </div>
                 <button

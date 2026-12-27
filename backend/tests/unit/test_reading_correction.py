@@ -40,6 +40,7 @@ def _session(store, context_dict, game_type="chicken"):
     context = GameContext.model_validate(context_dict)
     previous = AnalysisResult(session_id="11111111-1111-4111-8111-111111111111", success=True)
     previous.game_context = context
+    previous.original_game_context = context.model_copy(deep=True)
     previous.classification = GameClassification(
         primary_classification=game_type, confidence=0.85, reasoning="read", alternative_classifications=[],
     )
@@ -116,9 +117,102 @@ def test_unknown_entries_and_unsolvable_corrections_are_reported():
 
 def test_solver_notes_reach_the_user_after_a_correction():
     store = SessionStore()
-    sid = _session(store, dict(PARKING, payoffs=PARKING["payoffs"][:6]), game_type="prisoners_dilemma")
+    stray = {"player": "player_1", "outcome": "Leave the city", "value": 3}
+    sid = _session(store, dict(PARKING, payoffs=PARKING["payoffs"] + [stray]), game_type="prisoners_dilemma")
     result = asyncio.run(_analyzer(store).correct_reading(sid, {"P0": -5}))
-    assert any("missing" in w and "0.0" in w for w in result.warnings), result.warnings
+    assert result.success, result.error_message
+    assert any("Leave the city" in w for w in result.warnings), result.warnings
+
+
+def _estimate(context_dict, game_type):
+    """The reading shown next to an AI estimate, which is what a game with missing numbers gets."""
+    return build_reading(GameContext.model_validate(context_dict), game_type=game_type, solved_exactly=False)
+
+
+def test_a_missing_payoff_is_never_filled_in():
+    store = SessionStore()
+    sid = _session(store, dict(PARKING, payoffs=PARKING["payoffs"][:7]), game_type="prisoners_dilemma")
+    result = asyncio.run(_analyzer(store).correct_reading(sid, {"P0": -5}))
+    assert not result.success and result.solution is None
+    assert "City" in result.error_message and "for an exact answer" in result.error_message
+
+
+def test_missing_payoffs_get_empty_boxes_that_lead_to_an_exact_answer():
+    partial = dict(PARKING, payoffs=PARKING["payoffs"][:6])
+    reading = _estimate(partial, "chicken")
+    missing = [e for e in reading.entries if e.source == "missing"]
+    assert [(e.id, e.value, e.label) for e in missing] == [
+        ("M0-1-1", None, "Driver when: Evade, Don't check"), ("M1-1-1", None, "City when: Evade, Don't check"),
+    ]
+    assert (reading.matrix.cells[1][1].p1, reading.matrix.cells[1][1].p2) == ("M0-1-1", "M1-1-1")
+
+    store = SessionStore()
+    sid = _session(store, partial)
+    result = asyncio.run(_analyzer(store).correct_reading(sid, {"P1": -4, "M0-1-1": 0, "M1-1-1": 0}))
+    assert result.success, result.error_message
+    assert abs(result.solution.equilibrium.mixed_strategy["player_1"]["Pay"] - 0.75) < 1e-6
+    after = asyncio.run(_format_response(result)).reading
+    assert {e.id for e in after.entries if e.source == "changed"} == {"P1", "P6", "P7"}
+    assert not [e for e in after.entries if e.source == "missing"]
+
+
+def test_missing_walk_away_values_and_half_a_deal_can_be_filled_in():
+    deal = {
+        "raw_scenario": "Ana and Ben split $100.",
+        "players": [{"id": "player_1", "label": "Ana"}, {"id": "player_2", "label": "Ben"}],
+        "actions": {"player_1": ["Agree"], "player_2": ["Agree"]},
+        "payoffs": [
+            {"player": "player_1", "outcome": "Ana gets everything", "value": 100},
+            {"player": "player_2", "outcome": "Ben gets everything", "value": 100},
+        ],
+        "outside_options": {"player_1": 10},
+        "timing": "simultaneous", "information": "complete", "confidence": 0.9,
+    }
+    missing = [e for e in _estimate(deal, "nash_bargaining").entries if e.source == "missing"]
+    assert [(e.id, e.label) for e in missing] == [
+        ("H0", "Ben when: Ana gets everything"), ("H1", "Ana when: Ben gets everything"), ("O:player_2", "Ben"),
+    ]
+    store = SessionStore()
+    analyzer = _analyzer(store)
+    half = asyncio.run(analyzer.correct_reading(_session(store, deal, "nash_bargaining"), {"O:player_2": 30}))
+    assert not half.success and 'The payoff of Ben for "Ana gets everything" is missing' in half.error_message
+    result = asyncio.run(analyzer.correct_reading(
+        _session(store, deal, "nash_bargaining"), {"O:player_2": 30, "H0": 0, "H1": 0}))
+    assert result.success, result.error_message
+    split = result.solution.bargaining_solution.equilibrium_split
+    assert abs(split["player_1"] - 40) < 1e-6 and abs(split["player_2"] - 60) < 1e-6
+
+
+def test_missing_group_values_can_be_filled_in():
+    names = ["Ana", "Ben", "Cem"]
+    ids = [f"player_{i}" for i in (1, 2, 3)]
+    game = {
+        "raw_scenario": "Three shops can work together.",
+        "players": [{"id": i, "label": n} for i, n in zip(ids, names)],
+        "actions": {i: ["Join", "Stay out"] for i in ids},
+        "payoffs": [{"player": i, "outcome": n, "value": 0} for i, n in zip(ids, names)] + [
+            {"player": "player_1", "outcome": "Ana, Ben", "value": 60},
+            {"player": "player_1", "outcome": "Ana, Cem", "value": 60},
+            {"player": "player_1", "outcome": "Ana, Ben, Cem", "value": 90},
+        ],
+        "timing": "simultaneous", "information": "complete", "confidence": 0.9,
+    }
+    missing = [e for e in _estimate(game, "coalition_game").entries if e.source == "missing"]
+    assert [(e.id, e.label) for e in missing] == [("C1-2", "Ben with Cem")]
+    store = SessionStore()
+    result = asyncio.run(_analyzer(store).correct_reading(
+        _session(store, game, "coalition_game"), {"C1-2": 60}))
+    assert result.success, result.error_message
+    assert all(abs(v - 30) < 1e-6 for v in result.solution.equilibrium.payoffs.values())
+
+
+def test_an_exact_answer_never_lists_missing_numbers():
+    context = GameContext.model_validate(PARKING)
+    assert all(e.source != "missing" for e in build_reading(context, game_type="chicken").entries)
+    for bad in ("M0-9-9", "M7-0-0", "Mx", "C9", "C", "H99", "O:nobody"):
+        store = SessionStore()
+        result = asyncio.run(_analyzer(store).correct_reading(_session(store, PARKING), {bad: 1}))
+        assert "Unknown reading entries" in result.error_message, bad
 
 
 def test_group_plan_wording():

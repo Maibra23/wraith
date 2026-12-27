@@ -535,6 +535,7 @@ class ExtensiveFormSolver(SolverBase):
             if idx is not None:
                 partial.setdefault(idx, {})[pay.player] = float(pay.value)
         cells = {k: v for k, v in partial.items() if p0_id in v and p1_id in v}
+        half = next((k for k in sorted(partial) if k not in cells), None)
 
         grid = PayoffGrid(p0_id, p1_id, actions0, actions1, cells)
         if len(cells) == n0 * n1:
@@ -543,26 +544,34 @@ class ExtensiveFormSolver(SolverBase):
             trust = _trust_game_grid(context, p0_id, p1_id, actions0, actions1)
             if trust is not None:
                 return trust
+        if half is not None:
+            gap = players[1] if p0_id in partial[half] else players[0]
+            raise ValueError(
+                f"The payoff for {subject(gap.label or gap.id)} is missing for the case '{actions0[half[0]]}' "
+                f"followed by '{actions1[half[1]]}'. Add this number for an exact answer."
+            )
         if not cells:
             raise ValueError(
-                "No payoffs could be matched to the players' moves, so the game tree "
-                "cannot be solved deterministically."
+                "No payoffs were found for the players' moves. Say what each outcome is worth to each side "
+                "for an exact answer."
             )
         if game_type in _SIGNALING_TYPES:
             raise ValueError(
-                f"Signaling analysis needs payoffs for every message/response pair; "
-                f"only {len(cells)} of {n0 * n1} were described."
+                f"Only {len(cells)} of the {n0 * n1} combinations of message and answer have payoffs. "
+                "Add the missing numbers for an exact answer."
             )
         for i, a0 in enumerate(actions0):
             known = [j for j in range(n1) if (i, j) in cells]
             if len(known) == n1:
                 continue
             if not known:
-                raise ValueError(f"No payoffs were described for what happens after '{a0}'.")
+                raise ValueError(
+                    f"No payoffs were given for what happens after '{a0}'. Add them for an exact answer."
+                )
             if len(known) > 1:
                 raise ValueError(
-                    f"Payoffs after '{a0}' are only described for some responses "
-                    f"({len(known)} of {n1})."
+                    f"After '{a0}', only {len(known)} of the {n1} answers have payoffs. "
+                    "Add the missing numbers for an exact answer."
                 )
             only = cells[(i, known[0])]
             for j in range(n1):

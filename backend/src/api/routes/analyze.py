@@ -17,7 +17,7 @@ from fastapi.responses import JSONResponse
 from backend.src.api.dependencies import get_analyzer, get_provider, get_session_store
 from backend.src.api.middleware import SessionNotFoundError, limiter, get_rate_limits
 from backend.src.utils.cache import TTL_ANALYSIS_RESULT, TTL_EXAMPLE_RESULT, get_analysis_cache
-from backend.src.core.analyzer import AnalysisResult
+from backend.src.core.analyzer import CORRECTION_NOT_SOLVABLE, AnalysisResult
 from backend.src.models.requests import AnalyzeRequest, ReadingUpdateRequest, RefineRequest
 from backend.src.models.responses import (
     AnalysisResponse,
@@ -35,7 +35,9 @@ from backend.src.api.reading import build_reading, changed_entries
 from backend.src.api.visualization_builder import build_visualizations, build_visualizations_async
 from backend.src.llm.budget import daily_budget
 from backend.src.llm.payoff_extractor import LLMPayoffExtractor
+from backend.src.solvers.base import ASKS_FOR_NUMBERS, is_estimate
 from backend.src.solvers.cooperative import COST_SHARE_STRATEGY
+from backend.src.utils.formatting import format_share
 from backend.src.utils.sanitize import validate_scenario_safety
 
 router = APIRouter(prefix="/analyze", tags=["Analysis"])
@@ -53,11 +55,6 @@ _USER_FRIENDLY_ERRORS = {
         "This doesn't look like a strategic decision between two or more parties. Wraith analyzes "
         "situations where each side's best choice depends on what the others do, such as negotiations, "
         "pricing, auctions or shared costs."
-    ),
-    "Cannot build PayoffMatrix": (
-        "We couldn't tell how good every outcome is for each side. Say what happens for each "
-        "combination of choices, in money, a rating out of 10, or words like 'best for me' and "
-        "'worst', for example: 'If I help and Sam doesn't, that's the worst for me and the best for Sam.'"
     ),
     "No equilibrium found": (
         "The solver couldn't find a stable equilibrium (a point where no player wants to change). "
@@ -84,11 +81,6 @@ _USER_FRIENDLY_ERRORS = {
         "The AI model returned an unexpected response. "
         "Please try again — results may vary between attempts."
     ),
-    "Bargaining requires outside_options": (
-        "This looks like a negotiation, but the scenario doesn't say what happens if you can't agree. "
-        "Add what each side ends up with if there's no deal, for example: 'If we can't agree, I keep "
-        "my current job at $50k' or 'if we can't agree, nobody gets anything.'"
-    ),
     "must have at least 2 players": (
         "Game theory analysis requires at least 2 decision-makers (players). "
         "Make sure your scenario describes multiple parties with different interests."
@@ -112,6 +104,7 @@ _USER_INPUT_ERRORS = (
     "Game must have at least 2 players",
     "The exact solver could not use the corrected numbers",
     "Unknown reading entries",
+    ASKS_FOR_NUMBERS,
 )
 
 
@@ -138,8 +131,8 @@ def _describe_mix(mix: Dict[str, float]) -> str:
     if len(ordered) == 1:
         return ordered[0][0]
     if len(ordered) == 2:
-        return f"{ordered[0][0]} {ordered[0][1]:.0%} of the time, otherwise {ordered[1][0]}"
-    return ", ".join(f"{a} {p:.0%}" for a, p in ordered)
+        return f"{ordered[0][0]} {format_share(ordered[0][1])} of the time, otherwise {ordered[1][0]}"
+    return ", ".join(f"{a} {format_share(p)}" for a, p in ordered)
 
 
 def _readable_strategies(eq: Any) -> Dict[str, str]:
@@ -176,6 +169,8 @@ def _group_plan(eq: Any, action_order: Optional[List[str]] = None) -> Optional[s
 
 def _humanize_error(raw: str) -> str:
     """Map internal error messages to user-friendly descriptions."""
+    if ASKS_FOR_NUMBERS in raw:
+        return raw.removeprefix(f"{CORRECTION_NOT_SOLVABLE}: ")  # it already names what to add
     for key, friendly in _USER_FRIENDLY_ERRORS.items():
         if key in raw:
             return friendly
@@ -282,8 +277,8 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
             group_plan = getattr(eq, "group_plan", None) or _group_plan(eq, first_actions)
             if group_plan:
                 solution_response_strategy = group_plan
-            # Auction results carry bids in `payoffs` (the bid chart reads them there)
-            is_auction = getattr(eq, "equilibrium_type", "") == "bayesian_nash"
+            # Exact auction results carry bids in `payoffs` (the bid chart reads them there)
+            is_auction = getattr(eq, "equilibrium_type", "") == "bayesian_nash" and not is_estimate(result.solution)
             # A cost split carries what each person pays
             is_cost_split = bool(eq.strategies) and all(s == COST_SHARE_STRATEGY for s in eq.strategies.values())
             outcome_label = (
@@ -458,13 +453,15 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         interactive_params=interactive_params_response,
         visualization=visualization_response,
         metadata=metadata_response,
-        warnings=all_warnings,
+        # The same note can come from several steps. A missing number matters most, so it goes first.
+        warnings=sorted(dict.fromkeys(all_warnings), key=lambda w: ASKS_FOR_NUMBERS not in w),
         players=players_response,
         reading=build_reading(
             result.game_context,
             getattr(result, "corrected_entries", set())
             | changed_entries(getattr(result, "original_game_context", None), result.game_context),
             game_type=result.classification.primary_classification if result.classification else None,
+            solved_exactly=not is_estimate(result.solution),
         ),
     )
 

@@ -6,6 +6,7 @@ from PayoffMatrix. Used for Prisoner's Dilemma, Coordination, Chicken, etc.
 """
 
 import itertools
+import re
 import time
 from typing import Dict, List, Optional, Tuple
 
@@ -17,8 +18,12 @@ from backend.src.solvers.base import SolverBase, SolverResult
 from backend.src.solvers.payoff_matrix import (
     PayoffMatrix,
     find_dominant_strategy,
+    is_indifferent,
     is_pareto_optimal,
+    is_strictly_dominant,
 )
+from backend.src.utils.formatting import format_share
+from backend.src.utils.player_names import subject, verb_for
 
 
 def find_pure_nash_equilibria(matrix: PayoffMatrix) -> List[Tuple[int, int]]:
@@ -177,6 +182,11 @@ def _pd_roles(matrix: PayoffMatrix) -> Optional[Tuple[int, int, float, float, fl
     return c, d, T, R, P, S
 
 
+def _discount_text(x: float) -> str:
+    """A discount factor below 1 is never rounded up to 1."""
+    return f"{x:.2f}" if x < 0.995 else f"{x:.4f}" if x < 0.99995 else "just under 1"
+
+
 def repeated_cooperation_equilibrium(
     matrix: PayoffMatrix, game_type: GameType
 ) -> Optional[EquilibriumResult]:
@@ -185,7 +195,8 @@ def repeated_cooperation_equilibrium(
 
     Grim trigger sustains mutual cooperation when the discount factor (how much a player
     values the next round relative to this one) is at least (T-R)/(T-P). Tit-for-tat needs
-    Axelrod's condition delta >= max((T-R)/(T-P), (T-R)/(R-S)).
+    Axelrod's condition delta >= max((T-R)/(T-P), (T-R)/(R-S)). A discount factor is below 1,
+    so tit-for-tat sustains nothing when that comes to 1 or more, and the result is None.
     """
     roles = _pd_roles(matrix)
     if roles is None:
@@ -198,6 +209,8 @@ def repeated_cooperation_equilibrium(
     else:
         threshold = grim
         rule = "grim trigger (cooperate until the other side defects, then stop for good)"
+    if threshold >= 1 - 1e-9:
+        return None
     pid0, pid1 = matrix.player_ids
     coop = {pid0: matrix.get_action_name(pid0, c), pid1: matrix.get_action_name(pid1, c)}
     defect_name = matrix.get_action_name(pid0, d)
@@ -211,12 +224,108 @@ def repeated_cooperation_equilibrium(
             f"In a single round '{defect_name}' dominates, but the game repeats. Under {rule}, "
             f"mutual '{coop[pid0]}' (each gets {R:g} per round instead of {P:g}) is an "
             f"equilibrium whenever each player values the next round at least "
-            f"{threshold:.0%} as much as the current one (discount factor >= {threshold:.2f}): "
+            f"{format_share(threshold)} as much as the current one (discount factor >= "
+            f"{_discount_text(threshold)}): "
             f"the one-time gain from defecting ({T:g} - {R:g}) is smaller than the future "
             f"rounds of {R:g} it would cost. Below that threshold only the one-round outcome "
             f"('{defect_name}' by both) is stable."
         ),
     )
+
+
+_COUNT = (
+    r"(?:\d+|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|fifty"
+    r"|(?:a|one)\s+hundred)"
+)
+_ROUNDS = r"(?:rounds|periods|repetitions|iterations)"
+# "exactly 5 rounds", "a 10-round game", "repeated 8 times", "for the next 3 years"
+_FIXED_LENGTH = [
+    re.compile(pattern, re.IGNORECASE)
+    for pattern in (
+        r"(?<!at least )(?<!more than )(?<!last )(?<!past )(?<!previous )(?<!first )(?<!every )(?<!after )"
+        rf"\b{_COUNT}\s+(?:more\s+|identical\s+|consecutive\s+)?{_ROUNDS}\b(?!\s+(?:ago|already|so\s+far|earlier))",
+        rf"\bends?\s+after\s+{_COUNT}\s+{_ROUNDS}\b",
+        rf"\b{_COUNT}-(?:round|period|stage)\b",
+        rf"\b(?:exactly|only|play|played|repeat|repeated|meet)\s+(?:(?:it|this|the\s+game)\s+)?{_COUNT}\s+times\b"
+        r"(?!\s+(?:a|an|per|each|every|already|so\s+far|before)\b)",
+        rf"\b(?:exactly|(?:for|over|in)\s+the\s+next)\s+{_COUNT}\s+(?:days|weeks|months|quarters|seasons|years)\b",
+        r"\b(?:known|fixed|agreed)\s+(?:number\s+of\s+rounds|last\s+round|final\s+round)\b",
+    )
+]
+_OPEN_END = re.compile(
+    r"\bindefinite(?:ly)?\b|\binfinite(?:ly)?\b|\bforever\b|\bopen[- ]ended\b"
+    r"|\b(?:no|without\s+an?|unknown|uncertain)\s+(?:fixed\s+|known\s+|set\s+|clear\s+)?(?:end|last\s+round|number)\b"
+    r"|\b(?:no\s+one|nobody|neither(?:\s+\w+){0,3})\s+knows\s+(?:when|how|which)\b"
+    r"|\b(?:not|never|don't|doesn't)\s+know(?:n|ing)?\s+(?:when|how|which)\b",
+    re.IGNORECASE,
+)
+
+
+def stated_game_length(text: str) -> Optional[str]:
+    """The words that fix how long a repeated game lasts ("exactly 5 rounds"), or None."""
+    if _OPEN_END.search(text):
+        return None
+    for pattern in _FIXED_LENGTH:
+        match = pattern.search(text)
+        if match:
+            return " ".join(match.group(0).split())
+    return None
+
+
+def repeated_play(
+    matrix: PayoffMatrix, game_type: GameType, scenario: str
+) -> Tuple[Optional[EquilibriumResult], str]:
+    """
+    The cooperative equilibrium that repetition adds (None when nothing sustains it), and a note
+    that tells the user how the repetition was treated.
+    """
+    roles = _pd_roles(matrix)
+    if roles is None:
+        return None, (
+            "These payoffs do not form a symmetric prisoner's dilemma, so no condition for lasting "
+            "cooperation was calculated. The result is the one for a single round."
+        )
+    c, d, T, R, P, S = roles
+    cooperate, defect = (matrix.get_action_name(matrix.player_ids[0], x) for x in (c, d))
+    length = stated_game_length(scenario)
+    if length:
+        return None, (
+            f"The text fixes how long the game lasts ('{length}'). Nobody has a reason to choose "
+            f"'{cooperate}' in a known last round, and the same then holds for every round before it, "
+            "so the result for a single round is the stable one in every round."
+        )
+    repeated = repeated_cooperation_equilibrium(matrix, game_type)
+    if repeated is None:
+        return None, (
+            f"With these numbers tit-for-tat cannot keep '{cooperate}' stable, however much the future "
+            f"counts: a one-time '{defect}' gains {T - R:g} and the answer to it costs only {R - S:g}. "
+            f"Refusing '{cooperate}' for good after one '{defect}' can keep it stable when each player "
+            f"values the next round at least {format_share((T - R) / (T - P))} as much as the current one."
+        )
+    note = "Cooperation can last only when the game has no known last round."
+    if game_type == GameType.FORGIVING_TIT_FOR_TAT:
+        note += " Forgiving tit-for-tat is approximated by the condition for plain tit-for-tat."
+    return repeated, note
+
+
+def _dominance_note(matrix: PayoffMatrix, actions: Tuple[int, int], names: List[str]) -> str:
+    """
+    Why the pair of dominant choices is stable. A choice that is never worse but sometimes only
+    equal is weakly dominant, and a player whose choice changes nothing has no dominant strategy.
+    """
+    if all(is_strictly_dominant(matrix, k, a) for k, a in enumerate(actions)):
+        return "Both players play a dominant strategy."
+    parts = []
+    for k, name in enumerate(names):
+        if is_indifferent(matrix, k):
+            what = f"{verb_for(name, 'gets')} the same payoff from every choice"
+        elif is_strictly_dominant(matrix, k, actions[k]):
+            what = f"{verb_for(name, 'has')} a dominant strategy"
+        else:
+            what = f"{verb_for(name, 'has')} a weakly dominant strategy (never worse, sometimes only equal)"
+        parts.append(f"{subject(name)} {what}")
+    text = ", and ".join(parts)
+    return f"{text[0].upper()}{text[1:]}. No player can improve by unilateral deviation."
 
 
 class MatrixGameSolver(SolverBase):
@@ -268,23 +377,14 @@ class MatrixGameSolver(SolverBase):
                 solver_name=self.name,
                 error_message=err,
             )
-        matrix: Optional[PayoffMatrix] = None
         warnings: List[str] = []
         try:
             matrix = PayoffMatrix.from_game_context(context)
-        except ValueError:
+        except ValueError as e:
             # Never substitute textbook payoffs: an answer built on numbers the user didn't give
             # would be marked exact and verified. The AI fallback (labelled as an estimate) answers.
-            matrix = None
-        if matrix is None:
-            return SolverResult(
-                success=False,
-                solver_name=self.name,
-                error_message=(
-                    "Could not build a complete payoff table from the scenario. Try giving a "
-                    "number for every combination of choices."
-                ),
-            )
+            return SolverResult(success=False, solver_name=self.name, error_message=str(e))
+        names = [p.label or p.id for p in context.players]
         equilibria: List[EquilibriumResult] = []
 
         # 1) Dominant strategies: if both have one, (d1, d2) is equilibrium
@@ -304,7 +404,7 @@ class MatrixGameSolver(SolverBase):
                 payoffs=payoffs,
                 is_pure_strategy=True,
                 is_pareto_optimal=pareto,
-                stability_explanation="Both players play a dominant strategy.",
+                stability_explanation=_dominance_note(matrix, (d1, d2), names),
             )
             equilibria.append(eq)
 
@@ -377,7 +477,8 @@ class MatrixGameSolver(SolverBase):
                 ))
 
         if game_type in _REPEATED_TYPES:
-            repeated = repeated_cooperation_equilibrium(matrix, game_type)
+            repeated, note = repeated_play(matrix, game_type, context.raw_scenario or "")
+            warnings.append(note)
             if repeated is not None:
                 equilibria.insert(0, repeated)
 

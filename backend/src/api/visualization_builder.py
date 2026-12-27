@@ -29,8 +29,9 @@ from backend.src.models.game import (
 )
 from backend.src.models.responses import Visualization
 from backend.src.models.responses import VisualizationPriority
-from backend.src.solvers.base import SolverResult
+from backend.src.solvers.base import SolverResult, is_estimate
 from backend.src.solvers.payoff_matrix import PayoffMatrix
+from backend.src.utils.formatting import format_share
 from backend.src.utils.player_names import possessive, subject, verb_for
 
 if TYPE_CHECKING:
@@ -51,16 +52,6 @@ def _short(action: str, max_len: int = _TREE_LABEL_MAX) -> str:
 
 
 # ---- helpers ----------------------------------------------------------------
-
-def _action_in_outcome(action: str, outcome: str) -> bool:
-    """Check if *action* appears in *outcome* as a whole-word boundary.
-
-    Prevents "Bid" from matching inside "Bid High".  Uses a simple regex
-    word-boundary check so that punctuation around the action still matches
-    (e.g. "(Cooperate, Defect)" correctly finds "Cooperate").
-    """
-    return bool(re.search(r"(?<![A-Za-z0-9_])" + re.escape(action) + r"(?![A-Za-z0-9_])", outcome))
-
 
 def _get_payoff_matrix_for_viz(
     classification_name: str,
@@ -149,61 +140,6 @@ def _build_matrix_cells_from_payoff_matrix(
         "player2_id": p2_id,
         "player1_label": player1_label,
         "player2_label": player2_label,
-    }
-
-
-def _build_matrix_cells(
-    context: GameContext,
-    p1_id: str,
-    p2_id: str,
-) -> Dict[str, Any]:
-    """Build a payoff matrix from context payoffs (fallback when no PayoffMatrix available)."""
-    p1_actions = context.actions.get(p1_id, [])
-    p2_actions = context.actions.get(p2_id, [])
-
-    # Index payoffs by outcome description for lookup
-    payoff_index: Dict[str, Dict[str, float]] = {}
-    for pf in context.payoffs:
-        if pf.outcome not in payoff_index:
-            payoff_index[pf.outcome] = {}
-        payoff_index[pf.outcome][pf.player] = pf.value
-
-    cells: List[List[Dict[str, Any]]] = []
-    for a1 in p1_actions:
-        row: List[Dict[str, Any]] = []
-        for a2 in p2_actions:
-            cell: Dict[str, Any] = {}
-            # Try common outcome key patterns (exact match first)
-            for key_pattern in [
-                f"{a1},{a2}",
-                f"{a1}, {a2}",
-                f"{a1} vs {a2}",
-                f"({a1}, {a2})",
-            ]:
-                if key_pattern in payoff_index:
-                    vals = payoff_index[key_pattern]
-                    cell["p1"] = vals.get(p1_id, 0)
-                    cell["p2"] = vals.get(p2_id, 0)
-                    break
-            if not cell:
-                # Fallback: require both actions as whole-word boundaries
-                # to prevent "Bid" matching "Bid High"
-                for outcome, vals in payoff_index.items():
-                    if _action_in_outcome(a1, outcome) and _action_in_outcome(a2, outcome):
-                        cell["p1"] = vals.get(p1_id, 0)
-                        cell["p2"] = vals.get(p2_id, 0)
-                        break
-            row.append(cell)
-        cells.append(row)
-
-    return {
-        "rows": p1_actions,
-        "cols": p2_actions,
-        "cells": cells,
-        "player1_id": p1_id,
-        "player2_id": p2_id,
-        "player1_label": _player_label(context.players, p1_id),
-        "player2_label": _player_label(context.players, p2_id),
     }
 
 
@@ -575,7 +511,7 @@ def _signaling_tree(context: GameContext, solution: Optional[SolverResult]) -> O
             belief = beliefs.get(m, {})
             # With two types one probability says it all; otherwise list each type
             shown_types = list(belief.items())[:1] if len(belief) == 2 else list(belief.items())
-            belief_text = ", ".join(f"{_short(k, 14)} {v:.0%}" for k, v in shown_types)
+            belief_text = ", ".join(f"{_short(k, 14)} {format_share(v)}" for k, v in shown_types)
             edges.append({
                 "from": t_id, "to": r_id, "action": m, "is_equilibrium_path": sent,
                 "belief_label": f"{rn} then believes: {belief_text}" if belief_text else None,
@@ -659,10 +595,10 @@ def _build_pareto_viz(
         return Visualization(type="none", data={})
     p1_id, p2_id = players[0].id, players[1].id
     p1_label, p2_label = players[0].label or p1_id, players[1].label or p2_id
-    d1 = bs.reservation_values.get(p1_id, 0.0)
-    d2 = bs.reservation_values.get(p2_id, 0.0)
-    s1 = bs.equilibrium_split.get(p1_id, 0.0)
-    s2 = bs.equilibrium_split.get(p2_id, 0.0)
+    points = [amounts.get(pid) for amounts in (bs.reservation_values, bs.equilibrium_split) for pid in (p1_id, p2_id)]
+    if any(value is None for value in points):
+        return Visualization(type="none", data={})  # an AI estimate can leave these out
+    d1, d2, s1, s2 = points
     total = d1 + d2 + bs.total_surplus
     gains = context.price_negotiation is not None and bs.terms and "gap" in (bs.terms or "")
     frontier = (
@@ -708,7 +644,7 @@ def _build_timeline_viz(
     num_rounds: Optional[int] = None,
 ) -> Visualization:
     """
-    Why cooperation can last in a repeated Prisoner's Dilemma: one player's running total
+    A repeated Prisoner's Dilemma, and why cooperation can last in it: one player's running total
     under three paths: both keep cooperating (R every round), cheat once and then face
     mutual defection (T, then P every round), and both always defect (P every round).
     Undiscounted, cooperation overtakes the cheater after (T - P) / (R - P) rounds.
@@ -738,14 +674,15 @@ def _build_timeline_viz(
             names[2]: round(P * r, 2),
         })
     crossover = (T - P) / (R - P) if R > P else None
+    lasts = any(e.equilibrium_type == "repeated_game" for e in (solution.all_equilibria if solution else []))
     whose = possessive(context.players[0].label or context.players[0].id, start=True)
     return Visualization(
         type="timeline",
-        title="Why cooperation can last",
+        title="Why cooperation can last" if lasts else "Running totals over the rounds",
         description=(
             f"{whose} running total under three paths. Cheating wins the first round, but steady "
             f"cooperation pulls ahead after about {crossover:.1f} rounds (before discounting)."
-            if crossover else f"{whose} running total under three paths."
+            if crossover and lasts else f"{whose} running total under three paths."
         ),
         data={"rounds": rounds_data, "players": names, "metric": "Running total"},
     )
@@ -759,13 +696,13 @@ def _build_shapley_viz(
     eq = solution.equilibrium if solution else None
     players = context.players
 
-    if not eq or not eq.payoffs:
+    if not eq or not eq.payoffs or any(p.id not in eq.payoffs for p in players):
         return Visualization(type="none", data={})
 
     total = sum(eq.payoffs.values())
     player_data = []
     for p in players:
-        val = eq.payoffs.get(p.id, 0.0)
+        val = eq.payoffs[p.id]
         pct = (val / total * 100) if total else 0.0
         player_data.append({
             "player": p.label or p.id,
@@ -802,12 +739,13 @@ def _build_bid_strategy_viz(
 ) -> Optional[Visualization]:
     """Build bid strategy curve visualization for auction games (value vs optimal bid)."""
     gt = _game_type_from_str(classification_name)
-    if gt not in _AUCTION or not solution or not solution.equilibrium:
+    if gt not in _AUCTION or not solution or not solution.equilibrium or is_estimate(solution):
         return None
     players = context.players
     if not players:
         return None
     from backend.src.solvers.auction import (
+        bidder_count,
         common_value_bid_factor,
         extract_valuations,
         uses_complete_information,
@@ -817,12 +755,14 @@ def _build_bid_strategy_viz(
     valuations = extract_valuations(context)
     if not valuations:
         return None
-    n = max(1, len(players))
+    n = bidder_count(context)  # as the solver counts them
     eq = solution.equilibrium
     bids = eq.payoffs  # auction solver stores optimal bid per bidder here
     is_second_price = gt == GameType.SECOND_PRICE_AUCTION
     is_all_pay = gt == GameType.ALL_PAY_AUCTION
     is_common_value = gt == GameType.COMMON_VALUE_AUCTION
+    if is_all_pay and len(valuations) < 2:
+        return None  # the curve would need the highest value among the others, which is not known
     max_val = max(valuations.values()) if valuations else 10.0
     max_val = max(max_val, 1.0)
     # Curve: sample 20 points from 0 to max_val. With commonly known values (except in a
@@ -1127,6 +1067,12 @@ def build_visualizations(
         if bar.type != "none":
             vizs.append(_with_priority(bar, "secondary"))
 
+    # --- An AI estimate of an auction: its payoffs field holds payoffs, not bids ---
+    elif gt in _AUCTION and is_estimate(solution):
+        bar = _build_bar_viz(solution, context, "Expected payoffs", description="Estimated payoff of each bidder")
+        if bar.type != "none":
+            vizs.append(_with_priority(bar, "primary"))
+
     # --- Auctions: bids (the solver's payoffs field holds bids), bid curve ---
     elif gt in _AUCTION:
         expected = eq is not None and not eq.is_pure_strategy
@@ -1248,9 +1194,12 @@ async def build_visualizations_async(
                 )
                 vizs = [_with_priority(shapley_viz, "primary")]
 
-        elif fmt == "BARGAINING" and data.get("disagreement_point"):
-            p1_id = context.players[0].id if context.players else "player_1"
-            p2_id = context.players[1].id if len(context.players) > 1 else "player_2"
+        elif (
+            fmt == "BARGAINING"
+            and data.get("solution_point")
+            and all(p.id in (data.get("disagreement_point") or {}) for p in context.players[:2])
+        ):
+            p1_id, p2_id = context.players[0].id, context.players[1].id
             d_point = data["disagreement_point"]
             pareto_viz = Visualization(
                 type="pareto_frontier",
@@ -1260,11 +1209,11 @@ async def build_visualizations_async(
                     "feasible_points": data.get("feasible_points", []),
                     "frontier_points": data.get("frontier_points", []),
                     "disagreement_point": {
-                        "x": d_point.get(p1_id, 0),
-                        "y": d_point.get(p2_id, 0),
+                        "x": d_point[p1_id],
+                        "y": d_point[p2_id],
                         "label": "Disagreement",
                     },
-                    "solution_point": data.get("solution_point", {"x": 0, "y": 0, "label": "Solution"}),
+                    "solution_point": data["solution_point"],
                     "x_label": f"{_player_label(context.players, p1_id)} Payoff",
                     "y_label": f"{_player_label(context.players, p2_id)} Payoff",
                 },

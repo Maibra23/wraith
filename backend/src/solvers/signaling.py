@@ -25,6 +25,7 @@ from typing import Dict, List, Optional, Tuple
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext, SignalingStructure
 from backend.src.solvers.base import SolverBase, SolverResult
+from backend.src.utils.formatting import format_share
 from backend.src.utils.player_names import possessive
 
 _TOL = 1e-9
@@ -93,9 +94,8 @@ def build_game(structure: SignalingStructure, context: Optional[GameContext] = N
     if missing:
         t, m, r = missing[0]
         raise ValueError(
-            f"Signaling payoffs incomplete: {len(missing)} of "
-            f"{len(types) * len(messages) * len(responses)} (type, message, response) "
-            f"combinations missing, e.g. type '{t}', message '{m}', response '{r}'."
+            f"Payoffs are missing for {len(missing)} of {len(types) * len(messages) * len(responses)} "
+            f"cases, such as '{t}' sending '{m}' and the answer '{r}'. Add them for an exact answer."
         )
     if len(messages) ** len(types) * len(responses) ** len(messages) > MAX_PLANS:
         raise ValueError("Signaling game too large to enumerate.")
@@ -258,7 +258,7 @@ class SignalingSolver(SolverBase):
         receiver_text = "; ".join(f"after '{m}': {r}" for m, r in e.receiver_plan.items())
         beliefs_text = "; ".join(
             f"after '{m}' ({'unused, ' if m in e.off_path else ''}"
-            + ", ".join(f"{t} {p:.0%}" for t, p in b.items()) + ")"
+            + ", ".join(f"{t} {format_share(p)}" for t, p in b.items()) + ")"
             for m, b in e.beliefs.items()
         )
         what = {

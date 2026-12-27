@@ -103,7 +103,7 @@ class TestHeadCountSolver:
             "payoffs": [{"action": "Go", "total": 1, "value": 10}, {"action": "Stay home", "total": 0, "value": 0}],
         })
         result = NPlayerGameSolver().solve(ctx, GameType.MINORITY_GAME)
-        assert not result.success and "head-counts" in result.error_message
+        assert not result.success and "2 of the 200 cases" in result.error_message
 
     def test_a_town_of_ten_thousand_is_fast(self):
         start = time.perf_counter()

@@ -6,6 +6,8 @@ import json
 import re
 from typing import Any, Dict, List, Optional, Tuple, Union
 
+from backend.src.models.game import Payoff
+
 from .base import LLMBase
 from .exceptions import (
     ClassificationError,
@@ -24,7 +26,11 @@ from .prompts import (
 
 
 def _set_audited_value(context: Any, entry_id: str, value: float) -> bool:
-    """Write a corrected number back to the field that audit_entries() listed as entry_id."""
+    """
+    Write a corrected number back to the field that audit_entries() listed as entry_id. Ids starting
+    with M, H or C (see missing_entries in api/reading.py) stand for a number the text left out; those
+    add a payoff.
+    """
     try:
         if entry_id == "PB":
             context.price_negotiation.buyer_max = value
@@ -41,7 +47,22 @@ def _set_audited_value(context: Any, entry_id: str, value: float) -> bool:
             else:
                 entry.receiver = value
         elif entry_id.startswith("O:"):
-            context.outside_options[entry_id[2:]] = value
+            if entry_id[2:] not in {p.id for p in context.players}:
+                return False
+            context.outside_options = {**(context.outside_options or {}), entry_id[2:]: value}
+        elif entry_id.startswith("M"):
+            who, i, j = (int(part) for part in entry_id[1:].split("-"))
+            first, second = (context.actions[p.id] for p in context.players[:2])
+            context.payoffs.append(
+                Payoff(player=context.players[who].id, outcome=f"{first[i]}, {second[j]}", value=value)
+            )
+        elif entry_id.startswith("H"):
+            given = context.payoffs[int(entry_id[1:])]
+            other = next(p.id for p in context.players[:2] if p.id != given.player)
+            context.payoffs.append(Payoff(player=other, outcome=given.outcome, value=value))
+        elif entry_id.startswith("C"):
+            members = [context.players[int(part)].id for part in entry_id[1:].split("-")]
+            context.payoffs.append(Payoff(player=members[0], outcome=", ".join(members), value=value))
         else:
             return False
     except (AttributeError, IndexError, KeyError, ValueError, TypeError):

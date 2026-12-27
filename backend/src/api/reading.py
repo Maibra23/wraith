@@ -7,15 +7,35 @@ entry ids (see `apply_reading_values`) and the game is re-solved without another
 from __future__ import annotations
 
 import re
+from itertools import combinations
 from typing import Collection, Dict, List, Optional, Set, Tuple
 
+from backend.src.game_theory.definitions import GameType
 from backend.src.llm.prompts.audit import audit_entries
 from backend.src.models.game import GameContext
 from backend.src.models.responses import Reading, ReadingCell, ReadingEntry, ReadingMatrix
-from backend.src.solvers.auction import outside_option_is_value
+from backend.src.solvers.auction import extract_valuations, outside_option_is_value
+from backend.src.solvers.bargaining import BargainingSolver
+from backend.src.solvers.cooperative import CharacteristicFunction
 from backend.src.utils.player_names import possessive, subject
 
 MAX_ENTRIES = 200
+MAX_CELLS_TO_FILL = 36
+
+_WALK_AWAY_TYPES = {
+    GameType.NASH_BARGAINING, GameType.ULTIMATUM_GAME, GameType.ALTERNATING_OFFERS,
+    GameType.DIVIDE_DOLLAR, GameType.KALAI_SMORODINSKY,
+}
+_AUCTION_TYPES = {
+    GameType.FIRST_PRICE_AUCTION, GameType.SECOND_PRICE_AUCTION, GameType.ALL_PAY_AUCTION,
+    GameType.COMMON_VALUE_AUCTION,
+}
+_GROUP_VALUE_TYPES = {GameType.COALITION_GAME, GameType.COST_SHARING_GAME}
+# Payoffs of these do not depend on one choice of each player, so a table would ask for the wrong numbers
+_NO_TABLE_TYPES = {
+    GameType.VOTING_GAME, GameType.BEER_QUICHE, GameType.JOB_MARKET_SIGNALING, GameType.CHEAP_TALK,
+    GameType.CENTIPEDE,
+}
 
 
 def _norm(text: str) -> str:
@@ -26,15 +46,20 @@ def _labels(context: GameContext) -> Dict[str, str]:
     return {p.id: (p.label or p.id) for p in context.players}
 
 
-def _payoff_matrix(context: GameContext) -> Optional[ReadingMatrix]:
-    """Two-player payoffs as a table when every cell has both players' payoffs, else None."""
-    if len(context.players) != 2 or not context.payoffs:
+def _payoff_matrix(context: GameContext, allow_missing: bool = False) -> Optional[ReadingMatrix]:
+    """
+    Two-player payoffs as a table, or None when they don't form one. A cell without a payoff also
+    gives None, unless `allow_missing`: then the cell gets the id under which the number can be added.
+    """
+    if len(context.players) != 2 or not (context.payoffs or allow_missing):
         return None
     p1, p2 = context.players[0].id, context.players[1].id
     rows = list((context.actions or {}).get(p1) or [])
     cols = list((context.actions or {}).get(p2) or [])
-    if not rows or not cols:
+    if not rows or not cols or (allow_missing and len(rows) * len(cols) > MAX_CELLS_TO_FILL):
         return None
+    if allow_missing and any("," in a for a in rows + cols):
+        return None  # the added outcome could not be read back
     row_ix = {_norm(a): i for i, a in enumerate(rows)}
     col_ix = {_norm(a): j for j, a in enumerate(cols)}
     found: Dict[Tuple[int, int, str], str] = {}
@@ -51,9 +76,9 @@ def _payoff_matrix(context: GameContext) -> Optional[ReadingMatrix]:
         line = []
         for j in range(len(cols)):
             a, b = found.get((i, j, p1)), found.get((i, j, p2))
-            if a is None or b is None:
+            if not allow_missing and (a is None or b is None):
                 return None
-            line.append(ReadingCell(p1=a, p2=b))
+            line.append(ReadingCell(p1=a or f"M0-{i}-{j}", p2=b or f"M1-{i}-{j}"))
         cells.append(line)
     labels = _labels(context)
     return ReadingMatrix(row_player=labels[p1], col_player=labels[p2], rows=rows, cols=cols, cells=cells)
@@ -165,20 +190,80 @@ def _group_and_label(
 
 
 def changed_entries(before: Optional[GameContext], after: Optional[GameContext]) -> Set[str]:
-    """Ids of the numbers that differ between two versions of the same game."""
+    """Ids of the numbers that differ between two versions of the same game, or were added to it."""
     if before is None or after is None:
         return set()
     old = {entry_id: value for entry_id, _, value in audit_entries(before)}
-    return {entry_id for entry_id, _, value in audit_entries(after) if entry_id in old and old[entry_id] != value}
+    return {entry_id for entry_id, _, value in audit_entries(after) if old.get(entry_id) != value}
+
+
+def missing_entries(context: GameContext, game_type: Optional[str]) -> Tuple[List[ReadingEntry], Optional[ReadingMatrix]]:
+    """
+    The numbers this kind of game needs and the text left out, for the user to fill in, with the
+    payoff table when the gaps are in one. The ids are read by _set_audited_value in llm/service.py.
+    """
+    try:
+        gt = GameType(game_type)
+    except ValueError:
+        return [], None
+    labels = _labels(context)
+
+    def missing(entry_id: str, group: str, label: str) -> ReadingEntry:
+        return ReadingEntry(id=entry_id, group=group, label=label, value=None, source="missing")
+
+    if gt in _WALK_AWAY_TYPES:
+        if context.price_negotiation:
+            return [], None
+        total, half = BargainingSolver._infer_total_value(context)
+        index = {pay.outcome: k for k, pay in enumerate(context.payoffs)}
+        deals = [] if total is not None else [
+            missing(f"H{index[outcome]}", "Payoffs", _payoff_label(pid, outcome, labels)) for outcome, pid in half
+        ]
+        known = context.outside_options or {}
+        return deals + [
+            missing(f"O:{p.id}", "Fallback if there is no deal", labels[p.id])
+            for p in context.players if p.id not in known
+        ], None
+    if gt in _GROUP_VALUE_TYPES:
+        values = CharacteristicFunction.from_context(context).values
+        ids = [p.id for p in context.players]
+        groups = [g for size in range(1, len(ids) + 1) for g in combinations(range(len(ids)), size)]
+        return [
+            missing("C" + "-".join(map(str, g)), "Payoffs",
+                    _payoff_label(ids[g[0]], ", ".join(ids[k] for k in g), labels))
+            for g in groups if frozenset(ids[k] for k in g) not in values
+        ], None
+    if gt in _AUCTION_TYPES:
+        worth = extract_valuations(context)
+        return [
+            missing(f"O:{p.id}", "What winning is worth", labels[p.id])
+            for p in context.players if p.id not in worth and p.id not in (context.outside_options or {})
+        ], None
+    if gt in _NO_TABLE_TYPES or context.group_payoff_rule or context.signaling:
+        return [], None
+    matrix = _payoff_matrix(context, allow_missing=True)
+    if matrix is None:
+        return [], None
+    entries = []
+    for row, line in zip(matrix.rows, matrix.cells):
+        for col, cell in zip(matrix.cols, line):
+            for p, entry_id in zip(context.players, (cell.p1, cell.p2)):
+                if entry_id.startswith("M"):
+                    entries.append(missing(entry_id, "Payoffs", _payoff_label(p.id, f"{row}, {col}", labels)))
+    return entries, matrix
 
 
 def build_reading(
-    context: Optional[GameContext], changed: Collection[str] = (), game_type: Optional[str] = None
+    context: Optional[GameContext],
+    changed: Collection[str] = (),
+    game_type: Optional[str] = None,
+    solved_exactly: bool = True,
 ) -> Optional[Reading]:
     """
     Every number the parse extracted, grouped and labeled for the user, or None if there are none.
     `changed` holds the ids of the numbers the user set. `game_type` separates what an item is
-    worth to a bidder from what a negotiator falls back on.
+    worth to a bidder from what a negotiator falls back on. When the game was not `solved_exactly`,
+    the numbers it still needs are listed without a value.
     """
     if context is None:
         return None
@@ -190,6 +275,8 @@ def build_reading(
         in_text = round(abs(float(value)), 6) in written
         source = "changed" if entry_id in changed else "text" if in_text else "inferred"
         entries.append(ReadingEntry(id=entry_id, group=group, label=label, value=float(value), source=source))
+    missing, matrix = ([], None) if solved_exactly else missing_entries(context, game_type)
+    entries += missing
     if not entries:
         return None
-    return Reading(entries=entries, matrix=_payoff_matrix(context))
+    return Reading(entries=entries, matrix=matrix or _payoff_matrix(context))

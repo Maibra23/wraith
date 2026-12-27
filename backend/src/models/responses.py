@@ -349,16 +349,17 @@ class Metadata(BaseModel):
 
 
 class ReadingEntry(BaseModel):
-    """One number taken from the scenario, which the user can correct."""
+    """One number taken from the scenario, which the user can correct, or one the scenario left out."""
 
     id: str = Field(..., description="Stable id used to send a correction back (e.g. P3, G0, PB)")
     group: str = Field(..., description="Section the number belongs to (Payoffs, Group payoff rule, ...)")
     label: str = Field(..., description="What the number means, in plain words")
-    value: float = Field(..., description="The number as read")
-    source: Optional[Literal["text", "inferred", "changed"]] = Field(
+    value: Optional[float] = Field(None, description="The number as read; None when it is missing")
+    source: Optional[Literal["text", "inferred", "changed", "missing"]] = Field(
         None,
         description="'text' when the number is written in the scenario, 'changed' when the user set it, "
-        "else 'inferred'. None in results stored before this field existed.",
+        "'missing' when the scenario does not give it, else 'inferred'. None in results stored before "
+        "this field existed.",
     )
 
 
@@ -384,7 +385,7 @@ class Reading(BaseModel):
 
     entries: List[ReadingEntry] = Field(default_factory=list)
     matrix: Optional[ReadingMatrix] = Field(
-        default=None, description="Present when the payoffs form a complete two-player table"
+        default=None, description="Present when the payoffs form a two-player table"
     )
 
 
