@@ -43,14 +43,6 @@ export interface ExplanationResult {
   assumptions: string[];
 }
 
-export interface InteractiveParam {
-  current: number;
-  min: number;
-  max: number;
-  step: number;
-  label: string;
-}
-
 // ---------------------------------------------------------------------------
 // Visualization types
 // ---------------------------------------------------------------------------
@@ -274,7 +266,6 @@ export interface AnalysisResult {
   classification: ClassificationResult;
   solution: SolutionResult;
   explanation: ExplanationResult;
-  interactive_params: Record<string, InteractiveParam>;
   visualization: VisualizationData[];
   metadata: MetadataResult;
   warnings: string[];

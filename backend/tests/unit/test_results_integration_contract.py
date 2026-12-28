@@ -14,7 +14,6 @@ from backend.src.models.responses import (
     Explanation,
     Metadata,
     Solution,
-    InteractiveParam,
     Visualization,
 )
 
@@ -113,7 +112,6 @@ def test_analysis_response_has_all_top_level_keys_frontend_expects():
             caveats="C",
             assumptions=[],
         ),
-        interactive_params={},
         visualization=[
             Visualization(type="matrix", title="Matrix", description="Payoff matrix", data={"rows": [], "cols": [], "cells": []}),
         ],
@@ -126,7 +124,6 @@ def test_analysis_response_has_all_top_level_keys_frontend_expects():
         "classification",
         "solution",
         "explanation",
-        "interactive_params",
         "visualization",
         "metadata",
         "warnings",

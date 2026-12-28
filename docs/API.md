@@ -20,7 +20,7 @@ Multiple keys can be configured as a comma-separated list in `API_KEYS`. A valid
 
 ### POST /analyze
 
-Submit a scenario for analysis. Returns a full analysis result and an `analysis_id` used for retrieval and refinement.
+Submit a scenario for analysis. Returns a full analysis result and an `analysis_id` used to retrieve it and to correct its numbers.
 
 **Request body**
 
@@ -73,7 +73,6 @@ Shortened. The numbers are those of the solved example in `frontend/src/data/sol
     "caveats": "...",
     "assumptions": []
   },
-  "interactive_params": {},
   "visualization": [],
   "metadata": {
     "processing_time_ms": 12000,
@@ -104,7 +103,7 @@ Shortened. The numbers are those of the solved example in `frontend/src/data/sol
 
 ### GET /analyze/{id}
 
-Retrieve a previous analysis by session ID. Responses are cached (e.g. 1 hour); cache is invalidated on refine.
+Retrieve a previous analysis by session ID. Responses are cached (e.g. 1 hour); cache is invalidated when the reading is corrected.
 
 **Path**
 
@@ -126,43 +125,6 @@ Same shape as `POST /analyze` response above.
   }
 }
 ```
-
----
-
-### POST /analyze/{id}/refine
-
-Re-run analysis with updated parameters (e.g. bargaining power). Invalidates cached `GET /analyze/{id}` for this session.
-
-**Path**
-
-- `id`: analysis/session ID (UUID)
-
-**Request body**
-
-| Field              | Type  | Required | Description |
-|--------------------|-------|----------|-------------|
-| analysis_id        | string| yes      | Same UUID as path `id` |
-| param_adjustments  | object| yes      | Map of parameter name to number (e.g. `{"payoff_scale": 1.5}`) |
-
-**Example request**
-
-```json
-{
-  "analysis_id": "550e8400-e29b-41d4-a716-446655440000",
-  "param_adjustments": {
-    "payoff_scale": 1.5,
-    "outside_options.player_1": 80
-  }
-}
-```
-
-**Example response (200)**
-
-Same shape as `POST /analyze` response, with updated solution and metadata.
-
-**Example response (404)**
-
-Same as `GET /analyze/{id}` 404.
 
 ---
 

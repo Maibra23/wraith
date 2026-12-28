@@ -5,25 +5,18 @@ import { useReducedMotion, useScroll, useMotionValueEvent } from "framer-motion"
 import { cn } from "@/lib/utils";
 
 interface StickyNavProps {
-  /** When false, the sliders section is hidden and its nav item is omitted */
-  showWhatIf?: boolean;
   left?: React.ReactNode;
   right?: React.ReactNode;
 }
 
-const ALL_SECTIONS = [
+const SECTIONS = [
   { id: 1, label: "Recommendation" },
   { id: 2, label: "Visualizations" },
   { id: 3, label: "Explanation" },
-  { id: 4, label: "Adjust assumptions" },
 ];
 
 /** Takes over from the page header once that has scrolled away. */
-export function StickyNav({ showWhatIf = true, left, right }: StickyNavProps) {
-  const sections = React.useMemo(
-    () => (showWhatIf ? ALL_SECTIONS : ALL_SECTIONS.filter((s) => s.id !== 4)),
-    [showWhatIf]
-  );
+export function StickyNav({ left, right }: StickyNavProps) {
   const [activeSection, setActiveSection] = React.useState(1);
   const [navVisible, setNavVisible] = React.useState(false);
   const reducedMotion = useReducedMotion();
@@ -40,12 +33,12 @@ export function StickyNav({ showWhatIf = true, left, right }: StickyNavProps) {
       },
       { rootMargin: "-30% 0px -69% 0px" }
     );
-    sections.forEach((s) => {
+    SECTIONS.forEach((s) => {
       const el = document.getElementById(`section-${s.id}`);
       if (el) observer.observe(el);
     });
     return () => observer.disconnect();
-  }, [sections]);
+  }, []);
 
   if (!navVisible) return null;
 
@@ -54,7 +47,7 @@ export function StickyNav({ showWhatIf = true, left, right }: StickyNavProps) {
       <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4 sm:px-6 lg:px-8">
         <div className="hidden shrink-0 md:block">{left}</div>
         <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto p-1 md:justify-center sm:gap-2">
-          {sections.map((section) => (
+          {SECTIONS.map((section) => (
             <button
               key={section.id}
               type="button"

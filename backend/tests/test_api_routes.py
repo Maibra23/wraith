@@ -7,7 +7,6 @@ Tests cover all API routes:
 - GET /health/llm
 - POST /analyze/
 - GET /analyze/{session_id}
-- POST /analyze/{session_id}/refine
 - POST /llm/chat
 
 Uses sync TestClient from FastAPI (NOT httpx.AsyncClient - causes anyio.EndOfStream errors).
@@ -187,16 +186,6 @@ def mock_analysis_result(
         assumptions=[
             {"assumption": "Both players are rational", "impact": "high", "if_wrong": "cooperation possible"}
         ],
-        adjustable_parameters=[
-            {
-                "parameter": "payoff_scale",
-                "current_value": 1.0,
-                "reasonable_range": {"min": 0.1, "max": 3.0, "step": 0.1},
-                "label": "Payoff Scale Factor",
-            },
-            # Named by the LLM: a refine cannot apply it, so it must not become a slider
-            {"parameter": "risk_tolerance", "current_value": 0.5, "sensitivity": "low"},
-        ],
         original_game_context=mock_game_context,
     )
 
@@ -206,10 +195,7 @@ def create_mock_analyzer(analysis_result: AnalysisResult):
     mock = MagicMock()
     async def _analyze(_scenario: str):
         return analysis_result
-    async def _refine(_session_id: str, _params):
-        return analysis_result
     mock.analyze = _analyze
-    mock.refine = _refine
     return mock
 
 
@@ -485,7 +471,7 @@ class TestAnalyzeEndpointSuccess:
 
     @patch("backend.src.api.routes.analyze.get_session_store")
     @patch("backend.src.api.routes.analyze.get_provider")
-    def test_analyze_returns_interactive_params(
+    def test_analyze_has_no_adjustable_parameters(
         self,
         mock_get_provider: MagicMock,
         mock_get_session_store: MagicMock,
@@ -494,15 +480,15 @@ class TestAnalyzeEndpointSuccess:
         override_analyzer,
         mock_analysis_result: AnalysisResult,
     ):
-        """Response should include interactive parameters for what-if analysis."""
+        """Numbers are changed through the reading, so the response offers no separate parameters."""
         mock_get_session_store.return_value = MagicMock()
         mock_get_provider.return_value = create_mock_provider()
 
         response = client.post("/analyze/", json={"scenario": valid_scenario})
         data = response.json()
 
-        assert "interactive_params" in data
-        assert list(data["interactive_params"]) == ["payoff_scale"]
+        assert response.status_code == 200
+        assert "interactive_params" not in data
 
 # =============================================================================
 # Test Class: Analyze Endpoint - Error Cases
@@ -733,78 +719,6 @@ class TestSessionRetrievalEndpoint:
         response = client.get("/analyze/not-a-valid-uuid")
         # Could be 404 (not found) since the ID just doesn't exist
         assert response.status_code in [400, 404]
-
-# =============================================================================
-# Test Class: Refine Endpoint
-# =============================================================================
-
-
-class TestRefineEndpoint:
-    """Tests for POST /analyze/{session_id}/refine."""
-
-    @patch("backend.src.api.routes.analyze.get_analyzer")
-    @patch("backend.src.api.routes.analyze.get_session_store")
-    @patch("backend.src.api.routes.analyze.get_analysis_cache")
-    @patch("backend.src.api.routes.analyze.get_provider")
-    def test_refine_session_not_found(
-        self,
-        mock_get_provider: MagicMock,
-        mock_get_cache: MagicMock,
-        mock_get_session_store: MagicMock,
-        mock_get_analyzer: MagicMock,
-        client: TestClient,
-    ):
-        """Refine on non-existent session should return 404."""
-        mock_session_store = MagicMock()
-        mock_session_store.get.return_value = None
-        mock_get_session_store.return_value = mock_session_store
-
-        mock_cache = MagicMock()
-        mock_get_cache.return_value = mock_cache
-
-        mock_get_analyzer.return_value = AsyncMock(return_value=MagicMock())
-        mock_get_provider.return_value = create_mock_provider()
-
-        fake_id = str(uuid.uuid4())
-        response = client.post(
-            f"/analyze/{fake_id}/refine",
-            json={
-                "analysis_id": fake_id,
-                "param_adjustments": {"payoff_scale": 1.5},
-            },
-        )
-        assert response.status_code == 404
-        data = response.json()
-        assert "error" in data
-        assert data["error"]["code"] == "session_not_found"
-
-    def test_refine_empty_parameters(self, client: TestClient):
-        """Refine with empty param_adjustments should return validation error or succeed."""
-        fake_id = str(uuid.uuid4())
-        # Empty dict is valid (no changes to make)
-        response = client.post(
-            f"/analyze/{fake_id}/refine",
-            json={
-                "analysis_id": fake_id,
-                "param_adjustments": {},
-            },
-        )
-        # Could be 404 (session not found) or 200 (success with no changes)
-        assert response.status_code in [200, 404]
-
-    def test_refine_invalid_param_value_nan(self, client: TestClient):
-        """Refine with NaN param value should return validation error."""
-        fake_id = str(uuid.uuid4())
-        # Note: JSON doesn't support NaN, so we test with string that would fail conversion
-        response = client.post(
-            f"/analyze/{fake_id}/refine",
-            json={
-                "analysis_id": fake_id,
-                "param_adjustments": {"payoff_scale": "not_a_number"},
-            },
-        )
-        assert response.status_code == 400
-
 
 # =============================================================================
 # Test Class: LLM Chat Endpoint

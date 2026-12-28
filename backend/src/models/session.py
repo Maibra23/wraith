@@ -2,7 +2,7 @@
 Session models for in-memory state management.
 
 These models represent analysis sessions stored in memory
-for the refinement workflow.
+for retrieval and for corrections of the numbers.
 """
 
 import time
@@ -19,7 +19,7 @@ class Session(BaseModel):
     """
     In-memory session for analysis.
     
-    Stored in the session store to enable refinement of
+    Stored in the session store to enable corrections of
     previous analyses. Sessions expire after 1 hour.
     
     Example:

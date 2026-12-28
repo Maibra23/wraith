@@ -5,7 +5,6 @@ These models define the contract for incoming API requests.
 All validation is enforced at the Pydantic level.
 """
 
-import uuid
 from typing import Dict
 
 from pydantic import BaseModel, Field, field_validator
@@ -100,90 +99,6 @@ class AnalyzeRequest(BaseModel):
         if normalized not in ['en', 'sv']:
             raise ValueError('Language must be "en" or "sv"')
         return normalized
-
-
-class RefineRequest(BaseModel):
-    """
-    Request to recalculate analysis with adjusted parameters.
-    
-    This allows what-if analysis by modifying interactive parameters
-    from a previous analysis. The original analysis must still be
-    in the session store (not expired).
-    
-    Example:
-        {
-            "analysis_id": "550e8400-e29b-41d4-a716-446655440000",
-            "param_adjustments": {
-                "payoff_scale": 1.5,
-                "outside_options.player_1": 80
-            }
-        }
-    
-    Attributes:
-        analysis_id: UUID of the original analysis to refine.
-                     Must be a valid UUID v4 format.
-        param_adjustments: Mapping of parameter names to new float values.
-                           Unknown parameters are ignored (no error).
-                           Values must be within min/max bounds from
-                           the original analysis's interactive_params.
-    """
-    
-    analysis_id: str = Field(
-        ...,
-        description="UUID of original analysis"
-    )
-    param_adjustments: Dict[str, float] = Field(
-        ...,
-        description="Parameter name to new value mapping"
-    )
-    
-    @field_validator('analysis_id')
-    @classmethod
-    def validate_uuid_format(cls, v: str) -> str:
-        """
-        Validate that analysis_id is a valid UUID.
-        
-        Args:
-            v: Raw analysis ID string
-            
-        Returns:
-            Validated UUID string
-            
-        Raises:
-            ValueError: If not a valid UUID format
-        """
-        try:
-            uuid.UUID(v)
-        except ValueError:
-            raise ValueError('analysis_id must be valid UUID')
-        return v
-    
-    @field_validator('param_adjustments')
-    @classmethod
-    def validate_param_values(cls, v: Dict[str, float]) -> Dict[str, float]:
-        """
-        Validate parameter adjustment values.
-        
-        Ensures all values are finite floats (not NaN or infinity).
-        Actual min/max bounds are checked against the original analysis
-        at runtime, not here.
-        
-        Args:
-            v: Parameter adjustments dictionary
-            
-        Returns:
-            Validated parameter adjustments
-            
-        Raises:
-            ValueError: If any value is not a finite float
-        """
-        import math
-        for param_name, value in v.items():
-            if not isinstance(value, (int, float)):
-                raise ValueError(f'Parameter "{param_name}" must be a number')
-            if math.isnan(value) or math.isinf(value):
-                raise ValueError(f'Parameter "{param_name}" must be a finite number')
-        return v
 
 
 class ReadingUpdateRequest(BaseModel):

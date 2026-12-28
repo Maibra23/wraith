@@ -1,14 +1,13 @@
 /**
  * API Integration Tests
  *
- * Tests API functions: analyzeScenario, getAnalysis, refineAnalysis,
+ * Tests API functions: analyzeScenario, getAnalysis,
  * and cache helpers.
  */
 
 import {
   analyzeScenario,
   getAnalysis,
-  refineAnalysis,
   cacheAnalysis,
   getCachedAnalysis,
   invalidateCache,
@@ -238,57 +237,6 @@ describe('API Functions', () => {
       })
 
       await expect(getAnalysis('invalid-id')).rejects.toThrow(ApiError)
-    })
-  })
-
-  describe('refineAnalysis', () => {
-    const sessionId = 'test-session-456'
-    const params = { payoff_scale: 1.5 }
-    const mockResponse = {
-      analysis_id: sessionId,
-      solution: { recommended_strategy: 'cooperate' },
-    }
-
-    it('should call POST /analyze/{sessionId}/refine', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockResponse,
-      })
-
-      await refineAnalysis(sessionId, params)
-
-      expect(mockFetch).toHaveBeenCalledWith(
-        expect.stringContaining(`/analyze/${sessionId}/refine`),
-        expect.objectContaining({
-          method: 'POST',
-          body: JSON.stringify({
-            analysis_id: sessionId,
-            param_adjustments: params,
-          }),
-        })
-      )
-    })
-
-    it('should return refined analysis', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        json: async () => mockResponse,
-      })
-
-      const result = await refineAnalysis(sessionId, params)
-
-      expect(result.solution.recommended_strategy).toBe('cooperate')
-    })
-
-    it('should throw ApiError on 404 (session not found)', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: false,
-        status: 404,
-        statusText: 'Not Found',
-        json: async () => ({ error: { message: 'Session not found' } }),
-      })
-
-      await expect(refineAnalysis('invalid-id', params)).rejects.toThrow(ApiError)
     })
   })
 
