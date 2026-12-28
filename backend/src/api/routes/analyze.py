@@ -18,6 +18,7 @@ from backend.src.api.dependencies import get_analyzer, get_provider, get_session
 from backend.src.api.middleware import SessionNotFoundError, limiter, get_rate_limits
 from backend.src.utils.cache import TTL_ANALYSIS_RESULT, TTL_EXAMPLE_RESULT, get_analysis_cache
 from backend.src.core.analyzer import CORRECTION_NOT_SOLVABLE, AnalysisResult
+from backend.src.models.game import PAYOFF_NOT_GIVEN
 from backend.src.models.requests import AnalyzeRequest, ReadingUpdateRequest, RefineRequest
 from backend.src.models.responses import (
     AnalysisResponse,
@@ -31,7 +32,7 @@ from backend.src.models.responses import (
     Visualization,
     Equilibrium,
 )
-from backend.src.api.reading import build_reading, changed_entries
+from backend.src.api.reading import build_reading, changed_entries, uses_payoffs
 from backend.src.api.visualization_builder import build_visualizations, build_visualizations_async
 from backend.src.llm.budget import daily_budget
 from backend.src.llm.payoff_extractor import LLMPayoffExtractor
@@ -441,7 +442,11 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
 
     # Add coercion warnings from game context (e.g., BATNA values that were coerced)
     if result.game_context and hasattr(result.game_context, 'coercion_warnings'):
-        all_warnings.extend(result.game_context.coercion_warnings)
+        game_type = result.classification.primary_classification if result.classification else None
+        payoffs_used = uses_payoffs(result.game_context, game_type)
+        all_warnings.extend(
+            w for w in result.game_context.coercion_warnings if payoffs_used or not w.startswith(PAYOFF_NOT_GIVEN)
+        )
 
     # Payoffs corrected by the post-parse check against the scenario text
     if result.game_context and getattr(result.game_context, "parse_corrections", None):

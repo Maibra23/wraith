@@ -138,6 +138,16 @@ def test_made_up_bids_leave_the_reading_of_an_auction():
     assert reading.table is None and reading.matrix is None
 
 
+def test_an_auction_does_not_warn_about_payoffs_it_never_uses():
+    note = "The text gives no amount for Rival in the case 'High, Low', so the calculation uses nothing (0)."
+    for context, kept in ((pitch(), False), (cafes(), True)):
+        context.coercion_warnings = [note, "Another note."]
+        _, result, _ = analyze(context)
+        warnings = respond(result).warnings
+        assert (note in warnings) is kept
+        assert "Another note." in warnings
+
+
 def test_the_explanation_is_told_what_the_auction_numbers_mean():
     _, _, llm = analyze(pitch())
     facts = json.loads(llm.explained["solution"])["solution"]

@@ -418,7 +418,7 @@ def _apply_payoff_components(data: Dict[str, Any]) -> None:
         pid, outcome = without_amount[0]
         rest = len(without_amount) - 1
         more = f" The same goes for {rest} more payoff{'s' if rest > 1 else ''}." if rest else ""
-        _warn(data, f"The text gives no amount for {subject(_names(data)[pid])} in the case '{outcome}', "
+        _warn(data, f"{PAYOFF_NOT_GIVEN} {subject(_names(data)[pid])} in the case '{outcome}', "
                     f"so the calculation uses nothing (0).{more}")
 
 
@@ -525,6 +525,10 @@ def _apply_group_rule_amounts(data: Dict[str, Any]) -> None:
     entries += [{"action": other, "total": k, "value": value(False, k)} for k in range(0, n)]
     rule["counted_action"] = counted
     rule["payoffs"] = entries
+
+
+# Starts the note about payoffs that were counted as 0; an auction or a price deal never uses those
+PAYOFF_NOT_GIVEN = "The text gives no amount for"
 
 
 class GameContext(BaseModel):

@@ -273,6 +273,11 @@ def _unused_prefixes(context: GameContext, gt: Optional[GameType]) -> Tuple[str,
     return ()
 
 
+def uses_payoffs(context: GameContext, game_type: Optional[str]) -> bool:
+    """False when the answer comes from other numbers, such as the values in an auction."""
+    return bool(context.payoffs) and "P" not in _unused_prefixes(context, _game_type(game_type))
+
+
 def missing_entries(
     context: GameContext, game_type: Optional[str]
 ) -> Tuple[List[ReadingEntry], Optional[ReadingTable]]:
