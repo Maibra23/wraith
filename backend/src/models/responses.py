@@ -380,12 +380,29 @@ class ReadingMatrix(BaseModel):
     cells: List[List[ReadingCell]]
 
 
+class ReadingTableRow(BaseModel):
+    """One outcome: what each player chooses and the entry id of what each player gets."""
+
+    choices: List[str]
+    entries: List[str]
+
+
+class ReadingTable(BaseModel):
+    """Payoffs of two or more players, one row per outcome. The first player's choice changes slowest."""
+
+    players: List[str]
+    rows: List[ReadingTableRow]
+
+
 class Reading(BaseModel):
     """The numbers the AI read from the scenario. Correcting them re-solves without another AI call."""
 
     entries: List[ReadingEntry] = Field(default_factory=list)
     matrix: Optional[ReadingMatrix] = Field(
         default=None, description="Present when the payoffs form a two-player table"
+    )
+    table: Optional[ReadingTable] = Field(
+        default=None, description="Present when every payoff belongs to one choice of each player"
     )
 
 

@@ -282,6 +282,9 @@ Extract into JSON with these fields:
     own_amount = added for choosing the counted action (a cost is negative); per_count_amount = added
     to EVERY player for each player who chooses the counted action; threshold / threshold_amount = added
     to every player once at least that many choose it (e.g. "fixed only if at least 3 attend").
+    The rule does NOT fit when the scenario states what each player gets for each number of players
+    ("if all three open, each earns 100; if exactly two open, those two earn 250"). Then leave "amounts"
+    out and list every case in "payoffs", also the cases worth 0. Never give "amounts" that are all 0.
 [/AMOUNTS]
     Set to null for other games, and ALWAYS null when the group has more than 10 people (e.g. 100 people
     going to a bar): the list would be too long, so write the rule in constraints instead.

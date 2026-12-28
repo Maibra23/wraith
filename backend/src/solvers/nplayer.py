@@ -415,6 +415,30 @@ def population_game(context: GameContext) -> Optional[PopulationGame]:
     )
 
 
+def payoff_source(context: GameContext) -> Optional[str]:
+    """
+    Which numbers the solver reads when the parse gives both a payoff table and a group rule:
+    "table" or "rule". None when it gives only one of them, or needs both.
+    """
+    rule = context.group_payoff_rule
+    if rule is None or not context.payoffs:
+        return None
+    if rule.group_size and rule.group_size > len(context.players):
+        return "rule"
+    actions = [list(context.actions.get(p.id) or []) for p in context.players]
+    if any(not a for a in actions):
+        return None
+    ids = {p.id for p in context.players}
+    listed = {(_parse_profile(pay.outcome, actions), pay.player) for pay in context.payoffs if pay.player in ids}
+    if sum(prof is not None for prof, _ in listed) == len(ids) * math.prod(len(a) for a in actions):
+        return "table"
+    names = [[a.lower() for a in acts] for acts in actions]
+    # Two choices, each with 0 to n-1 others who make the counted one
+    if all(n == names[0] for n in names) and len(_rule_payoffs(context, actions[0], len(ids))) == 2 * len(ids):
+        return "rule"
+    return None
+
+
 MAX_LISTED_GROUP_EQUILIBRIA = 20
 
 

@@ -5,9 +5,8 @@ import { GlassCard } from "@/components/ui/glass-card";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ChevronDown, ClipboardCheck, RotateCcw } from "lucide-react";
-import { PlayerToken } from "@/components/visualization/payoff-board";
+import { ReadingTable, payoffTable } from "@/components/results/reading-table";
 import type { Reading, ReadingEntry } from "@/types/analysis";
-import { possessive } from "@/lib/player-names";
 
 interface ReadingPanelProps {
   reading: Reading;
@@ -65,6 +64,7 @@ function NumberCell({
   source,
   disabled,
   readOnly,
+  quietNote = false,
 }: {
   id: string;
   value: string;
@@ -74,6 +74,8 @@ function NumberCell({
   source: ReadingEntry["source"];
   disabled: boolean;
   readOnly: boolean;
+  /** Keep the note for screen readers only, when the text above already says it about every number. */
+  quietNote?: boolean;
 }) {
   const noteId = React.useId();
   const parsed = parseDraftNumber(value);
@@ -92,14 +94,14 @@ function NumberCell({
         readOnly={readOnly}
         onChange={(e) => onChange(id, e.target.value)}
         className={cn(
-          "w-24 rounded-md border bg-background px-1 py-1 text-center font-mono text-sm tabular-nums max-sm:[td_&]:w-16",
+          "w-24 rounded-md border bg-background px-1 py-1 text-center font-mono text-sm tabular-nums",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
           (source === "inferred" || source === "missing") && "border-dashed",
           invalid ? "border-destructive" : changed ? "border-warning/70 text-warning" : "border-line-strong"
         )}
       />
       {note && (
-        <span id={noteId} className="whitespace-nowrap text-xs text-foreground-muted">
+        <span id={noteId} className={quietNote ? "sr-only" : "note whitespace-nowrap text-xs text-foreground-muted"}>
           {note}
         </span>
       )}
@@ -132,13 +134,28 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting = false, edited,
   }
   const changeCount = Object.keys(changes).length;
 
-  const matrix = reading.matrix;
-  const inMatrix = new Set(matrix ? matrix.cells.flat().flatMap((c) => [c.p1, c.p2]) : []);
-  const listed = reading.entries.filter((e) => !inMatrix.has(e.id));
+  const allInferred = reading.entries.every((e) => e.source === "inferred");
+  const table = payoffTable(reading);
+  const inTable = new Set(table?.rows.flatMap((row) => row.entries));
+  const listed = reading.entries.filter((e) => !inTable.has(e.id));
   const groups = listed.reduce<Record<string, ReadingEntry[]>>((acc, e) => {
     (acc[e.group] ??= []).push(e);
     return acc;
   }, {});
+
+  const numberCell = (id: string, label: string) => (
+    <NumberCell
+      id={id}
+      value={draft[id] ?? ""}
+      original={byId[id]?.value ?? null}
+      source={byId[id]?.source}
+      onChange={setValue}
+      disabled={isCorrecting}
+      readOnly={!onCorrect}
+      label={label}
+      quietNote={allInferred}
+    />
+  );
 
   return (
     <GlassCard className={cn("p-0 overflow-hidden", className)}>
@@ -164,71 +181,15 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting = false, edited,
             {missingCount === 0
               ? "The answer is computed from these numbers."
               : `Your text does not give ${missingCount === 1 ? "one number" : `${missingCount} numbers`} needed for an exact answer, so the answer above is an AI estimate. Fill in the empty ${missingCount === 1 ? "box" : "boxes"} and re-solve to replace it with a calculated one.`}
-            {reading.entries.some((e) => e.source === "inferred") &&
-              " The ones marked inferred are not written in your text. They were worked out or chosen from your description, so check those first."}{" "}
+            {allInferred
+              ? " None of them is written in your text. They were worked out or chosen from your description, so check them first."
+              : reading.entries.some((e) => e.source === "inferred") &&
+                " The ones marked inferred are not written in your text. They were worked out or chosen from your description, so check those first."}{" "}
             {onCorrect &&
               "If one doesn't match your situation, change it and re-solve. This is instant and doesn't use the AI again."}
           </p>
 
-          {matrix && (
-            <div className="overflow-x-auto">
-              <table className="text-sm">
-                <caption className="pb-2 text-left text-xs text-foreground-muted">
-                  Each cell: {possessive(matrix.row_player)} payoff, then {possessive(matrix.col_player, false)} payoff
-                </caption>
-                <thead>
-                  <tr>
-                    <th className="px-2 py-1 text-left text-xs font-normal text-foreground-muted">
-                      {matrix.row_player} ↓ / {matrix.col_player} →
-                    </th>
-                    {matrix.cols.map((c) => (
-                      <th key={c} className="px-2 py-1 text-center text-xs font-medium text-player-b">
-                        <PlayerToken player="b" />
-                        {c}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {matrix.rows.map((r, i) => (
-                    <tr key={r}>
-                      <th className="px-2 py-1 text-left text-xs font-medium text-player-a">
-                        <PlayerToken player="a" />
-                        {r}
-                      </th>
-                      {matrix.cells[i].map((cell, j) => (
-                        <td key={j} className="px-2 py-1">
-                          <div className="flex items-start gap-1">
-                            <NumberCell
-                              id={cell.p1}
-                              value={draft[cell.p1] ?? ""}
-                              original={byId[cell.p1]?.value ?? null}
-                              source={byId[cell.p1]?.source}
-                              onChange={setValue}
-                              disabled={isCorrecting}
-                              readOnly={!onCorrect}
-                              label={`${possessive(matrix.row_player)} payoff for ${r} and ${matrix.cols[j]}`}
-                            />
-                            <span className="pt-1 text-foreground-muted">,</span>
-                            <NumberCell
-                              id={cell.p2}
-                              value={draft[cell.p2] ?? ""}
-                              original={byId[cell.p2]?.value ?? null}
-                              source={byId[cell.p2]?.source}
-                              onChange={setValue}
-                              disabled={isCorrecting}
-                              readOnly={!onCorrect}
-                              label={`${possessive(matrix.col_player)} payoff for ${r} and ${matrix.cols[j]}`}
-                            />
-                          </div>
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          {table && <ReadingTable table={table} renderAmount={numberCell} />}
 
           {Object.entries(groups).map(([group, entries]) => (
             <div key={group} className="space-y-2">
@@ -237,16 +198,7 @@ export function ReadingPanel({ reading, onCorrect, isCorrecting = false, edited,
                 {entries.map((e) => (
                   <li key={e.id} className="flex items-center justify-between gap-3">
                     <span className="text-sm text-foreground">{e.label}</span>
-                    <NumberCell
-                      id={e.id}
-                      value={draft[e.id] ?? ""}
-                      original={e.value}
-                      source={e.source}
-                      onChange={setValue}
-                      disabled={isCorrecting}
-                      readOnly={!onCorrect}
-                      label={e.label}
-                    />
+                    {numberCell(e.id, e.label)}
                   </li>
                 ))}
               </ul>

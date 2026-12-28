@@ -209,6 +209,13 @@ def _fmt_money(x: float) -> str:
     return f"{x:,.0f}" if abs(x - round(x)) < 1e-6 else f"{x:,.2f}"
 
 
+def has_price_limits(context: GameContext) -> bool:
+    """True when the text gives a buyer's and a seller's limit and these are two of the players."""
+    pn = context.price_negotiation
+    ids = {p.id for p in context.players}
+    return pn is not None and pn.buyer in ids and pn.seller in ids and pn.buyer != pn.seller
+
+
 class BargainingSolver(SolverBase):
     """
     Solver for two-player bargaining over a known pie.
@@ -401,8 +408,7 @@ class BargainingSolver(SolverBase):
         """
         pn = context.price_negotiation
         warnings = ["Payoffs show each side's gain over its price limit."]
-        ids = {p.id for p in context.players}
-        if pn.buyer not in ids or pn.seller not in ids or pn.buyer == pn.seller:
+        if not has_price_limits(context):
             return None
         gap = pn.buyer_max - pn.seller_min
         p1 = context.players[0].id
@@ -425,6 +431,11 @@ class BargainingSolver(SolverBase):
             )
         else:
             price = pn.buyer_max - buyer_weight * gap
+            keeper = buyer if buyer_weight == 1.0 else seller if buyer_weight == 0.0 else None
+            shared = (
+                f"{keeper} {verb_for(keeper, 'keeps')} the whole {_fmt_money(gap)} gap" if keeper
+                else f"the {_fmt_money(gap)} gap is split"
+            )
             solution = BargainingSolution(
                 equilibrium_split={pn.buyer: buyer_weight * gap, pn.seller: (1 - buyer_weight) * gap},
                 bargaining_power=power,
@@ -434,7 +445,7 @@ class BargainingSolver(SolverBase):
                 terms=(
                     f"Agreement at about {_fmt_money(price)}: {buyer} would pay at most "
                     f"{_fmt_money(pn.buyer_max)} and {seller} would accept at least "
-                    f"{_fmt_money(pn.seller_min)}, so the {_fmt_money(gap)} gap is split."
+                    f"{_fmt_money(pn.seller_min)}, so {shared}."
                 ),
             )
         return SolverResult(

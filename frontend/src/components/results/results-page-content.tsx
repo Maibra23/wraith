@@ -111,7 +111,7 @@ function getCompatInfo(gameType: string): CompatInfo {
       limitation:
         "Changes apply to each round individually. Long-term cooperation dynamics across many rounds are not recalculated here.",
       nextStep:
-        "Try the discount factor to explore when cooperation becomes worthwhile. For complex multi-round strategies, describe them in your scenario text.",
+        "Scale payoffs to see how higher or lower stakes affect each round. For complex multi-round strategies, describe them in your scenario text.",
     };
   }
   if (_PARTIAL_COMPAT.has(gameType)) {

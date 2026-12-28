@@ -114,8 +114,8 @@ class RefineRequest(BaseModel):
         {
             "analysis_id": "550e8400-e29b-41d4-a716-446655440000",
             "param_adjustments": {
-                "bargaining_power": 0.7,
-                "risk_tolerance": 0.3
+                "payoff_scale": 1.5,
+                "outside_options.player_1": 80
             }
         }
     

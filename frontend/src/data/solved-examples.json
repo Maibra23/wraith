@@ -227,6 +227,54 @@
        }
       ]
      ]
+    },
+    "table": {
+     "players": [
+      "You",
+      "Sam"
+     ],
+     "rows": [
+      {
+       "choices": [
+        "Help",
+        "Help"
+       ],
+       "entries": [
+        "P2",
+        "P3"
+       ]
+      },
+      {
+       "choices": [
+        "Help",
+        "Not help"
+       ],
+       "entries": [
+        "P6",
+        "P7"
+       ]
+      },
+      {
+       "choices": [
+        "Not help",
+        "Help"
+       ],
+       "entries": [
+        "P0",
+        "P1"
+       ]
+      },
+      {
+       "choices": [
+        "Not help",
+        "Not help"
+       ],
+       "entries": [
+        "P4",
+        "P5"
+       ]
+      }
+     ]
     }
    }
   }
@@ -470,6 +518,54 @@
        }
       ]
      ]
+    },
+    "table": {
+     "players": [
+      "You",
+      "Partner"
+     ],
+     "rows": [
+      {
+       "choices": [
+        "Go to Thai place",
+        "Go to Thai place"
+       ],
+       "entries": [
+        "P0",
+        "P1"
+       ]
+      },
+      {
+       "choices": [
+        "Go to Thai place",
+        "Go to pizza place"
+       ],
+       "entries": [
+        "P4",
+        "P5"
+       ]
+      },
+      {
+       "choices": [
+        "Go to pizza place",
+        "Go to Thai place"
+       ],
+       "entries": [
+        "P6",
+        "P7"
+       ]
+      },
+      {
+       "choices": [
+        "Go to pizza place",
+        "Go to pizza place"
+       ],
+       "entries": [
+        "P2",
+        "P3"
+       ]
+      }
+     ]
     }
    }
   }
@@ -501,7 +597,7 @@
      "type": "bayesian_nash"
     },
     "other_equilibria": [],
-    "equilibrium_note": "Shade bid to (n-1)/n × value (first-price equilibrium)."
+    "equilibrium_note": "First-price equilibrium: bid (n-1)/n of your own value, where n is the number of bidders. When everyone bids this way, the bidder with the highest value wins. Only the winner pays."
    },
    "explanation": {
     "summary": "Five bidders each write one hidden bid. The highest bid wins and pays what it says. The weekend is worth $500 to you.",
@@ -685,7 +781,8 @@
       "source": "text"
      }
     ],
-    "matrix": null
+    "matrix": null,
+    "table": null
    }
   }
  },
@@ -810,33 +907,20 @@
      {
       "id": "PB",
       "group": "Price limits",
-      "label": "Most Employer (buyer) would pay",
+      "label": "The most Employer (buyer) would pay",
       "value": 95000.0,
       "source": "text"
      },
      {
       "id": "PS",
       "group": "Price limits",
-      "label": "Least you (seller) would accept",
+      "label": "The least you (seller) would accept",
       "value": 80000.0,
-      "source": "text"
-     },
-     {
-      "id": "O:player_1",
-      "group": "Fallback if there is no deal",
-      "label": "You",
-      "value": 80000.0,
-      "source": "text"
-     },
-     {
-      "id": "O:player_2",
-      "group": "Fallback if there is no deal",
-      "label": "Employer",
-      "value": 95000.0,
       "source": "text"
      }
     ],
-    "matrix": null
+    "matrix": null,
+    "table": null
    }
   }
  },
@@ -946,55 +1030,56 @@
     "entries": [
      {
       "id": "P0",
-      "group": "Payoffs",
+      "group": "Costs",
       "label": "You alone",
-      "value": -30.0,
+      "value": 30.0,
       "source": "text"
      },
      {
       "id": "P1",
-      "group": "Payoffs",
+      "group": "Costs",
       "label": "Ana alone",
-      "value": -40.0,
+      "value": 40.0,
       "source": "text"
      },
      {
       "id": "P2",
-      "group": "Payoffs",
+      "group": "Costs",
       "label": "Ben alone",
-      "value": -50.0,
+      "value": 50.0,
       "source": "text"
      },
      {
       "id": "P3",
-      "group": "Payoffs",
+      "group": "Costs",
       "label": "You with Ana",
-      "value": -40.0,
+      "value": 40.0,
       "source": "text"
      },
      {
       "id": "P4",
-      "group": "Payoffs",
+      "group": "Costs",
       "label": "You with Ben",
-      "value": -50.0,
+      "value": 50.0,
       "source": "text"
      },
      {
       "id": "P5",
-      "group": "Payoffs",
+      "group": "Costs",
       "label": "Ana with Ben",
-      "value": -50.0,
+      "value": 50.0,
       "source": "text"
      },
      {
       "id": "P6",
-      "group": "Payoffs",
+      "group": "Costs",
       "label": "You with Ana and Ben",
-      "value": -50.0,
+      "value": 50.0,
       "source": "text"
      }
     ],
-    "matrix": null
+    "matrix": null,
+    "table": null
    }
   }
  },
@@ -1481,7 +1566,8 @@
       "source": "inferred"
      }
     ],
-    "matrix": null
+    "matrix": null,
+    "table": null
    }
   }
  }

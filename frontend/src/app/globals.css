@@ -59,6 +59,50 @@
 }
 
 @layer components {
+  /* "Check our reading": one row per outcome. It fits the width of its panel, not of the window. */
+  .reading-frame {
+    container-type: inline-size;
+  }
+  .reading-table th,
+  .reading-table td {
+    padding: 7px 8px;
+  }
+  .reading-table .choices {
+    display: grid;
+    grid-template-columns: repeat(var(--players), minmax(0, 1fr));
+    gap: 4px 12px;
+  }
+  .reading-table .amount {
+    width: 128px;
+    text-align: center;
+  }
+  @container (max-width: 640px) {
+    .reading-table th,
+    .reading-table td {
+      padding: 8px 3px;
+    }
+    .reading-table .choices {
+      grid-template-columns: 1fr;
+      gap: 1px;
+    }
+    .reading-table .amount {
+      width: auto;
+      font-size: 12px;
+      line-height: 1.3;
+    }
+    .reading-table .amount .token {
+      display: block;
+      margin: 0 auto 4px;
+    }
+    .reading-table .amount input {
+      width: 56px;
+    }
+    .reading-table .amount .note {
+      max-width: 56px;
+      white-space: normal;
+    }
+  }
+
   /* The 64px board lines behind each page. */
   .board-grid {
     background-image: linear-gradient(rgb(var(--c-grid)) 1px, transparent 1px),

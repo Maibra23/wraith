@@ -18,6 +18,7 @@ from backend.src.api.dependencies import get_analyzer, get_provider, get_session
 from backend.src.api.middleware import SessionNotFoundError, limiter, get_rate_limits
 from backend.src.utils.cache import TTL_ANALYSIS_RESULT, TTL_EXAMPLE_RESULT, get_analysis_cache
 from backend.src.core.analyzer import CORRECTION_NOT_SOLVABLE, AnalysisResult
+from backend.src.models.game import PAYOFF_NOT_GIVEN
 from backend.src.models.requests import AnalyzeRequest, ReadingUpdateRequest, RefineRequest
 from backend.src.models.responses import (
     AnalysisResponse,
@@ -31,13 +32,14 @@ from backend.src.models.responses import (
     Visualization,
     Equilibrium,
 )
-from backend.src.api.reading import build_reading, changed_entries
+from backend.src.api.reading import build_reading, changed_entries, uses_payoffs
 from backend.src.api.visualization_builder import build_visualizations, build_visualizations_async
 from backend.src.llm.budget import daily_budget
 from backend.src.llm.payoff_extractor import LLMPayoffExtractor
 from backend.src.solvers.base import ASKS_FOR_NUMBERS, is_estimate
 from backend.src.solvers.cooperative import COST_SHARE_STRATEGY
 from backend.src.utils.formatting import format_share
+from backend.src.utils.player_names import subject, verb_for
 from backend.src.utils.sanitize import validate_scenario_safety
 
 router = APIRouter(prefix="/analyze", tags=["Analysis"])
@@ -302,7 +304,16 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
             # User-friendly outcome text instead of "Total surplus: X, Deal reached: True"
             if bs.deal_reached:
                 surplus_str = str(int(bs.total_surplus)) if abs(bs.total_surplus - round(bs.total_surplus)) < 1e-9 else f"{bs.total_surplus:.1f}"
-                solution_response_outcome = f"Both parties gain from this deal. The total value created is {surplus_str}."
+                fallback = bs.reservation_values or {}
+                winners = [pid for pid, v in bs.equilibrium_split.items() if v - fallback.get(pid, 0.0) > 1e-9]
+                labels = {p.id: p.label or p.id for p in result.game_context.players} if result.game_context else {}
+                if len(winners) == 1:
+                    name = labels.get(winners[0], winners[0])
+                    solution_response_outcome = (
+                        f"The total value created is {surplus_str}, and {subject(name)} {verb_for(name, 'gets')} all of it."
+                    )
+                else:
+                    solution_response_outcome = f"Both parties gain from this deal. The total value created is {surplus_str}."
             else:
                 solution_response_outcome = "No deal is possible. Both parties are better off with their backup options."
             if getattr(bs, "terms", None):
@@ -379,6 +390,9 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         if all(k in param_dict for k in ["current", "min", "max", "step", "label"]):
             interactive_params_response[param_dict["label"]] = InteractiveParam(**param_dict)
         elif "parameter" in param_dict and "current_value" in param_dict:
+            # The LLM may name others, but a refine passes only these on to the solver
+            if not str(param_dict["parameter"]).startswith(("payoff_scale", "outside_options.")):
+                continue
             # Map LLM-emitted schema to InteractiveParam schema
             # Key by parameter name (round-trips to refine endpoint);
             # use human-readable label for display.
@@ -431,7 +445,11 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
 
     # Add coercion warnings from game context (e.g., BATNA values that were coerced)
     if result.game_context and hasattr(result.game_context, 'coercion_warnings'):
-        all_warnings.extend(result.game_context.coercion_warnings)
+        game_type = result.classification.primary_classification if result.classification else None
+        payoffs_used = uses_payoffs(result.game_context, game_type)
+        all_warnings.extend(
+            w for w in result.game_context.coercion_warnings if payoffs_used or not w.startswith(PAYOFF_NOT_GIVEN)
+        )
 
     # Payoffs corrected by the post-parse check against the scenario text
     if result.game_context and getattr(result.game_context, "parse_corrections", None):

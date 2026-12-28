@@ -193,7 +193,9 @@ def mock_analysis_result(
                 "current_value": 1.0,
                 "reasonable_range": {"min": 0.1, "max": 3.0, "step": 0.1},
                 "label": "Payoff Scale Factor",
-            }
+            },
+            # Named by the LLM: a refine cannot apply it, so it must not become a slider
+            {"parameter": "risk_tolerance", "current_value": 0.5, "sensitivity": "low"},
         ],
         original_game_context=mock_game_context,
     )
@@ -500,7 +502,7 @@ class TestAnalyzeEndpointSuccess:
         data = response.json()
 
         assert "interactive_params" in data
-        assert isinstance(data["interactive_params"], dict)
+        assert list(data["interactive_params"]) == ["payoff_scale"]
 
 # =============================================================================
 # Test Class: Analyze Endpoint - Error Cases

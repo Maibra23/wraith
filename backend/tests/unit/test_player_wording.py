@@ -59,6 +59,11 @@ class TestOutsideOptions:
             ("Fallback if there is no deal", "You"), ("Fallback if there is no deal", "Rival")]
         assert self._slider_labels(game_type) == ["What you get with no deal", "What Rival gets with no deal"]
 
+    @pytest.mark.parametrize("game_type", [GameType.NASH_BARGAINING, GameType.GRIM_TRIGGER, GameType.CHICKEN])
+    def test_no_slider_without_a_number_the_solver_uses(self, game_type):
+        params = Analyzer._generate_fallback_parameters(Analyzer, _ctx(["You", "Rival"]), game_type, None)
+        assert params == []
+
     def test_positive_payoff_is_the_value_so_the_option_stays_a_fallback(self):
         context = _ctx(["You", "Rival"], outside_options={"player_1": 5.0},
                        payoffs=[{"player": "player_1", "outcome": "win", "value": 450}])
@@ -76,8 +81,8 @@ def test_coalitions_are_listed_by_name():
 
 
 @pytest.mark.parametrize("buyer, seller, expected", [
-    ("You (buyer)", "Seller", ["Most you (buyer) would pay", "Least Seller would accept"]),
-    ("Ana", "You", ["Most Ana (buyer) would pay", "Least you (seller) would accept"]),
+    ("You (buyer)", "Seller", ["The most you (buyer) would pay", "The least Seller would accept"]),
+    ("Ana", "You", ["The most Ana (buyer) would pay", "The least you (seller) would accept"]),
 ])
 def test_price_limits_name_the_role_once(buyer, seller, expected):
     context = _ctx([buyer, seller], price_negotiation={

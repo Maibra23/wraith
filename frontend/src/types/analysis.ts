@@ -249,9 +249,18 @@ export interface ReadingMatrix {
   cells: Array<Array<{ p1: string; p2: string }>>;
 }
 
+/** Payoffs of two or more players, one row per outcome. */
+export interface ReadingTable {
+  players: string[];
+  /** The choice of every player, and the entry id of what every player gets, in the order of `players`. */
+  rows: Array<{ choices: string[]; entries: string[] }>;
+}
+
 export interface Reading {
   entries: ReadingEntry[];
+  /** Two players only. Results saved before `table` existed have just this. */
   matrix?: ReadingMatrix | null;
+  table?: ReadingTable | null;
 }
 
 /** Player id and optional display name for recommendation labels. */

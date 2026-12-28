@@ -20,6 +20,10 @@ logger = logging.getLogger(__name__)
 
 HF_ROUTER_CHAT_URL = "/v1/chat/completions"
 
+# "Too many requests" usually passes within seconds. One more try with the main model is quicker
+# than the slower backup, which also reads scenarios less well.
+BUSY_RETRY_SECONDS = 2.0
+
 # /health reports the outcome of the latest AI call (a real analysis or a probe) and sends its
 # own 5-token probe only when there has been no call for this long: at most 2 probes a day.
 # Fly's 30s machine check uses /health/live, which never calls the AI.
@@ -263,6 +267,16 @@ class HFServerlessProvider(LLMBase):
             self._last_failure_at = now
             self._last_error = f"{type(error).__name__}: {error}"[:300]
 
+    async def _post_chat(
+        self, client: httpx.AsyncClient, payload: Dict[str, Any], time_left: float
+    ) -> httpx.Response:
+        """Send one chat request and count it."""
+        daily_budget.spend()
+        self._cloud_request_count += 1
+        return await client.post(
+            HF_ROUTER_CHAT_URL, json=payload, timeout=min(self._config.timeout_seconds, time_left)
+        )
+
     async def _request_chain(
         self,
         messages: List[Dict[str, str]],
@@ -295,14 +309,12 @@ class HFServerlessProvider(LLMBase):
                 "stream": False,
                 **_thinking_controls(self._current_model_id()),
             }
-            daily_budget.spend()
             try:
-                self._cloud_request_count += 1
-                resp = await client.post(
-                    HF_ROUTER_CHAT_URL,
-                    json=payload,
-                    timeout=min(self._config.timeout_seconds, remaining),
-                )
+                resp = await self._post_chat(client, payload, remaining)
+                if idx == 0 and resp.status_code == 429:
+                    logger.info("HF model %s is busy; trying it once more", self._active_model_name)
+                    await asyncio.sleep(BUSY_RETRY_SECONDS)
+                    resp = await self._post_chat(client, payload, max(1.0, deadline - time.monotonic()))
                 resp.raise_for_status()
                 data = resp.json()
                 choice = data.get("choices", [{}])[0]
