@@ -17,6 +17,7 @@ from backend.src.core.analyzer import Analyzer
 from backend.src.game_theory.definitions import GameType
 from backend.src.llm.service import LLMService, _solution_text
 from backend.src.models.game import GameContext
+from backend.src.solvers.auction import extract_valuations
 from backend.src.solvers.factory import SolverFactory
 from backend.src.solvers.nplayer import payoff_source
 from backend.src.utils.session import SessionStore
@@ -136,6 +137,28 @@ def test_made_up_bids_leave_the_reading_of_an_auction():
     reading = respond(result).reading
     assert [e.value for e in reading.entries] == [100_000] * 3
     assert reading.table is None and reading.matrix is None
+
+
+def test_a_made_up_bid_does_not_lower_the_value_of_the_prize():
+    context = pitch()
+    spend = context.actions[P1]
+    context.outside_options = None
+    context.payoffs = reading_of(PITCH, COMPANIES, actions=context.actions, payoffs=table_of(
+        COMPANIES, spend, lambda profile, i: 90_000 if profile[i] == spend[0] else -10_000)).payoffs
+    analyzer, result, _ = analyze(context)
+    reading = respond(result).reading
+    assert [(e.value, e.source) for e in reading.entries] == [(100_000, "text")] * 3
+    # A value the user sets is not in the text either, and it stays
+    again = asyncio.run(analyzer.correct_reading(result.session_id, {reading.entries[0].id: 90_000}))
+    assert respond(again).reading.entries[0].value == 90_000
+
+
+@pytest.mark.parametrize("text, values", [
+    ("The contract is worth $90,000 to us and $80,000 to Delta.", {P1: 90_000, P2: 80_000}),
+    ("The contract is worth $90,000 to both of us.", {P1: 90_000, P2: 90_000}),
+])
+def test_a_value_to_us_is_read(text, values):
+    assert extract_valuations(reading_of(text, ("My firm", "Delta"), actions={})) == values
 
 
 def test_an_auction_does_not_warn_about_payoffs_it_never_uses():

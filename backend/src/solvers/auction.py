@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple, Union
 
 from backend.src.game_theory.definitions import GameType, SolutionConcept
-from backend.src.models.game import EquilibriumResult, GameContext
+from backend.src.models.game import EquilibriumResult, GameContext, _numbers_in_text
 from backend.src.solvers.base import SolverBase, SolverResult
 from backend.src.utils.formatting import format_share
 
@@ -177,12 +177,12 @@ def _valuations_from_text(context: GameContext) -> Dict[str, float]:
             value = float(number.replace(",", "")) * _SCALE.get((suffix or "").lower(), 1.0)
             low = clause.lower()
             named = [pid for pid, ws in tokens.items() if any(re.search(rf"\b{re.escape(w)}\b", low) for w in ws)]
-            if len(named) != 1 and re.search(r"\b(to each|for each|each of (them|us)|to all|to everyone|every bidder)\b", low):
+            if len(named) != 1 and re.search(r"\b(to each|for each|(each|both) of (them|us)|us both|to all|to everyone|every bidder)\b", low):
                 # "worth $5M to each of them": the same value for every bidder not yet valued
                 for p in context.players:
                     found.setdefault(p.id, value)
                 continue
-            if not named and context.players and re.search(r"\b(i|my|we|our|me)\b", low):
+            if not named and context.players and re.search(r"\b(i|my|we|our|me|us)\b", low):
                 named = [_narrator_id(context)]
             if len(named) == 1 and named[0] not in found:
                 found[named[0]] = value
@@ -220,9 +220,14 @@ def keep_only_valuations(context: GameContext) -> None:
     """
     Replace the payoffs of an auction by what winning is worth to each bidder. Those values are all
     an auction is solved from. A parse sometimes adds payoffs for made-up bids ("High", "Low"), and
-    the text states none of them.
+    the text states none of them. The value left after such a bid (a prize of 100,000 read as
+    90,000) then gives way to the value in the text.
     """
     values = extract_valuations(context)
+    written = _numbers_in_text(context.raw_scenario or "")
+    for pid, stated in _valuations_from_text(context).items():
+        if values.get(pid) not in written:
+            values[pid] = stated
     if values:
         context.outside_options = values
         context.payoffs = []
