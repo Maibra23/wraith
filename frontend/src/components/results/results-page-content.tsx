@@ -9,7 +9,6 @@ import { Header } from "@/components/layout/header";
 import { RecommendationDetails, Verdict } from "@/components/results/recommendation-card";
 import { formatGameType } from "@/components/results/game-type-badge";
 import { ExplanationPanel } from "@/components/results/explanation-panel";
-import { AssumptionSliders } from "@/components/results/assumption-sliders";
 import { ReadingPanel } from "@/components/results/reading-panel";
 import { InlineExportMenu } from "@/components/export/inline-export-menu";
 
@@ -31,7 +30,6 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   getAnalysis,
-  refineAnalysis,
   correctReading,
   getCachedAnalysis,
   cacheAnalysis,
@@ -48,92 +46,6 @@ interface ResultsPageContentProps {
   sessionId: string;
   /** A result saved with the site. It is shown as it is, without asking the backend. */
   example?: SolvedExample;
-}
-
-// ---------------------------------------------------------------------------
-// What-If compatibility info (Game Compatibility Matrix)
-// ---------------------------------------------------------------------------
-
-const _FULL_COMPAT = new Set([
-  "prisoners_dilemma","chicken","stag_hunt","battle_of_sexes","matching_pennies",
-  "deadlock","harmony","coordination","public_goods","tragedy_of_commons",
-  "volunteer_dilemma","minority_game","first_price_auction","second_price_auction",
-  "all_pay_auction","common_value_auction","coalition_game","cost_sharing_game",
-  "voting_game","nash_bargaining","ultimatum_game","alternating_offers",
-  "divide_dollar","kalai_smorodinsky",
-]);
-
-const _PARTIAL_COMPAT = new Set([
-  "stackelberg","entry_deterrence","trust_game","centipede",
-  "beer_quiche","job_market_signaling","cheap_talk",
-  "repeated_prisoners_dilemma","grim_trigger","tit_for_tat","forgiving_tit_for_tat",
-]);
-
-const _SIGNALING = new Set(["beer_quiche","job_market_signaling","cheap_talk"]);
-const _REPEATED  = new Set(["repeated_prisoners_dilemma","grim_trigger","tit_for_tat","forgiving_tit_for_tat"]);
-
-interface CompatInfo {
-  level: "full" | "partial" | "limited";
-  badge: string;
-  badgeColor: string;
-  limitation: string;
-  nextStep: string;
-}
-
-function getCompatInfo(gameType: string): CompatInfo {
-  if (_FULL_COMPAT.has(gameType)) {
-    return {
-      level: "full",
-      badge: "Fully compatible",
-      badgeColor: "text-success",
-      limitation:
-        "Adjusting sliders will fully recalculate the recommended strategy. Results are accurate and consistent with your changes.",
-      nextStep:
-        "Try scaling payoffs to see how higher or lower stakes affect the outcome. Adjust backup options to shift bargaining leverage. For bigger changes like different players, start a new analysis.",
-    };
-  }
-  if (_SIGNALING.has(gameType)) {
-    return {
-      level: "partial",
-      badge: "Partial support",
-      badgeColor: "text-warning",
-      limitation:
-        "Payoff changes recalculate correctly, but you cannot change what signals are available or add new player types here.",
-      nextStep:
-        "Scale payoffs to see how incentives shift. For a different signaling structure, describe the new setup in a fresh scenario.",
-    };
-  }
-  if (_REPEATED.has(gameType)) {
-    return {
-      level: "partial",
-      badge: "Partial support",
-      badgeColor: "text-warning",
-      limitation:
-        "Changes apply to each round individually. Long-term cooperation dynamics across many rounds are not recalculated here.",
-      nextStep:
-        "Scale payoffs to see how higher or lower stakes affect each round. For complex multi-round strategies, describe them in your scenario text.",
-    };
-  }
-  if (_PARTIAL_COMPAT.has(gameType)) {
-    return {
-      level: "partial",
-      badge: "Partial support",
-      badgeColor: "text-warning",
-      limitation:
-        "Payoff changes recalculate the result, but the sequence of moves and available choices remain fixed.",
-      nextStep:
-        "Scale payoffs to find key thresholds. To model different choices or move order, start a new analysis.",
-    };
-  }
-  return {
-    level: "limited",
-    badge: "Limited support",
-    badgeColor: "text-destructive",
-    limitation:
-        "For this game type, slider adjustments may only approximate the true impact. Results should be treated as rough estimates.",
-      nextStep:
-        "For accurate results, start a new analysis with your updated assumptions described in the scenario text.",
-  };
 }
 
 /**
@@ -214,7 +126,6 @@ export function ResultsPageContent({ sessionId, example }: ResultsPageContentPro
   const [data, setData] = React.useState<AnalysisResult | null>(example?.result ?? null);
   const [loading, setLoading] = React.useState(!example);
   const [error, setError] = React.useState<string | null>(null);
-  const [refining, setRefining] = React.useState(false);
   const [correcting, setCorrecting] = React.useState(false);
   const [vizCount, setVizCount] = React.useState<{ visible: number; total: number } | null>(null);
   const [highlightRecommendation, setHighlightRecommendation] = React.useState(false);
@@ -222,10 +133,6 @@ export function ResultsPageContent({ sessionId, example }: ResultsPageContentPro
   const [warningsDismissed, setWarningsDismissed] = React.useState(false);
   const [allWarnings, setAllWarnings] = React.useState(false);
   const reducedMotion = useReducedMotion();
-
-  // Track previous equilibrium for comparison overlay
-  const [previousEquilibrium, setPreviousEquilibrium] =
-    React.useState<EquilibriumResult | null>(null);
 
   const fetchAnalysis = React.useCallback(async () => {
     setLoading(true);
@@ -270,44 +177,8 @@ export function ResultsPageContent({ sessionId, example }: ResultsPageContentPro
     );
   }, []);
 
-  const handleRefine = async (values: Record<string, number>) => {
-    setRefining(true);
-    // Snapshot current equilibrium before re-analysis
-    if (data?.solution.equilibrium) {
-      setPreviousEquilibrium(data.solution.equilibrium);
-    }
-    try {
-      const json = await refineAnalysis(sessionId, values);
-      if (json.visualization && !Array.isArray(json.visualization)) {
-        json.visualization = [json.visualization];
-      }
-      invalidateCache(sessionId);
-      cacheAnalysis(json);
-      setData(json);
-      // Trigger highlight animation and success toast
-      setHighlightRecommendation(true);
-      setTimeout(() => setHighlightRecommendation(false), 2000);
-      toast({
-        title: "Analysis updated",
-        description: "Results have been recalculated with your new parameters.",
-      });
-    } catch {
-      // Keep previous results visible — show inline toast instead of replacing view
-      toast({
-        variant: "destructive",
-        title: "Re-analysis failed",
-        description: "Your previous results are still shown. Please try again.",
-      });
-    } finally {
-      setRefining(false);
-    }
-  };
-
   const handleCorrectReading = async (values: Record<string, number>) => {
     setCorrecting(true);
-    if (data?.solution.equilibrium) {
-      setPreviousEquilibrium(data.solution.equilibrium);
-    }
     try {
       const json = await correctReading(sessionId, values);
       if (json.visualization && !Array.isArray(json.visualization)) {
@@ -417,7 +288,6 @@ export function ResultsPageContent({ sessionId, example }: ResultsPageContentPro
     caveats: "",
     assumptions: [],
   };
-  const interactive_params = data.interactive_params ?? {};
   const visualization = data.visualization ?? [];
   const metadata = data.metadata ?? {
     processing_time_ms: 0,
@@ -433,8 +303,6 @@ export function ResultsPageContent({ sessionId, example }: ResultsPageContentPro
       Object.fromEntries(data.players.map((p) => [p.id, p.name ?? p.id])) :
       undefined;
 
-  const paramCount = Object.keys(interactive_params).length;
-  const compat = getCompatInfo(classification.primary_classification);
   const equilibriumCount = countEquilibria(solution, metadata.solver_type);
 
   return (
@@ -443,7 +311,7 @@ export function ResultsPageContent({ sessionId, example }: ResultsPageContentPro
         {backLink}
         {exportButton}
       </Header>
-      <StickyNav showWhatIf={paramCount > 0} left={backLink} right={exportButton} />
+      <StickyNav left={backLink} right={exportButton} />
 
       <main>
         <Container className="pt-8 pb-16 sm:pt-12">
@@ -576,35 +444,6 @@ export function ResultsPageContent({ sessionId, example }: ResultsPageContentPro
               />
             </section>
           </RevealSection>
-
-          {/* Section 4: only when the backend provides interactive params */}
-          {paramCount > 0 && (
-            <RevealSection className="mx-auto mt-14 max-w-5xl">
-              <section id="section-4" className="scroll-mt-20" aria-labelledby="section-assumptions">
-                <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <h2 id="section-assumptions" className="text-lg font-semibold text-foreground">
-                    Adjust assumptions
-                  </h2>
-                  <span className="rounded-full border border-line-strong px-2 py-0.5 text-xs text-foreground-muted">
-                    {paramCount} parameter{paramCount !== 1 ? "s" : ""}
-                  </span>
-                  <span className={`text-xs font-medium ${compat.badgeColor}`}>{compat.badge}</span>
-                </div>
-                <p className="mb-4 text-sm text-foreground-muted">
-                  Move the sliders, then click Re-analyze to see how the outcome changes.
-                </p>
-                <AssumptionSliders
-                  key={data.analysis_id}
-                  parameters={interactive_params}
-                  onRefine={handleRefine}
-                  isRefining={refining}
-                  previousEquilibrium={previousEquilibrium}
-                  currentEquilibrium={solution.equilibrium}
-                  sessionId={sessionId}
-                />
-              </section>
-            </RevealSection>
-          )}
         </Container>
       </main>
     </div>

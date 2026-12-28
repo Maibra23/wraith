@@ -19,13 +19,12 @@ from backend.src.api.middleware import SessionNotFoundError, limiter, get_rate_l
 from backend.src.utils.cache import TTL_ANALYSIS_RESULT, TTL_EXAMPLE_RESULT, get_analysis_cache
 from backend.src.core.analyzer import CORRECTION_NOT_SOLVABLE, AnalysisResult
 from backend.src.models.game import PAYOFF_NOT_GIVEN
-from backend.src.models.requests import AnalyzeRequest, ReadingUpdateRequest, RefineRequest
+from backend.src.models.requests import AnalyzeRequest, ReadingUpdateRequest
 from backend.src.models.responses import (
     AnalysisResponse,
     Classification,
     ErrorResponse,
     Explanation,
-    InteractiveParam,
     Metadata,
     PlayerInfo,
     Solution,
@@ -382,36 +381,6 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         assumptions=assumptions_list,
     )
 
-    interactive_params_response: Dict[str, InteractiveParam] = {}
-    for param_dict in result.adjustable_parameters:
-        if not isinstance(param_dict, dict):
-            continue
-        # Accept both canonical keys and LLM-emitted keys
-        if all(k in param_dict for k in ["current", "min", "max", "step", "label"]):
-            interactive_params_response[param_dict["label"]] = InteractiveParam(**param_dict)
-        elif "parameter" in param_dict and "current_value" in param_dict:
-            # The LLM may name others, but a refine passes only these on to the solver
-            if not str(param_dict["parameter"]).startswith(("payoff_scale", "outside_options.")):
-                continue
-            # Map LLM-emitted schema to InteractiveParam schema
-            # Key by parameter name (round-trips to refine endpoint);
-            # use human-readable label for display.
-            reasonable_range = param_dict.get("reasonable_range", {})
-            param_key = param_dict["parameter"]
-            display_label = param_dict.get("label", param_key)
-            current = param_dict["current_value"]
-            if isinstance(current, (int, float)):
-                min_val = reasonable_range.get("min", current * 0.5) if isinstance(reasonable_range, dict) else current * 0.5
-                max_val = reasonable_range.get("max", current * 1.5) if isinstance(reasonable_range, dict) else current * 1.5
-                step_val = reasonable_range.get("step", (max_val - min_val) / 10) if isinstance(reasonable_range, dict) else (max_val - min_val) / 10
-                interactive_params_response[param_key] = InteractiveParam(
-                    current=float(current),
-                    min=float(min_val),
-                    max=float(max_val),
-                    step=float(step_val),
-                    label=display_label,
-                )
-
     llm_extractor = LLMPayoffExtractor(provider) if provider is not None else None
     visualization_response = await build_visualizations_async(
         classification_name=result.classification.primary_classification
@@ -468,7 +437,6 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         classification=classification_response,
         solution=solution_response,
         explanation=explanation_response,
-        interactive_params=interactive_params_response,
         visualization=visualization_response,
         metadata=metadata_response,
         # The same note can come from several steps. A missing number matters most, so it goes first.
@@ -549,7 +517,7 @@ def _example_key(scenario: str) -> str:
 def _reuse_example(stored: Any, session_store: Any) -> Dict[str, Any]:
     """
     Hand out a stored example result under a new session, so each visitor can correct
-    the reading or refine without changing what the next visitor sees. No AI call is made.
+    the reading without changing what the next visitor sees. No AI call is made.
     """
     result, response_dict = copy.deepcopy(stored)
     result.session_id = str(uuid.uuid4())
@@ -589,7 +557,7 @@ async def get_analysis(
     """
     Retrieve a previous analysis by session ID.
     Returns 404 if session not found or expired.
-    Responses are cached for 1 hour; cache is invalidated on refine.
+    Responses are cached for 1 hour; cache is invalidated when the reading is corrected.
     """
     _validate_session_id(session_id)
     cached = cache.get(_cache_key(session_id))
@@ -602,49 +570,6 @@ async def get_analysis(
     response_dict = formatted.model_dump(mode="json")
     cache.set(_cache_key(session_id), response_dict, TTL_ANALYSIS_RESULT)
     return JSONResponse(content=response_dict)
-
-
-@router.post(
-    "/{session_id}/refine",
-    response_model=AnalysisResponse,
-    responses={404: {"model": ErrorResponse, "description": "Session Not Found"}},
-)
-@limiter.limit(rate_limits["analyze"])
-async def refine_analysis(
-    session_id: str,
-    request: Request,
-    response: Response,
-    refine_request: RefineRequest,
-    analyzer: Any = Depends(get_analyzer),
-    session_store: Any = Depends(get_session_store),
-    cache: Any = Depends(get_analysis_cache),
-    provider: Any = Depends(get_provider),
-) -> JSONResponse:
-    """
-    Refine an analysis with updated parameters.
-    Re-runs the analysis from the solving step with new parameters.
-    Invalidates cached GET response for this session.
-    """
-    _validate_session_id(session_id)
-    previous_result = session_store.get(session_id)
-    if not previous_result:
-        raise SessionNotFoundError("Session not found")
-
-    _require_ai_budget()
-    try:
-        refined_result = await asyncio.wait_for(
-            analyzer.refine(session_id, refine_request.param_adjustments),
-            timeout=ANALYZE_TIMEOUT_SECONDS,
-        )
-    except asyncio.TimeoutError:
-        raise HTTPException(
-            status_code=504,
-            detail="Re-analysis took too long. Please try again later.",
-        )
-    session_store.save(refined_result)
-    cache.delete(_cache_key(session_id))
-    formatted = await _format_response(refined_result, provider)
-    return JSONResponse(content=formatted.model_dump(mode="json"))
 
 
 @router.post(

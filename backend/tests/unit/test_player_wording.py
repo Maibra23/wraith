@@ -43,26 +43,21 @@ def test_other_names_take_third_person(name):
 class TestOutsideOptions:
     context = _ctx(["You", "Rival"], outside_options={"player_1": 450.0, "player_2": 300.0})
 
-    def _slider_labels(self, game_type):
-        params = Analyzer._generate_fallback_parameters(Analyzer, self.context, game_type, None)
-        return [p["label"] for p in params if p["parameter"].startswith("outside_options.")]
+    def _assumption_labels(self, game_type):
+        lines = Analyzer._extract_assumptions(Analyzer, self.context, game_type)
+        return [line.rsplit(": ", 1)[0] for line in lines]
 
     @pytest.mark.parametrize("game_type", ["first_price_auction", GameType.FIRST_PRICE_AUCTION])
     def test_auction_value_is_what_winning_is_worth(self, game_type):
         assert _labels(self.context, game_type) == [
             ("What winning is worth", "You"), ("What winning is worth", "Rival")]
-        assert self._slider_labels(game_type) == ["What winning is worth to you", "What winning is worth to Rival"]
+        assert self._assumption_labels(game_type) == ["What winning is worth to you", "What winning is worth to Rival"]
 
     @pytest.mark.parametrize("game_type", ["nash_bargaining", None])
     def test_negotiation_keeps_the_fallback(self, game_type):
         assert _labels(self.context, game_type) == [
             ("Fallback if there is no deal", "You"), ("Fallback if there is no deal", "Rival")]
-        assert self._slider_labels(game_type) == ["What you get with no deal", "What Rival gets with no deal"]
-
-    @pytest.mark.parametrize("game_type", [GameType.NASH_BARGAINING, GameType.GRIM_TRIGGER, GameType.CHICKEN])
-    def test_no_slider_without_a_number_the_solver_uses(self, game_type):
-        params = Analyzer._generate_fallback_parameters(Analyzer, _ctx(["You", "Rival"]), game_type, None)
-        assert params == []
+        assert self._assumption_labels(game_type) == ["What you get with no deal", "What Rival gets with no deal"]
 
     def test_positive_payoff_is_the_value_so_the_option_stays_a_fallback(self):
         context = _ctx(["You", "Rival"], outside_options={"player_1": 5.0},

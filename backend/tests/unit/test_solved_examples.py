@@ -39,7 +39,6 @@ def test_every_example_is_solved_exactly_and_explained():
         assert result["metadata"]["solver_type"] == "deterministic"
         assert result["visualization"]
         assert all(result["explanation"].values())
-        assert result["interactive_params"] == {}
 
 
 def test_the_numbers_are_called_what_they_are():

@@ -88,7 +88,7 @@ def test_correction_resolves_without_ai_and_flags_explanation():
     assert result.reading_edited and result.explanation_stale
     assert result.explanation == "## Summary\nOriginal explanation."
     assert result.game_context.payoffs[1].value == -4
-    assert result.original_game_context.payoffs[1].value == -4  # sliders start from the corrected numbers
+    assert result.original_game_context.payoffs[1].value == -4
     assert result.solution.metadata.solver_type == "deterministic"
     assert result.verification.is_valid
 

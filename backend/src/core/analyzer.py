@@ -25,7 +25,6 @@ from backend.src.models.game import (
     EquilibriumResult,
     GameClassification,
     GameContext,
-    Payoff,
 )
 from backend.src.solvers.auction import AUCTION_TYPES, keep_only_valuations, outside_option_is_value
 from backend.src.solvers.base import SolverResult
@@ -65,7 +64,6 @@ class AnalysisResult:
     warnings: List[str] = field(default_factory=list)
     total_time_ms: float = 0.0
     assumptions: List[Any] = field(default_factory=list)
-    adjustable_parameters: List[Dict[str, Any]] = field(default_factory=list)
     original_game_context: Optional[GameContext] = None
     reading_edited: bool = False  # the user corrected the numbers read from the scenario
     corrected_entries: Set[str] = field(default_factory=set)  # ids of the numbers the user corrected
@@ -264,17 +262,9 @@ class Analyzer:
             )
             result.explanation = explanation
             result.assumptions = assumptions_data.get("critical_assumptions", [])
-            result.adjustable_parameters = assumptions_data.get("adjustable_parameters", [])
-
-            # Fallback: generate deterministic params from game context if LLM returned none
-            if not result.adjustable_parameters:
-                result.adjustable_parameters = self._generate_fallback_parameters(
-                    context, game_type, solver_result
-                )
 
             elapsed = (time.perf_counter() - step_start) * 1000
-            logger.info("[EXPLAIN] completed in %.1fms (assumptions=%d, params=%d)",
-                       elapsed, len(result.assumptions), len(result.adjustable_parameters))
+            logger.info("[EXPLAIN] completed in %.1fms (assumptions=%d)", elapsed, len(result.assumptions))
 
             result.success = True
 
@@ -296,91 +286,6 @@ class Analyzer:
         result.total_time_ms = (time.perf_counter() - start_time) * 1000
         logger.info("[TOTAL] analysis pipeline completed in %.1fms (success=%s)",
                    result.total_time_ms, result.success)
-        return result
-
-    async def refine(
-        self,
-        session_id: str,
-        parameter_updates: Dict[str, Any],
-    ) -> AnalysisResult:
-        """
-        Re-run analysis with updated parameters.
-        Keeps parsed context, re-runs from solving step.
-        Always applies parameters against the ORIGINAL game context
-        to prevent compound scaling on repeated refinements.
-        """
-        start_time = time.perf_counter()
-        previous = None
-        if self.session_store is not None:
-            previous = self.session_store.get(session_id)
-
-        if previous is None or previous.game_context is None or previous.classification is None:
-            result = AnalysisResult(session_id=session_id, success=False)
-            result.error_message = "Session not found or incomplete"
-            result.total_time_ms = (time.perf_counter() - start_time) * 1000
-            return result
-
-        # Always deep-copy from the ORIGINAL context to prevent compound scaling
-        base_context = previous.original_game_context or previous.game_context
-        context = base_context.model_copy(deep=True)
-        context = self._apply_parameter_updates(context, parameter_updates)
-
-        result = AnalysisResult(session_id=session_id, success=False)
-        result.game_context = context
-        result.classification = previous.classification
-        result.corrected_entries = set(previous.corrected_entries)
-        # Preserve original context for future refinements
-        result.original_game_context = (
-            previous.original_game_context.model_copy(deep=True)
-            if previous.original_game_context
-            else previous.game_context.model_copy(deep=True)
-        )
-
-        try:
-            game_type = GameType(previous.classification.primary_classification)
-
-            result.current_step = AnalysisStep.SOLVING
-            _solve = self.solvers.solve(context, game_type)
-            solver_result = (await _solve) if asyncio.iscoroutine(_solve) else _solve
-            if not solver_result.success:
-                result.error_message = solver_result.error_message
-                result.total_time_ms = (time.perf_counter() - start_time) * 1000
-                return result
-            result.solution = solver_result
-            if getattr(solver_result, "warnings", None):
-                result.warnings = list(result.warnings) + list(solver_result.warnings)
-
-            result.current_step = AnalysisStep.VERIFICATION
-            verification = self._verify(solver_result, context)
-            result.verification = verification
-            if not verification.is_valid:
-                result.warnings = list(result.warnings)
-                result.warnings.append(f"Verification warning: {verification.reason}")
-
-            result.current_step = AnalysisStep.EXPLANATION
-            assumptions_data = await self.llm.surface_assumptions(context, solver_result)
-            assumptions_list = self._extract_assumptions(context, game_type) + self._format_surfaced_assumptions(assumptions_data)
-            result.explanation = await self.llm.explain_solution(
-                context,
-                game_type,
-                solver_result,
-                assumptions_list,
-                visuals=self._visual_titles(game_type, context, solver_result),
-            )
-            result.assumptions = assumptions_data.get("critical_assumptions", [])
-            result.adjustable_parameters = assumptions_data.get("adjustable_parameters", [])
-
-            if not result.adjustable_parameters:
-                result.adjustable_parameters = self._generate_fallback_parameters(
-                    context, game_type, solver_result
-                )
-
-            result.success = True
-
-        except Exception as e:
-            result.error_message = str(e)
-
-        result.total_time_ms = (time.perf_counter() - start_time) * 1000
         return result
 
     async def correct_reading(self, session_id: str, values: Dict[str, float]) -> AnalysisResult:
@@ -414,10 +319,9 @@ class Analyzer:
 
         result = AnalysisResult(session_id=session_id, success=False)
         result.game_context = context
-        result.original_game_context = context.model_copy(deep=True)  # sliders start from the corrected numbers
+        result.original_game_context = context.model_copy(deep=True)
         result.explanation = previous.explanation
         result.assumptions = previous.assumptions
-        result.adjustable_parameters = previous.adjustable_parameters
         result.reading_edited = True
         result.corrected_entries = previous.corrected_entries | changed_entries(previous.original_game_context, context)
         result.explanation_stale = True
@@ -539,72 +443,6 @@ class Analyzer:
             scope="no_solution",
         )
 
-    def _apply_parameter_updates(
-        self, context: GameContext, parameter_updates: Dict[str, Any]
-    ) -> GameContext:
-        """
-        Apply What-If parameter adjustments to the game context.
-
-        Handles these parameter types:
-        - Direct GameContext fields (e.g. ``confidence``)
-        - ``payoff_scale``: multiplies all payoff values
-        - ``outside_options.{player}``: updates a single player's BATNA
-        - ``outside_options`` (dict): replaces entire outside_options
-        - Unknown keys: logged and skipped
-        """
-        applied: List[str] = []
-
-        for key, value in parameter_updates.items():
-            # 1. Direct GameContext field match
-            if hasattr(context, key) and key not in ("payoffs", "players", "actions"):
-                setattr(context, key, value)
-                applied.append(key)
-                continue
-
-            # 2. Payoff scaling — multiply all payoff values by this factor
-            if key == "payoff_scale" and isinstance(value, (int, float)):
-                scale = float(value)
-                if scale > 0 and context.payoffs:
-                    context.payoffs = [
-                        Payoff(
-                            player=p.player,
-                            outcome=p.outcome,
-                            value=p.value * scale,
-                            unit=p.unit,
-                        )
-                        for p in context.payoffs
-                    ]
-                    applied.append(key)
-                continue
-
-            # 3. Dotted outside_options key: "outside_options.player_1"
-            if key.startswith("outside_options."):
-                player_id = key.split(".", 1)[1]
-                if context.outside_options is None:
-                    context.outside_options = {}
-                context.outside_options[player_id] = float(value)
-                applied.append(key)
-                continue
-
-            # 4. Full outside_options dict replacement
-            if key == "outside_options" and isinstance(value, dict):
-                context.outside_options = {
-                    k: float(v) for k, v in value.items()
-                    if isinstance(v, (int, float))
-                }
-                applied.append(key)
-                continue
-
-            # 5. Other params have no solver effect: skip
-            logger.debug(
-                "[REFINE] parameter '%s' not mapped to game context; skipped", key
-            )
-
-        if applied:
-            logger.info("[REFINE] applied %d parameter(s): %s", len(applied), applied)
-
-        return context
-
     @staticmethod
     def _outside_option_label(context: GameContext, player_id: str, game_type: GameType) -> str:
         """An outside option in plain words: a bidder's value in an auction, else a fallback."""
@@ -641,64 +479,3 @@ class Analyzer:
                 ]
                 lines.append("Parameter: " + " | ".join(p for p in parts if p))
         return lines
-
-    def _generate_fallback_parameters(
-        self,
-        context: GameContext,
-        game_type: GameType,
-        solver_result: SolverResult,
-    ) -> List[Dict[str, Any]]:
-        """
-        Generate deterministic adjustable parameters from the game's structural data
-        when the LLM doesn't surface any. Only parameters that _apply_parameter_updates passes on to
-        the solver belong here; without one the page shows no sliders.
-        """
-        params: List[Dict[str, Any]] = []
-
-        # 1. Payoff scaling — if we have payoffs, allow scaling them
-        payoff_list = getattr(context, "payoffs", None) or []
-        if payoff_list:
-            all_values = []
-            for p in payoff_list:
-                if isinstance(p, Payoff):
-                    all_values.append(p.value)
-                elif isinstance(p, dict):
-                    # Legacy dict format
-                    val = p.get("value")
-                    if isinstance(val, (int, float)):
-                        all_values.append(val)
-                elif isinstance(p, (int, float)):
-                    all_values.append(p)
-            if all_values:
-                max_val = max(abs(x) for x in all_values if isinstance(x, (int, float))) or 1
-                params.append({
-                    "parameter": "payoff_scale",
-                    "current_value": 1.0,
-                    "reasonable_range": {
-                        "min": 0.1,
-                        "max": round(max(3.0, 10.0 / max_val), 1),
-                        "step": 0.1,
-                    },
-                    "label": "Payoff Scale Factor",
-                })
-
-        # 2. Outside option / BATNA for bargaining
-        outside_opts = getattr(context, "outside_options", None) or {}
-        if outside_opts:
-            for player, batna in outside_opts.items():
-                if isinstance(batna, (int, float)):
-                    params.append({
-                        "parameter": f"outside_options.{player}",
-                        "current_value": float(batna),
-                        "reasonable_range": {
-                            "min": 0.0,
-                            "max": round(float(batna) * 3, 1) if batna > 0 else 10.0,
-                            "step": 0.5,
-                        },
-                        "label": self._outside_option_label(context, player, game_type),
-                    })
-
-        if params:
-            logger.info("[FALLBACK_PARAMS] generated %d deterministic parameters", len(params))
-
-        return params

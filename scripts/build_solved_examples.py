@@ -164,8 +164,6 @@ async def solve(example: Dict[str, Any], reading: Dict[str, Any]) -> Dict[str, A
         raise RuntimeError(f"{example['id']}: {analysis.error_message}")
     result = (await _format_response(analysis)).model_dump(mode="json")
     result["analysis_id"] = example["id"]
-    # The engine adds sliders of its own; they need the backend, so the saved result has none.
-    result["interactive_params"] = {}
     # No model ran, and the time differs on every run.
     result["metadata"].update(model_used="", processing_time_ms=0)
     return {

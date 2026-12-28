@@ -42,7 +42,6 @@
      "Sam ranks the four outcomes the same way you do, as the text says."
     ]
    },
-   "interactive_params": {},
    "visualization": [
     {
      "type": "matrix",
@@ -345,7 +344,6 @@
      "Eating alone is equally bad for both of you, whichever place it is."
     ]
    },
-   "interactive_params": {},
    "visualization": [
     {
      "type": "matrix",
@@ -611,7 +609,6 @@
      "Bidders care about the average gain and do not pay extra to avoid risk."
     ]
    },
-   "interactive_params": {},
    "visualization": [
     {
      "type": "bar",
@@ -826,7 +823,6 @@
      "Only the salary counts, not other parts of the two jobs."
     ]
    },
-   "interactive_params": {},
    "visualization": [
     {
      "type": "pareto_frontier",
@@ -969,7 +965,6 @@
      "A smaller group would pay the fare of its longest trip."
     ]
    },
-   "interactive_params": {},
    "visualization": [
     {
      "type": "shapley_breakdown",
@@ -1160,7 +1155,6 @@
      "Employers know what the certificate costs each kind of applicant."
     ]
    },
-   "interactive_params": {},
    "visualization": [
     {
      "type": "game_tree",

@@ -25,7 +25,6 @@ const DEFAULT_MESSAGES: Record<number, string> = {
 const TIMEOUTS = {
   analyze: 600_000,  // 600s — full pipeline: parse + classify + solve + explain (multiple LLM calls)
   get: 30_000,       // 30s  — simple session lookup
-  refine: 600_000,   // 600s — re-solves + re-explains via LLM
 } as const;
 
 async function parseErrorResponse(res: Response): Promise<{ message: string; code?: string }> {
@@ -196,26 +195,6 @@ export async function correctReading(
     },
     0,
     TIMEOUTS.get
-  );
-  return handleResponse(res, (r) => r.json());
-}
-
-export async function refineAnalysis(
-  sessionId: string,
-  params: Record<string, number>
-): Promise<AnalysisResult> {
-  const res = await fetchWithRetry(
-    `${API_URL}/analyze/${sessionId}/refine`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        analysis_id: sessionId,
-        param_adjustments: params,
-      }),
-    },
-    1,
-    TIMEOUTS.refine
   );
   return handleResponse(res, (r) => r.json());
 }

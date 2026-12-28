@@ -194,51 +194,6 @@ class Explanation(BaseModel):
     )
 
 
-class InteractiveParam(BaseModel):
-    """
-    Adjustable parameter for what-if analysis.
-    
-    Allows users to modify assumptions and see how results change.
-    
-    Example:
-        {
-            "current": 0.5,
-            "min": 0.0,
-            "max": 1.0,
-            "step": 0.1,
-            "label": "Bargaining Power"
-        }
-    
-    Attributes:
-        current: Current value of the parameter.
-        min: Minimum allowed value.
-        max: Maximum allowed value.
-        step: Recommended increment for slider UI.
-        label: Human-readable display name.
-    """
-    
-    current: float = Field(
-        ...,
-        description="Current parameter value"
-    )
-    min: float = Field(
-        ...,
-        description="Minimum allowed value"
-    )
-    max: float = Field(
-        ...,
-        description="Maximum allowed value"
-    )
-    step: float = Field(
-        ...,
-        description="Recommended increment for adjustments"
-    )
-    label: str = Field(
-        ...,
-        description="Human-readable display name"
-    )
-
-
 class Visualization(BaseModel):
     """
     Visualization data for the frontend.
@@ -418,7 +373,7 @@ class AnalysisResponse(BaseModel):
     Complete analysis result.
     
     This is the main response returned by POST /analyze/,
-    GET /analyze/{id}, and POST /analyze/{id}/refine.
+    GET /analyze/{id}, and POST /analyze/{id}/reading.
     
     Example:
         {
@@ -426,18 +381,16 @@ class AnalysisResponse(BaseModel):
             "classification": {...},
             "solution": {...},
             "explanation": {...},
-            "interactive_params": {...},
             "visualization": {...},
             "metadata": {...}
         }
     
     Attributes:
         analysis_id: Unique identifier for this analysis (UUID v4).
-                     Used to reference this analysis in /api/refine.
+                     Used to reference this analysis in later requests.
         classification: Game type classification result.
         solution: Strategic solution and equilibrium.
         explanation: Plain-language explanation.
-        interactive_params: Adjustable parameters for what-if analysis.
         visualization: Data for rendering visualizations.
         metadata: Processing metadata.
     """
@@ -457,10 +410,6 @@ class AnalysisResponse(BaseModel):
     explanation: Explanation = Field(
         ...,
         description="Plain-language explanation"
-    )
-    interactive_params: Dict[str, InteractiveParam] = Field(
-        ...,
-        description="Adjustable parameters for what-if analysis"
     )
     visualization: List[Visualization] = Field(
         ...,

@@ -7,7 +7,6 @@ This module exports all model classes for convenient imports:
 
 Request models:
     - AnalyzeRequest: POST /api/analyze request body
-    - RefineRequest: POST /api/refine request body
 
 Response models:
     - AnalysisResponse: Full analysis result
@@ -15,7 +14,6 @@ Response models:
     - Solution: Strategic solution
     - Equilibrium: Game equilibrium
     - Explanation: Plain-language explanation
-    - InteractiveParam: Adjustable parameter
     - Visualization: Visualization data
     - Metadata: Processing metadata
     - ErrorResponse: Error response
@@ -38,7 +36,6 @@ Other models:
 
 from .requests import (
     AnalyzeRequest,
-    RefineRequest,
 )
 
 from .responses import (
@@ -49,7 +46,6 @@ from .responses import (
     ErrorResponse,
     Explanation,
     HealthResponse,
-    InteractiveParam,
     Metadata,
     Solution,
     Visualization,
@@ -79,7 +75,6 @@ from .session import (
 __all__ = [
     # Request models
     "AnalyzeRequest",
-    "RefineRequest",
     # Response models
     "AnalysisResponse",
     "Classification",
@@ -88,7 +83,6 @@ __all__ = [
     "ErrorResponse",
     "Explanation",
     "HealthResponse",
-    "InteractiveParam",
     "Metadata",
     "Solution",
     "Visualization",
