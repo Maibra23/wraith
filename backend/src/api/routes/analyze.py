@@ -38,6 +38,7 @@ from backend.src.llm.payoff_extractor import LLMPayoffExtractor
 from backend.src.solvers.base import ASKS_FOR_NUMBERS, is_estimate
 from backend.src.solvers.cooperative import COST_SHARE_STRATEGY
 from backend.src.utils.formatting import format_share
+from backend.src.utils.player_names import subject, verb_for
 from backend.src.utils.sanitize import validate_scenario_safety
 
 router = APIRouter(prefix="/analyze", tags=["Analysis"])
@@ -302,7 +303,16 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
             # User-friendly outcome text instead of "Total surplus: X, Deal reached: True"
             if bs.deal_reached:
                 surplus_str = str(int(bs.total_surplus)) if abs(bs.total_surplus - round(bs.total_surplus)) < 1e-9 else f"{bs.total_surplus:.1f}"
-                solution_response_outcome = f"Both parties gain from this deal. The total value created is {surplus_str}."
+                fallback = bs.reservation_values or {}
+                winners = [pid for pid, v in bs.equilibrium_split.items() if v - fallback.get(pid, 0.0) > 1e-9]
+                labels = {p.id: p.label or p.id for p in result.game_context.players} if result.game_context else {}
+                if len(winners) == 1:
+                    name = labels.get(winners[0], winners[0])
+                    solution_response_outcome = (
+                        f"The total value created is {surplus_str}, and {subject(name)} {verb_for(name, 'gets')} all of it."
+                    )
+                else:
+                    solution_response_outcome = f"Both parties gain from this deal. The total value created is {surplus_str}."
             else:
                 solution_response_outcome = "No deal is possible. Both parties are better off with their backup options."
             if getattr(bs, "terms", None):

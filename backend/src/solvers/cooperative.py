@@ -261,6 +261,12 @@ def _is_additive(char_func: CharacteristicFunction, players: List[str], tol: flo
     )
 
 
+def only_costs(values: Dict[frozenset, float]) -> bool:
+    """True when every group value is a cost (a fare, a plan's price, given as a minus amount)."""
+    given = [v for group, v in values.items() if group]
+    return any(v < 0 for v in given) and all(v <= 0 for v in given)
+
+
 def _core_note(
     allocation: Dict[str, float],
     char_func: CharacteristicFunction,
@@ -402,15 +408,15 @@ class CooperativeSolver(SolverBase):
                 error_message="Shapley value produced empty allocation.",
             )
         core_note = _core_note(allocation, char_func, players, labels)
-        if char_func[grand] < 0 and all(v <= 0 for S, v in char_func.values.items() if S):
-            # Every group value is a cost (a fare, a plan's price, given as a minus amount):
-            # show what each person pays, as the fixed-price cost split does
+        if char_func[grand] < 0 and only_costs(char_func.values):
+            # Show what each person pays, as the fixed-price cost split does
             payments = {p: -allocation[p] for p in players}
             shares = "; ".join(f"{labels[p]} {verb_for(labels[p], 'pays')} {payments[p]:,.2f}" for p in players)
             equilibrium = EquilibriumResult(
                 equilibrium_type="shapley_value",
                 strategies={p: COST_SHARE_STRATEGY for p in players},
                 payoffs=payments,
+                payoffs_meaning="cost_shares",
                 is_pure_strategy=True,
                 is_pareto_optimal=None,
                 stability_explanation=(

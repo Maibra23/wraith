@@ -51,11 +51,11 @@ def _set_audited_value(context: Any, entry_id: str, value: float) -> bool:
                 return False
             context.outside_options = {**(context.outside_options or {}), entry_id[2:]: value}
         elif entry_id.startswith("M"):
-            who, i, j = (int(part) for part in entry_id[1:].split("-"))
-            first, second = (context.actions[p.id] for p in context.players[:2])
-            context.payoffs.append(
-                Payoff(player=context.players[who].id, outcome=f"{first[i]}, {second[j]}", value=value)
-            )
+            who, *choices = (int(part) for part in entry_id[1:].split("-"))
+            if len(choices) != len(context.players):
+                return False
+            outcome = ", ".join(context.actions[p.id][k] for p, k in zip(context.players, choices))
+            context.payoffs.append(Payoff(player=context.players[who].id, outcome=outcome, value=value))
         elif entry_id.startswith("H"):
             given = context.payoffs[int(entry_id[1:])]
             other = next(p.id for p in context.players[:2] if p.id != given.player)
@@ -68,6 +68,39 @@ def _set_audited_value(context: Any, entry_id: str, value: float) -> bool:
     except (AttributeError, IndexError, KeyError, ValueError, TypeError):
         return False
     return True
+
+
+MAX_OTHER_EQUILIBRIA = 10
+
+
+def _solution_facts(solution: Any) -> Dict[str, Any]:
+    """One solution for a prompt, with its numbers under a name that says what they are."""
+    if not hasattr(solution, "model_dump"):
+        return solution if isinstance(solution, dict) else {"solution": str(solution)}
+    facts = solution.model_dump(mode="json", exclude_none=True)
+    meaning = facts.pop("payoffs_meaning", None)
+    gains = facts.pop("expected_gains", None)
+    if meaning == "bids":
+        facts["bids" if solution.is_pure_strategy else "average_bids"] = facts.pop("payoffs")
+        if gains is not None:
+            facts["average_gain_after_paying"] = gains
+    elif meaning == "cost_shares":
+        facts["what_each_player_pays"] = facts.pop("payoffs")
+    return facts
+
+
+def _solution_text(solution: Any) -> str:
+    """An equilibrium, a bargaining solution or a whole solver result, as JSON for a prompt."""
+    primary = getattr(solution, "equilibrium", None) or getattr(solution, "bargaining_solution", None)
+    if primary is None:
+        return json.dumps(_solution_facts(solution), indent=2)
+    facts: Dict[str, Any] = {"solution": _solution_facts(primary)}
+    others = [_solution_facts(e) for e in solution.all_equilibria if e != primary]
+    if others:
+        facts["other_equilibria"] = others[:MAX_OTHER_EQUILIBRIA]
+    if solution.warnings:
+        facts["notes"] = list(solution.warnings)
+    return json.dumps(facts, indent=2)
 
 
 class LLMService:
@@ -271,9 +304,11 @@ class LLMService:
         solution: Union[Any, Any],
         assumptions: List[str],
         pipeline_summary: str = "",
+        visuals: Optional[List[str]] = None,
     ) -> str:
         """
-        Generate markdown explanation of the solution for a business reader.
+        Generate markdown explanation of the solution for a business reader. `visuals` are the
+        titles of the charts on the page, the only ones the text may refer to.
 
         Raises:
             ExplanationError: On LLM failure.
@@ -287,22 +322,15 @@ class LLMService:
         else:
             display_name = getattr(game_type, "value", str(game_type))
             description = ""
-        solution_formatted = (
-            solution.model_dump_json(indent=2)
-            if hasattr(solution, "model_dump_json")
-            else json.dumps(
-                solution if isinstance(solution, dict) else {"solution": str(solution)},
-                indent=2,
-            )
-        )
         assumptions_text = "\n".join(assumptions) if assumptions else "None stated."
         prompt = self.explain_prompt.format(
             raw_scenario=getattr(context, "raw_scenario", ""),
             game_type_display_name=display_name,
             game_type_description=description,
-            solution_formatted=solution_formatted,
+            solution_formatted=_solution_text(solution),
             assumptions=assumptions_text,
             pipeline_summary=pipeline_summary,
+            visuals="\n".join(visuals or []),
         )
         provider = await self._get_provider()
         try:
@@ -323,18 +351,10 @@ class LLMService:
             Dict with keys critical_assumptions and adjustable_parameters.
         """
         game_context_summary = _format_game_context_summary(context)
-        solution_formatted = (
-            solution.model_dump_json(indent=2)
-            if hasattr(solution, "model_dump_json")
-            else json.dumps(
-                solution if isinstance(solution, dict) else {"solution": str(solution)},
-                indent=2,
-            )
-        )
         prompt = self.assumption_prompt.format(
             raw_scenario=getattr(context, "raw_scenario", ""),
             game_context_summary=game_context_summary,
-            solution_formatted=solution_formatted,
+            solution_formatted=_solution_text(solution),
         )
         schema = self.assumption_prompt.output_schema
         provider = await self._get_provider()

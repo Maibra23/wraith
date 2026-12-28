@@ -8,7 +8,7 @@ from natural language scenarios and the solutions computed.
 import logging
 import re
 from itertools import product
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Literal, Optional, Tuple
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
@@ -408,6 +408,7 @@ def _apply_payoff_components(data: Dict[str, Any]) -> None:
                 without_amount.append((pid, outcome))
             payoffs.append({"player": pid, "outcome": outcome, "value": sum(matching), "unit": unit})
     data["payoffs"] = payoffs
+    data["payoffs_computed"] = True
     if unusable:
         label = next((c["label"] for c in unusable if isinstance(c, dict) and c.get("label")), None)
         example = f", such as '{label}'" if label else ""
@@ -582,6 +583,10 @@ class GameContext(BaseModel):
     payoffs: List[Payoff] = Field(
         default_factory=list,
         description="Payoff values for outcomes"
+    )
+    payoffs_computed: bool = Field(
+        default=False,
+        description="True when the payoffs were added up here from the amounts in payoff_components"
     )
     timing: str = Field(
         ...,
@@ -939,6 +944,14 @@ class EquilibriumResult(BaseModel):
     payoffs: Dict[str, float] = Field(
         ...,
         description="Player ID to equilibrium payoff mapping"
+    )
+    payoffs_meaning: Optional[Literal["bids", "cost_shares"]] = Field(
+        default=None,
+        description="Set when `payoffs` holds bids or what each person pays, not what they gain"
+    )
+    expected_gains: Optional[Dict[str, float]] = Field(
+        default=None,
+        description="Average gain per player, when `payoffs` holds something else and it is known"
     )
     is_pure_strategy: bool = Field(
         ...,

@@ -424,6 +424,16 @@ def match_structural_features(
 # CLASSIFICATION RULES
 # ============================================================================
 
+# Phrases that make an offer final. Without one, two sides who name their limits are negotiating.
+ULTIMATUM_CUES = ("take it or leave it", "final offer", "accept or reject", "one chance", "ultimatum")
+
+
+def ultimatum_cue(scenario: str) -> Optional[str]:
+    """The phrase that says an offer is final, or None."""
+    text = (scenario or "").lower().replace("-", " ")
+    return next((cue for cue in ULTIMATUM_CUES if cue in text), None)
+
+
 def rule_bargaining_with_batna(context: dict) -> Optional[Tuple[GameType, float, str]]:
     """
     Rule: Two-player negotiation with outside options -> Nash Bargaining or Alternating Offers.
@@ -449,8 +459,14 @@ def rule_bargaining_with_batna(context: dict) -> Optional[Tuple[GameType, float,
     matched = keywords.intersection(bargaining_keywords)
     # The parser fills outside_options for many non-bargaining games (auctions, entry,
     # 2x2 dilemmas), so an outside option alone is not evidence of a negotiation.
-    if not matched and not re.search(r"\b(negotiat\w*|bargain\w*|haggl\w*|counter-?offer)", scenario):
+    # A buyer's and a seller's limit are, unless one side makes a final offer.
+    if (
+        not matched
+        and not re.search(r"\b(negotiat\w*|bargain\w*|haggl\w*|counter-?offer)", scenario)
+        and (not context.get("price_negotiation") or ultimatum_cue(scenario))
+    ):
         return None
+    evidence = f"Matched: {', '.join(sorted(matched))}" if matched else "Both sides have a limit"
 
     # Check for sequential/alternating offers indicators
     sequential_indicators = [
@@ -466,14 +482,14 @@ def rule_bargaining_with_batna(context: dict) -> Optional[Tuple[GameType, float,
         return (
             GameType.ALTERNATING_OFFERS,
             0.85,
-            f"Sequential bargaining with BATNA and counter-offers. Matched: {', '.join(sorted(matched))}"
+            f"Sequential bargaining with BATNA and counter-offers. {evidence}"
         )
 
     # Default to Nash bargaining for simultaneous or single-shot
     return (
         GameType.NASH_BARGAINING,
         0.85,
-        f"Two-player negotiation with outside options. Matched: {', '.join(sorted(matched))}"
+        f"Two-player negotiation with outside options. {evidence}"
     )
 
 
@@ -492,25 +508,14 @@ def rule_ultimatum_pattern(context: dict) -> Optional[Tuple[GameType, float, str
     if not check_is_two_player(context):
         return None
     
-    scenario = context.get("raw_scenario", "").lower()
-    
-    ultimatum_patterns = [
-        "take it or leave it",
-        "final offer",
-        "accept or reject",
-        "one chance",
-        "ultimatum",
-    ]
-    
-    for pattern in ultimatum_patterns:
-        if pattern in scenario:
-            return (
-                GameType.ULTIMATUM_GAME,
-                0.90,
-                f"Take-it-or-leave-it offer pattern detected: '{pattern}'"
-            )
-    
-    return None
+    cue = ultimatum_cue(context.get("raw_scenario", ""))
+    if cue is None:
+        return None
+    return (
+        GameType.ULTIMATUM_GAME,
+        0.90,
+        f"Take-it-or-leave-it offer pattern detected: '{cue}'"
+    )
 
 
 def _extract_2x2_matrices(context: dict) -> Optional[Tuple[List[List[float]], List[List[float]]]]:

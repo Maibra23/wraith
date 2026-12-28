@@ -37,7 +37,9 @@ RULES:
    rankings like "best" and "worst"), describe them that way and never put a currency sign on them.
    Scores worked out from words like "best" or "worst" only show the order of the outcomes, so talk
    about which outcome is better, not about the exact numbers.
-9. Where it helps, reference the visualizations the user will see: e.g. "As shown in the payoff matrix above, ..." or "The game tree illustrates ..." or "In the chart, your equilibrium payoff is ...". Use one or two such callouts so the explanation ties to the visuals.
+9. Refer to a chart only when it is listed under VISUALS ON THE PAGE, by its title, and at most twice. Never mention a payoff matrix, game tree or chart that is not in that list.
+10. Use the numbers in SOLUTION with the meaning their names give them. A bid or a payment is not a gain. If the solution gives no gain, do not state one.
+11. When SOLUTION lists other_equilibria, say in Recommended Action that more than one stable outcome exists and that your best choice depends on what the other side does. Then never call a choice best "no matter what" the others do. Say that of a choice only when the numbers show it is better for every choice the others have.
 
 WRITING STYLE (mandatory for all explanation text):
 - Write as a knowledgeable advisor speaking to a colleague, not as a textbook or formula sheet.
@@ -70,6 +72,9 @@ KEY ASSUMPTIONS:
 PIPELINE CONTEXT:
 {pipeline_summary}
 
+VISUALS ON THE PAGE:
+{visuals}
+
 Write an explanation with these exact section headers (use ## as shown). Keep each section focused and avoid repeating information across sections. Use short paragraphs and natural prose. Never include formulas, equations, or step-by-step calculations.
 
 ## Situation Summary
@@ -90,7 +95,7 @@ The main strategic principles at work and what to watch out for. Focus on practi
 ## Important Caveats
 When this advice might not apply and what assumptions could change the recommendation. Be honest about limitations.
 
-Keep the total explanation under 400 words. Where helpful, briefly connect to the visualizations the user will see. Address the reader as "you" throughout."""
+Keep the total explanation under 400 words. Address the reader as "you" throughout."""
 
     @property
     def system_prompt(self) -> str:
@@ -106,6 +111,7 @@ Keep the total explanation under 400 words. Where helpful, briefly connect to th
             solution_formatted=kwargs.get("solution_formatted", ""),
             assumptions=kwargs.get("assumptions", ""),
             pipeline_summary=kwargs.get("pipeline_summary", ""),
+            visuals=kwargs.get("visuals") or "None.",
         )
 
     @property

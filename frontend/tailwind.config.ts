@@ -29,7 +29,7 @@ const config: Config = {
         warning: c("warning"),
         destructive: { DEFAULT: c("danger"), foreground: c("on-primary") },
         line: { DEFAULT: c("line"), strong: c("line-strong") },
-        player: { a: c("player-a"), b: c("player-b") },
+        player: { a: c("player-a"), b: c("player-b"), c: c("series-3") },
         // Names the shadcn components use
         border: c("line"),
         input: c("line-strong"),

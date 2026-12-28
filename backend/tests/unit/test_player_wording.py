@@ -76,8 +76,8 @@ def test_coalitions_are_listed_by_name():
 
 
 @pytest.mark.parametrize("buyer, seller, expected", [
-    ("You (buyer)", "Seller", ["Most you (buyer) would pay", "Least Seller would accept"]),
-    ("Ana", "You", ["Most Ana (buyer) would pay", "Least you (seller) would accept"]),
+    ("You (buyer)", "Seller", ["The most you (buyer) would pay", "The least Seller would accept"]),
+    ("Ana", "You", ["The most Ana (buyer) would pay", "The least you (seller) would accept"]),
 ])
 def test_price_limits_name_the_role_once(buyer, seller, expected):
     context = _ctx([buyer, seller], price_negotiation={

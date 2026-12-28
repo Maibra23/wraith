@@ -10,7 +10,7 @@ from __future__ import annotations
 import re
 import time
 from dataclasses import dataclass
-from typing import Dict, List, Tuple, Union
+from typing import Dict, List, Optional, Tuple, Union
 
 from backend.src.game_theory.definitions import GameType, SolutionConcept
 from backend.src.models.game import EquilibriumResult, GameContext
@@ -208,6 +208,26 @@ def extract_valuations(context: GameContext) -> Dict[str, float]:
     return vals
 
 
+AUCTION_TYPES = (
+    GameType.FIRST_PRICE_AUCTION,
+    GameType.SECOND_PRICE_AUCTION,
+    GameType.ALL_PAY_AUCTION,
+    GameType.COMMON_VALUE_AUCTION,
+)
+
+
+def keep_only_valuations(context: GameContext) -> None:
+    """
+    Replace the payoffs of an auction by what winning is worth to each bidder. Those values are all
+    an auction is solved from. A parse sometimes adds payoffs for made-up bids ("High", "Low"), and
+    the text states none of them.
+    """
+    values = extract_valuations(context)
+    if values:
+        context.outside_options = values
+        context.payoffs = []
+
+
 def outside_option_is_value(
     context: GameContext, player_id: str, game_type: Union[GameType, str, None]
 ) -> bool:
@@ -215,7 +235,7 @@ def outside_option_is_value(
     True when a player's outside option is what winning an auction is worth to them (the parser
     puts it there) and not a fallback. A positive payoff takes its place in `extract_valuations`.
     """
-    is_auction = getattr(game_type, "value", game_type) in {t.value for t in AuctionSolver._SUPPORTED}
+    is_auction = getattr(game_type, "value", game_type) in {t.value for t in AUCTION_TYPES}
     return is_auction and not any(p.player == player_id and p.value > 0 for p in context.payoffs)
 
 
@@ -303,12 +323,7 @@ class AuctionSolver(SolverBase):
     Uses BAYESIAN_NASH for first-price/all-pay; dominant strategy for second-price.
     """
 
-    _SUPPORTED = [
-        GameType.FIRST_PRICE_AUCTION,
-        GameType.SECOND_PRICE_AUCTION,
-        GameType.ALL_PAY_AUCTION,
-        GameType.COMMON_VALUE_AUCTION,
-    ]
+    _SUPPORTED = list(AUCTION_TYPES)
 
     _TYPE_MAP = {
         GameType.FIRST_PRICE_AUCTION: "first_price",
@@ -383,11 +398,12 @@ class AuctionSolver(SolverBase):
             )
         strategies: Dict[str, str] = {}
         stability = ""
+        gains: Optional[Dict[str, float]] = None
         if game_type == GameType.SECOND_PRICE_AUCTION:
             bids = second_price_equilibrium(setup)
             stability = "Truthful bidding is the weakly dominant strategy (Vickrey auction)."
         elif game_type == GameType.ALL_PAY_AUCTION and complete:
-            bids, strategies, _, stability = complete_info_all_pay(setup.valuations)
+            bids, strategies, gains, stability = complete_info_all_pay(setup.valuations)
             warnings.append(
                 "Bids shown for the randomizing bidders are expected (average) bids."
             )
@@ -410,13 +426,22 @@ class AuctionSolver(SolverBase):
             bids, strategies, stability = complete_info_first_price(setup.valuations)
         else:
             bids = first_price_equilibrium(setup)
-            stability = "Shade bid to (n-1)/n × value (first-price equilibrium)."
+            stability = (
+                "First-price equilibrium: bid (n-1)/n of your own value, where n is the number of bidders. "
+                "When everyone bids this way, the bidder with the highest value wins. Only the winner pays."
+            )
+        if complete and gains is None and game_type != GameType.COMMON_VALUE_AUCTION:
+            # The highest value wins at the second highest one; the others pay and gain nothing
+            top, second = sorted(setup.valuations.values(), reverse=True)[:2]
+            gains = {bidder: top - second if v == top else 0.0 for bidder, v in setup.valuations.items()}
         if not strategies:
             strategies = {bidder: f"bid {bids[bidder]:.2f}" for bidder in bids}
         equilibrium = EquilibriumResult(
             equilibrium_type="bayesian_nash",
             strategies=strategies,
             payoffs=bids,
+            payoffs_meaning="bids",
+            expected_gains=gains,
             is_pure_strategy=not (game_type == GameType.ALL_PAY_AUCTION and complete),
             is_pareto_optimal=None,
             stability_explanation=stability,

@@ -22,15 +22,21 @@ export interface PayoffBoardProps {
 const A = "var(--player-a)";
 const B = "var(--player-b)";
 
-/** Circle for the row player, square for the column player, so colour is never the only sign. */
-export function PlayerToken({ player }: { player: "a" | "b" }) {
-  return (
-    <span
-      aria-hidden="true"
-      className={cn("mr-2 inline-block h-3 w-3 shrink-0", player === "a" && "rounded-full")}
-      style={{ background: player === "a" ? A : B }}
-    />
-  );
+export type PlayerSide = "a" | "b" | "c" | "other";
+
+const TOKENS: Record<PlayerSide, string> = {
+  a: "rounded-full bg-player-a",
+  b: "bg-player-b",
+  c: "bg-player-c [clip-path:polygon(50%_0,100%_100%,0_100%)]",
+  other: "bg-foreground-muted [clip-path:polygon(50%_0,100%_50%,50%_100%,0_50%)]",
+};
+
+/**
+ * Circle for the first (row) player, square for the second (column) player, triangle for a third
+ * and a grey diamond for any further one, so colour is never the only sign.
+ */
+export function PlayerToken({ player, className }: { player: PlayerSide; className?: string }) {
+  return <span aria-hidden="true" className={cn("mr-2 inline-block h-3 w-3 shrink-0", TOKENS[player], className)} />;
 }
 
 /**

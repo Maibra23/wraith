@@ -90,6 +90,60 @@ describe('ReadingPanel', () => {
     expect(box).toHaveValue('-40')
   })
 
+  it('gives every outcome a row, also for a result saved with only the matrix', () => {
+    openPanel()
+    expect(screen.getAllByRole('row')).toHaveLength(2 + 2)
+    expect(screen.getByRole('rowheader', { name: 'Evade Check' })).toBeInTheDocument()
+  })
+
+  describe('with three players', () => {
+    const players = ['You', "Bella's", 'Nord']
+    const choices = ['Open', 'Stay closed']
+    const rows = choices.flatMap((a) => choices.flatMap((b) => choices.map((c) => [a, b, c]))).map((row, r) => ({
+      choices: row,
+      entries: players.map((_, i) => `P${3 * r + i}`),
+    }))
+    const cafes: Reading = {
+      entries: rows.flatMap((row) =>
+        row.entries.map((id, i) => ({
+          id,
+          group: 'Payoffs',
+          label: `${players[i]} when: ${row.choices.join(', ')}`,
+          value: row.choices[i] === 'Open' ? 100 : 0,
+          source: 'inferred' as const,
+        }))
+      ),
+      table: { players, rows },
+    }
+
+    it('shows one table with a column per player and no list below it', () => {
+      render(<ReadingPanel reading={cafes} onCorrect={jest.fn()} />)
+      fireEvent.click(screen.getByText('Check our reading'))
+      expect(screen.getAllByRole('columnheader').slice(-3).map((h) => h.textContent)).toEqual(players)
+      expect(screen.getAllByRole('row')).toHaveLength(2 + 8)
+      expect(screen.getAllByRole('textbox')).toHaveLength(24)
+      expect(screen.queryByRole('listitem')).not.toBeInTheDocument()
+    })
+
+    it('says whose choice is whose, and sends the number that was changed', () => {
+      const onCorrect = jest.fn()
+      render(<ReadingPanel reading={cafes} onCorrect={onCorrect} />)
+      fireEvent.click(screen.getByText('Check our reading'))
+      const box = screen.getByLabelText("Nord's payoff for You: Open, Bella's: Stay closed, Nord: Open")
+      fireEvent.change(box, { target: { value: '250' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Re-solve with 1 change' }))
+      expect(onCorrect).toHaveBeenCalledWith({ P8: 250 })
+    })
+
+    it('says once that all numbers are inferred, and still describes each box', () => {
+      render(<ReadingPanel reading={cafes} onCorrect={jest.fn()} />)
+      fireEvent.click(screen.getByText('Check our reading'))
+      expect(screen.getByText(/None of them is written in your text/)).toBeInTheDocument()
+      expect(screen.getAllByText('inferred')[0]).toHaveClass('sr-only')
+      expect(screen.getAllByRole('textbox')[0]).toHaveAccessibleDescription('inferred')
+    })
+  })
+
   describe('with a number the text leaves out', () => {
     const gap: Reading = {
       ...reading,

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import os
 import logging
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -18,7 +19,7 @@ from typing import Any, Dict, List, Optional, Set
 logger = logging.getLogger(__name__)
 
 from backend.src.game_theory.definitions import GameType
-from backend.src.game_theory.rules import GameClassifier
+from backend.src.game_theory.rules import GameClassifier, ultimatum_cue
 from backend.src.models.game import (
     BargainingSolution,
     EquilibriumResult,
@@ -26,8 +27,9 @@ from backend.src.models.game import (
     GameContext,
     Payoff,
 )
-from backend.src.solvers.auction import outside_option_is_value
+from backend.src.solvers.auction import AUCTION_TYPES, keep_only_valuations, outside_option_is_value
 from backend.src.solvers.base import SolverResult
+from backend.src.solvers.nplayer import payoff_source
 from backend.src.verifiers.equilibrium import VerificationResult
 from backend.src.verifiers.status import VerificationStatus
 from backend.src.utils.player_names import subject, verb_for
@@ -122,6 +124,8 @@ class Analyzer:
         Returns:
             AnalysisResult with all components.
         """
+        from backend.src.api.reading import drop_invented_zeros
+
         start_time = time.perf_counter()
         session_id = str(uuid.uuid4())
         result = AnalysisResult(session_id=session_id, success=False)
@@ -138,6 +142,7 @@ class Analyzer:
             result.current_step = AnalysisStep.PARSING
             context = await self.llm.parse_scenario(scenario)
             context = await self._audit_payoffs(context)
+            drop_invented_zeros(context)
             result.game_context = context
             result.original_game_context = context.model_copy(deep=True)
             elapsed = (time.perf_counter() - step_start) * 1000
@@ -175,6 +180,11 @@ class Analyzer:
                 # Keyword-only alternatives can omit the rule-based pick; always offer it
                 if all(gt != cr.game_type for gt, _ in candidates):
                     candidates.insert(0, (cr.game_type, cr.confidence))
+                if ultimatum_cue(context.raw_scenario) is None and len(candidates) > 1:
+                    # Without words for a final offer, "ultimatum" would only be a guess
+                    candidates = [
+                        c for c in candidates if c[0] != GameType.ULTIMATUM_GAME or c[0] == cr.game_type
+                    ]
                 disamb_start = time.perf_counter()
                 game_type, confidence, reasoning = await self.llm.disambiguate_classification(
                     context, candidates
@@ -201,6 +211,10 @@ class Analyzer:
                 "confidence": confidence,
                 "reasoning": reasoning,
             }, duration_ms=class_elapsed)
+
+            if game_type in AUCTION_TYPES:
+                keep_only_valuations(context)
+                result.original_game_context = context.model_copy(deep=True)
 
             result.current_step = AnalysisStep.SOLVING
             step_start = time.perf_counter()
@@ -237,20 +251,16 @@ class Analyzer:
                 result.warnings.append(f"Verification warning: {verification.reason}")
 
             result.current_step = AnalysisStep.EXPLANATION
-            solution_for_explain = (
-                solver_result.equilibrium
-                if solver_result.equilibrium
-                else solver_result.bargaining_solution
-            )
             step_start = time.perf_counter()
             assumptions_data = await self.llm.surface_assumptions(context, solver_result)
             assumptions_list = self._extract_assumptions(context, game_type) + self._format_surfaced_assumptions(assumptions_data)
             explanation = await self.llm.explain_solution(
                 context,
                 game_type,
-                solution_for_explain,
+                solver_result,
                 assumptions_list,
                 pipeline_summary=pipe_ctx.summary_for_explanation(),
+                visuals=self._visual_titles(game_type, context, solver_result),
             )
             result.explanation = explanation
             result.assumptions = assumptions_data.get("critical_assumptions", [])
@@ -348,18 +358,14 @@ class Analyzer:
                 result.warnings.append(f"Verification warning: {verification.reason}")
 
             result.current_step = AnalysisStep.EXPLANATION
-            solution_for_explain = (
-                solver_result.equilibrium
-                if solver_result.equilibrium
-                else solver_result.bargaining_solution
-            )
             assumptions_data = await self.llm.surface_assumptions(context, solver_result)
             assumptions_list = self._extract_assumptions(context, game_type) + self._format_surfaced_assumptions(assumptions_data)
             result.explanation = await self.llm.explain_solution(
                 context,
                 game_type,
-                solution_for_explain,
+                solver_result,
                 assumptions_list,
+                visuals=self._visual_titles(game_type, context, solver_result),
             )
             result.assumptions = assumptions_data.get("critical_assumptions", [])
             result.adjustable_parameters = assumptions_data.get("adjustable_parameters", [])
@@ -383,7 +389,7 @@ class Analyzer:
         only), solve and verify again. No AI call: the explanation and assumptions are kept and
         flagged as describing the numbers before the correction.
         """
-        from backend.src.api.reading import changed_entries
+        from backend.src.api.reading import changed_entries, shows_costs
         from backend.src.llm.service import _set_audited_value
 
         start_time = time.perf_counter()
@@ -394,6 +400,12 @@ class Analyzer:
             return result
 
         context = previous.game_context.model_copy(deep=True)
+        previous_type = previous.classification.primary_classification
+        if shows_costs(context, previous_type):
+            # The page shows costs as plain amounts; the solver reads them as losses
+            values = {eid: -abs(v) if re.fullmatch(r"[PC][0-9-]+", eid) else v for eid, v in values.items()}
+        if payoff_source(context) == "table" and any(re.fullmatch(r"P\d+", eid) for eid in values):
+            context.group_payoff_rule = None  # it states the numbers from before the correction
         unknown = [eid for eid, value in values.items() if not _set_audited_value(context, eid, float(value))]
         if unknown:
             result = AnalysisResult(session_id=session_id, success=False)
@@ -411,7 +423,8 @@ class Analyzer:
         result.explanation_stale = True
 
         cr = self._classify(context)
-        if cr.confidence >= DISAMBIGUATION_THRESHOLD:
+        is_auction = previous_type in {t.value for t in AUCTION_TYPES}
+        if cr.confidence >= DISAMBIGUATION_THRESHOLD and not is_auction:  # a new value changes no auction rule
             result.classification = GameClassification(
                 primary_classification=cr.game_type.value,
                 confidence=cr.confidence,
@@ -419,10 +432,11 @@ class Analyzer:
                 alternative_classifications=[],
                 key_features=getattr(cr, "matched_features", []),
             )
-            if cr.game_type.value != previous.classification.primary_classification:
+            if cr.game_type.value != previous_type:
+                name = cr.game_type.value.replace("_", " ")
                 result.warnings.append(
-                    f"With your corrected numbers this is a {cr.game_type.value.replace('_', ' ')} game "
-                    f"(it was read as {previous.classification.primary_classification.replace('_', ' ')})."
+                    f"With your corrected numbers this is a {name}{'' if name.endswith('game') else ' game'} "
+                    f"(it was read as {previous_type.replace('_', ' ')})."
                 )
         else:
             result.classification = previous.classification
@@ -489,6 +503,19 @@ class Analyzer:
             (time.perf_counter() - start) * 1000, len(checked.parse_corrections),
         )
         return checked
+
+    def _visual_titles(self, game_type: GameType, context: GameContext, solver_result: SolverResult) -> List[str]:
+        """Titles of the charts the page will show, so the explanation refers to no others."""
+        from backend.src.api.visualization_builder import build_visualizations
+
+        try:
+            return [
+                v.title or v.type for v in build_visualizations(game_type.value, context, solver_result)
+                if v.type != "none"
+            ]
+        except Exception as e:  # the explanation is still useful without them
+            logger.warning("[EXPLAIN] chart titles skipped: %s", e)
+            return []
 
     def _classify(self, context: GameContext) -> Any:
         """Run rule-based classification. Returns ClassificationResult from GameClassifier."""
