@@ -3,10 +3,11 @@
 from __future__ import annotations
 
 import json
+import logging
 import re
 from typing import Any, Dict, List, Optional, Tuple, Union
 
-from backend.src.models.game import Payoff
+from backend.src.models.game import CountPayoff, Payoff
 
 from .base import LLMBase
 from .exceptions import (
@@ -23,6 +24,18 @@ from .prompts import (
     ExplainPrompt,
     ParsePrompt,
 )
+
+logger = logging.getLogger(__name__)
+
+
+def _norm(text: str) -> str:
+    return re.sub(r"[^a-z0-9$%.]+", " ", text.lower()).strip()
+
+
+def _quoted_from(scenario: str, evidence: Any) -> bool:
+    """True when the model's evidence is copied from the scenario."""
+    words = _norm(str(evidence or ""))
+    return len(words) >= 12 and words in _norm(scenario)
 
 
 def _set_audited_value(context: Any, entry_id: str, value: float) -> bool:
@@ -177,10 +190,6 @@ class LLMService:
             )
             return fixed
 
-        def norm(text: str) -> str:
-            return re.sub(r"[^a-z0-9$%.]+", " ", text.lower()).strip()
-
-        scenario_norm = norm(context.raw_scenario)
         fixed = context.model_copy(deep=True)
         for item in proposals[:30]:
             if not isinstance(item, dict):
@@ -191,7 +200,7 @@ class LLMService:
                 new_value = float(item.get("value"))
             except (TypeError, ValueError):
                 continue
-            if eid not in by_id or len(norm(evidence)) < 12 or norm(evidence) not in scenario_norm:
+            if eid not in by_id or not _quoted_from(context.raw_scenario, evidence):
                 continue
             desc, old_value = by_id[eid]
             if abs(new_value - float(old_value)) < 1e-9:
@@ -235,9 +244,67 @@ class LLMService:
         if not self.parse_prompt.validate_output(raw):
             raise ParsingError("LLM output did not match required schema (missing required fields).")
         try:
-            return GameContext(**raw)
+            context = GameContext(**raw)
         except Exception as e:
             raise ParsingError(f"Parsed output did not validate as GameContext: {e}") from e
+        return await self._read_group_cases(context)
+
+    async def _read_group_cases(self, context: Any) -> Any:
+        """
+        Some models leave numbers out of a group rule although the text states them ("if exactly two
+        open, those two earn $250"). A second, short call then asks for each missing case. Only a
+        number with a quote from the text is taken over, so a case the text leaves open stays open.
+        """
+        rule = context.group_payoff_rule
+        acts = list((context.actions or {}).get(context.players[0].id) or [])
+        n = len(context.players)
+        if (
+            rule is None or rule.group_size or context.payoffs or not 3 <= n <= 10
+            or len(acts) != 2 or rule.counted_action not in acts
+            or any((context.actions or {}).get(p.id) != acts for p in context.players)
+        ):
+            return context
+        given = {(e.action, e.total) for e in rule.payoffs}
+        cases = [
+            CountPayoff(action=a, total=t, value=0)
+            for a in acts
+            for t in (range(1, n + 1) if a == rule.counted_action else range(n))
+            if (a, t) not in given
+        ]
+        if not cases:
+            return context
+        asked = context.model_copy(deep=True)
+        asked.group_payoff_rule.payoffs = cases
+        asked.outside_options = None
+        entries = [e for e in audit_entries(asked) if e[0].startswith("G")]
+        try:
+            provider = await self._get_provider()
+            raw = await provider.complete_json(
+                prompt=self.audit_prompt.format(scenario=context.raw_scenario, entries=entries),
+                schema=self.audit_prompt.output_schema,
+                system_prompt=self.audit_prompt.system_prompt,
+                temperature=0.1,
+                max_tokens=200 + 80 * len(entries),
+            )
+            answers = {str(c["id"]): c for c in raw["checks"]}
+        except Exception as e:
+            logger.warning("Group cases not read, the parse is used as it is: %r", e)
+            return context
+        found = []
+        for (eid, _, _), case in zip(entries, cases):
+            answer = answers.get(eid) or {}
+            value = answer.get("text_value")
+            if isinstance(value, (int, float)) and _quoted_from(context.raw_scenario, answer.get("evidence")):
+                found.append(case.model_copy(update={"value": float(value)}))
+        if not found:
+            return context
+        asked = context.model_copy(deep=True)
+        asked.group_payoff_rule.payoffs = rule.payoffs + found
+        if len(found) == len(cases):
+            asked.coercion_warnings = [
+                w for w in asked.coercion_warnings if not w.startswith("The text does not say what '")
+            ]
+        return asked
 
     async def disambiguate_classification(
         self,

@@ -130,6 +130,17 @@ _EQUILIBRIUM_SCHEMA: Dict[str, Any] = {
     "required": ["strategies", "payoffs", "equilibrium_type", "is_pure_strategy"],
 }
 
+# The model writes its fields in this order: checking the switches first keeps the answer from
+# contradicting them. `working` is not shown; `reasoning` is.
+_MULTIPLAYER_SCHEMA: Dict[str, Any] = {
+    **_EQUILIBRIUM_SCHEMA,
+    "properties": {
+        "working": {"type": "string", "description": "The check of every switch, before the answer"},
+        **_EQUILIBRIUM_SCHEMA["properties"],
+    },
+    "required": ["working", *_EQUILIBRIUM_SCHEMA["required"]],
+}
+
 _COOPERATIVE_SCHEMA: Dict[str, Any] = {
     "type": "object",
     "properties": {
@@ -338,12 +349,14 @@ INSTRUCTIONS:
    mixed one and describe it in the action names (e.g. "Pay 75% of the time").
 3. If several equilibria exist, report the payoff-dominant one and mention the others.
 
-Return JSON with:
-- strategies: map of player_id to chosen action
+Return JSON with, in this order:
+- working: for each candidate outcome, what each player gets now and after switching alone
+- strategies: map of player_id to chosen action in an outcome that passed the check
 - payoffs: map of player_id to numeric equilibrium payoff
 - equilibrium_type: "nash_equilibrium"
 - is_pure_strategy: true if pure, false if mixed
-- reasoning: brief explanation including why no player wants to deviate"""
+- reasoning: one or two short sentences for the reader on why no player gains by switching alone from
+  the strategies above"""
     return f"""You are a game theory expert. Solve this {game_type.value} (N-player simultaneous, non-cooperative game).
 
 {ctx_text}
@@ -361,12 +374,16 @@ INSTRUCTIONS:
    symmetric mixed equilibrium if relevant.
 5. Contrast the equilibrium with the socially optimal outcome (free-riding vs. efficiency).
 
-Return JSON with:
-- strategies: map of player_id to chosen action (e.g. {{"player_1": "Contribute", "player_2": "Skip"}})
+Return JSON with, in this order:
+- working: for each possible number of players choosing the first action, what a player gets now and
+  after switching alone
+- strategies: map of player_id to chosen action in an outcome that passed the check
+  (e.g. {{"player_1": "Contribute", "player_2": "Skip"}})
 - payoffs: map of player_id to numeric equilibrium payoff
 - equilibrium_type: "nash_equilibrium"
 - is_pure_strategy: true if pure, false if mixed
-- reasoning: brief explanation including why no player wants to deviate"""
+- reasoning: one or two short sentences for the reader on why no player gains by switching alone from
+  the strategies above"""
 
 
 def _build_auction_prompt(context: GameContext, game_type: GameType) -> str:
@@ -537,7 +554,7 @@ class LLMSolver:
         prompt = _build_multiplayer_prompt(context, game_type)
         raw = await self._provider.complete_json(
             prompt=prompt,
-            schema=_EQUILIBRIUM_SCHEMA,
+            schema=_MULTIPLAYER_SCHEMA,
             system_prompt="You are a game theory solver. Return only valid JSON.",
             temperature=0.2,
         )

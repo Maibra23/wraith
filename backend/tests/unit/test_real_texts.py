@@ -14,6 +14,7 @@ import pytest
 from backend.src.api.reading import build_reading, drop_invented_zeros
 from backend.src.api.routes.analyze import _format_response
 from backend.src.core.analyzer import Analyzer
+from backend.src.game_theory.definitions import GameType
 from backend.src.llm.service import LLMService, _solution_text
 from backend.src.models.game import GameContext
 from backend.src.solvers.factory import SolverFactory
@@ -281,6 +282,73 @@ def test_the_chart_titles_reach_the_prompt():
 
 
 # --- The explanation knows that the outcome shown is not the only stable one -----------------
+
+CAFES = (
+    "Three cafes, mine, Bella's and Nord, each decide to open on Sunday or stay closed. If all three open, "
+    "each earns $100. If exactly two open, those two earn $250 each and the closed one earns $0. If only one "
+    "opens, it earns $600 and the others earn $0. If nobody opens, everyone earns $0. Should I open?"
+)
+
+
+def _cafes(rule):
+    ids = ["player_1", "player_2", "player_3"]
+    return dict(
+        raw_scenario=CAFES, players=[{"id": i, "label": i} for i in ids], payoffs=[],
+        actions={i: ["Open", "Stay closed"] for i in ids}, timing="simultaneous", information="complete",
+        constraints=[], confidence=0.95, ambiguities=[], group_payoff_rule=rule,
+    )
+
+
+def _parse_cafes(rule, checks):
+    """The parse of the cafes with these two model answers, and how many calls it took."""
+    provider = MagicMock()
+    provider.complete_json = AsyncMock(side_effect=[_cafes(rule), checks])
+    service = LLMService()
+    service._get_provider = AsyncMock(return_value=provider)
+    return asyncio.run(service.parse_scenario(CAFES)), provider.complete_json
+
+
+EMPTY_AMOUNTS = {"own_amount": 0, "per_count_amount": 0, "threshold": None, "threshold_amount": 0}
+
+
+def test_numbers_left_out_of_a_group_rule_are_asked_for_once_more():
+    """Seen live: the backup model gave a rule of zeros and the page answered 'only you open'."""
+    values = {"G0": 600, "G1": 250, "G2": 100, "G3": 0, "G4": 0, "G5": 0}
+    quote = "If exactly two open, those two earn $250 each"
+    checks = {"checks": [{"id": k, "text_value": v, "evidence": quote} for k, v in values.items()]}
+    context, calls = _parse_cafes({"counted_action": "Open", "payoffs": [], "amounts": EMPTY_AMOUNTS}, checks)
+    assert calls.await_count == 2 and context.coercion_warnings == []
+    result = SolverFactory().solve(context, GameType.PUBLIC_GOODS)
+    assert set(result.equilibrium.strategies.values()) == {"Open"}
+    assert set(result.equilibrium.payoffs.values()) == {100.0}
+
+
+def test_a_case_without_a_quote_from_the_text_stays_missing():
+    given = [{"action": "Open", "total": t, "value": v} for t, v in ((1, 600), (2, 250), (3, 100))]
+    checks = {"checks": [
+        {"id": "G0", "text_value": 0, "evidence": "If nobody opens, everyone earns $0"},
+        {"id": "G1", "text_value": 50, "evidence": "a closed cafe still saves some rent"},
+        {"id": "G2", "text_value": None, "evidence": ""},
+    ]}
+    context, _ = _parse_cafes({"counted_action": "Open", "payoffs": given}, checks)
+    assert [(e.action, e.total) for e in context.group_payoff_rule.payoffs][3:] == [("Stay closed", 0)]
+
+
+def test_a_complete_group_rule_costs_no_second_call():
+    rule = {"counted_action": "Open", "payoffs": [
+        {"action": "Open", "total": t, "value": v} for t, v in ((1, 600), (2, 250), (3, 100))
+    ] + [{"action": "Stay closed", "total": t, "value": 0} for t in range(3)]}
+    _, calls = _parse_cafes(rule, None)
+    assert calls.await_count == 1
+
+
+def test_an_unused_threshold_does_not_lose_the_group_rule():
+    """Seen with the backup model: 'threshold_amount': null made the whole rule unreadable."""
+    amounts = {"own_amount": -10, "per_count_amount": 4, "threshold": None, "threshold_amount": None}
+    context = GameContext(**_cafes({"counted_action": "Open", "payoffs": [], "amounts": amounts}))
+    values = {(e.action, e.total): e.value for e in context.group_payoff_rule.payoffs}
+    assert values[("Open", 1)] == -6 and values[("Stay closed", 2)] == 8
+
 
 def test_the_explanation_is_told_the_other_equilibria():
     places = ["Park", "Station"]

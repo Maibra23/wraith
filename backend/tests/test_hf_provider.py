@@ -302,6 +302,31 @@ class TestTotalTimeBudget:
         assert client.post.call_count == 1  # models B and C never tried
 
 
+def _busy_response() -> httpx.Response:
+    return httpx.Response(429, request=httpx.Request("POST", "https://router.huggingface.co/v1/chat/completions"))
+
+
+class TestBusyModel:
+    """A 429 passes within seconds: the main model gets a second try before a slower backup answers."""
+
+    def _ask(self, *responses) -> tuple:
+        provider = HFServerlessProvider(config=_cfg())
+        client = MagicMock()
+        client.post = AsyncMock(side_effect=list(responses))
+        with patch.object(provider, "_ensure_client", new_callable=AsyncMock, return_value=client),              patch("backend.src.llm.hf_serverless_provider.asyncio.sleep", new_callable=AsyncMock) as sleep:
+            answer = _run(provider.complete("x"))
+        return answer, [c.kwargs["json"]["model"] for c in client.post.call_args_list], sleep.await_count
+
+    def test_the_main_model_is_tried_twice(self):
+        answer, models, waits = self._ask(_busy_response(), _ok_response("hi"))
+        assert answer == "hi" and models[0] == models[1] and waits == 1
+
+    def test_the_backup_answers_when_it_stays_busy(self):
+        answer, models, waits = self._ask(_busy_response(), _busy_response(), _ok_response("backup"))
+        assert answer == "backup" and waits == 1
+        assert models[0] == models[1] != models[2]
+
+
 class TestHealthReflectsRealCalls:
     """Suggestion 4: /health must notice an outage instead of remembering the first success."""
 

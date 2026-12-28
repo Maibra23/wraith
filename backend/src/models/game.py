@@ -435,6 +435,10 @@ def _drop_entries_without_numbers(data: Dict[str, Any]) -> None:
                 e for e in entries
                 if not isinstance(e, dict) or all(_as_number(e.get(k)) is not None for k in needed)
             ]
+    rule = data.get("group_payoff_rule")
+    if isinstance(rule, dict) and isinstance(rule.get("amounts"), dict):
+        # null means "not part of this rule", for example no threshold
+        rule["amounts"] = {k: v for k, v in rule["amounts"].items() if v is not None}
 
 
 def _structure_gap(field_name: str, value: Any) -> Optional[str]:
