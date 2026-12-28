@@ -32,8 +32,6 @@ interface AssumptionSlidersProps {
 
 const PARAM_DESCRIPTIONS: Record<string, string> = {
   payoff_scale: "Adjusts all values proportionally. Higher means bigger stakes, lower means smaller stakes.",
-  discount_factor: "How much you value future outcomes compared to immediate ones. Lower values mean you prefer quick wins over long-term benefits.",
-  risk_tolerance: "Your comfort with uncertainty. Lower means you prefer safe, predictable options. Higher means you're willing to take chances.",
   bargaining_power: "Your relative strength in the negotiation. Higher values give you more leverage when splitting the value.",
   cooperation_probability: "How likely the other party is to cooperate with you. This affects whether cooperating or competing is the better choice.",
 };

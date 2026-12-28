@@ -390,6 +390,9 @@ async def _format_response(result: AnalysisResult, provider: Any = None) -> Anal
         if all(k in param_dict for k in ["current", "min", "max", "step", "label"]):
             interactive_params_response[param_dict["label"]] = InteractiveParam(**param_dict)
         elif "parameter" in param_dict and "current_value" in param_dict:
+            # The LLM may name others, but a refine passes only these on to the solver
+            if not str(param_dict["parameter"]).startswith(("payoff_scale", "outside_options.")):
+                continue
             # Map LLM-emitted schema to InteractiveParam schema
             # Key by parameter name (round-trips to refine endpoint);
             # use human-readable label for display.

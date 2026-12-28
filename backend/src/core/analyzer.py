@@ -548,7 +548,6 @@ class Analyzer:
         Handles these parameter types:
         - Direct GameContext fields (e.g. ``confidence``)
         - ``payoff_scale``: multiplies all payoff values
-        - ``discount_factor``: stored on context if field exists
         - ``outside_options.{player}``: updates a single player's BATNA
         - ``outside_options`` (dict): replaces entire outside_options
         - Unknown keys: logged and skipped
@@ -596,7 +595,7 @@ class Analyzer:
                 applied.append(key)
                 continue
 
-            # 5. risk_tolerance / other non-context params — skip (no solver effect yet)
+            # 5. Other params have no solver effect: skip
             logger.debug(
                 "[REFINE] parameter '%s' not mapped to game context; skipped", key
             )
@@ -651,7 +650,8 @@ class Analyzer:
     ) -> List[Dict[str, Any]]:
         """
         Generate deterministic adjustable parameters from the game's structural data
-        when the LLM doesn't surface any. This ensures the What-if Explorer is always functional.
+        when the LLM doesn't surface any. Only parameters that _apply_parameter_updates passes on to
+        the solver belong here; without one the page shows no sliders.
         """
         params: List[Dict[str, Any]] = []
 
@@ -682,34 +682,7 @@ class Analyzer:
                     "label": "Payoff Scale Factor",
                 })
 
-        # 2. Discount factor for repeated/sequential/bargaining games
-        _DISCOUNT_TYPES = {
-            GameType.REPEATED_PRISONERS_DILEMMA,
-            GameType.GRIM_TRIGGER,
-            GameType.TIT_FOR_TAT,
-            GameType.FORGIVING_TIT_FOR_TAT,
-            GameType.STACKELBERG,
-            GameType.CENTIPEDE,
-            GameType.ENTRY_DETERRENCE,
-            GameType.TRUST_GAME,
-            GameType.NASH_BARGAINING,
-            GameType.ULTIMATUM_GAME,
-            GameType.ALTERNATING_OFFERS,
-            GameType.DIVIDE_DOLLAR,
-            GameType.KALAI_SMORODINSKY,
-        }
-        if game_type in _DISCOUNT_TYPES:
-            current_discount = getattr(context, "discount_factor", 0.9)
-            if current_discount is None:
-                current_discount = 0.9
-            params.append({
-                "parameter": "discount_factor",
-                "current_value": float(current_discount),
-                "reasonable_range": {"min": 0.1, "max": 1.0, "step": 0.05},
-                "label": "Discount Factor",
-            })
-
-        # 3. Outside option / BATNA for bargaining
+        # 2. Outside option / BATNA for bargaining
         outside_opts = getattr(context, "outside_options", None) or {}
         if outside_opts:
             for player, batna in outside_opts.items():
@@ -724,15 +697,6 @@ class Analyzer:
                         },
                         "label": self._outside_option_label(context, player, game_type),
                     })
-
-        # 4. Risk tolerance (universal fallback for any game type)
-        if len(params) == 0:
-            params.append({
-                "parameter": "risk_tolerance",
-                "current_value": 0.5,
-                "reasonable_range": {"min": 0.0, "max": 1.0, "step": 0.05},
-                "label": "Risk Tolerance",
-            })
 
         if params:
             logger.info("[FALLBACK_PARAMS] generated %d deterministic parameters", len(params))
