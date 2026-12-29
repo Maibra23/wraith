@@ -307,7 +307,7 @@ export function ExplanationPanel({
   };
 
   const safeAssumptions = assumptions ?? [];
-  const [openAssumptions, setOpenAssumptions] = React.useState(false);
+  const [openAssumptions, setOpenAssumptions] = React.useState(defaultAllExpanded);
   // Always show all 6 sections so the explanation is clearly divided into 6 parts; use placeholder when empty
   const sectionsToShow = SECTIONS.map((config) => ({
     config,

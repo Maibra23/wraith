@@ -135,6 +135,8 @@ taken from the text, each with an `id`, a `group` and a plain-language `label` (
 a complete two-player table). Send corrected values by id; the game is classified (rules only), solved by the
 exact solver and checked again. **No AI call is made**, so it is instant and free. The explanation is kept
 and `metadata.explanation_stale` is `true`; `metadata.reading_edited` is `true`.
+When the corrected numbers no longer show the pattern of the game type, the type is kept with a lower
+`confidence`, and `warnings` says so.
 
 **Request body**
 
