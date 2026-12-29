@@ -127,6 +127,7 @@ export function BidStrategyChart({
               stroke={printMode ? "#22c55e" : SCREEN_CHART.success}
               strokeWidth={2}
               dot={false}
+              isAnimationActive={!printMode}
               name={
                 curveType === "second_price"
                   ? "b(v) = v"
@@ -148,6 +149,7 @@ export function BidStrategyChart({
               fill={printMode ? "#3b82f6" : SCREEN_CHART.playerA}
               fillOpacity={0.9}
               r={6}
+              isAnimationActive={!printMode}
             />
           )}
           <Legend

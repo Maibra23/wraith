@@ -93,6 +93,47 @@ def test_correction_resolves_without_ai_and_flags_explanation():
     assert result.verification.is_valid
 
 
+def _food_trucks():
+    """Two food trucks choose a place: a game of chicken until one number changes."""
+    places = ["Park", "Station"]
+    values = {"Park, Park": (300, 300), "Park, Station": (500, 400),
+              "Station, Park": (400, 500), "Station, Station": (200, 200)}
+    return {
+        "raw_scenario": "Two food trucks choose between the park and the station.",
+        "players": [{"id": "player_1", "label": "You"}, {"id": "player_2", "label": "Rosa"}],
+        "actions": {"player_1": places, "player_2": places},
+        "payoffs": [{"player": f"player_{i + 1}", "outcome": outcome, "value": pair[i]}
+                    for outcome, pair in values.items() for i in (0, 1)],
+        "timing": "simultaneous",
+        "information": "complete",
+        "confidence": 0.9,
+    }
+
+
+def test_a_game_type_that_no_longer_fits_is_not_shown_as_a_good_match():
+    store = SessionStore()
+    sid = _session(store, _food_trucks())
+    analyzer = _analyzer(store)
+    result = asyncio.run(analyzer.correct_reading(sid, {"P0": 450}))
+    assert result.success, result.error_message
+    # The Park is now always better for the user, so one stable outcome is left
+    assert result.solution.equilibrium.strategies == {"player_1": "Park", "player_2": "Station"}
+    assert result.verification.is_valid
+    note = "Your corrected numbers no longer show the usual pattern of this type of game"
+    assert result.classification.confidence < 0.6
+    assert result.classification.reasoning.startswith(note)
+    assert sum(w.startswith(note) for w in result.warnings) == 1
+
+    # A further correction that still does not fit keeps the note; the original numbers remove it
+    store.save(result)
+    again = asyncio.run(analyzer.correct_reading(sid, {"P0": 460}))
+    assert again.classification.confidence < 0.6 and any(w.startswith(note) for w in again.warnings)
+    store.save(again)
+    back = asyncio.run(analyzer.correct_reading(sid, {"P0": 300}))
+    assert back.classification.primary_classification == "chicken" and back.classification.confidence >= 0.8
+    assert not any(w.startswith(note) for w in back.warnings)
+
+
 def test_correction_response_carries_flags_and_reading():
     store = SessionStore()
     sid = _session(store, PARKING)

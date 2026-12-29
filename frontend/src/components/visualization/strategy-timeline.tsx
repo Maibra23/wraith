@@ -100,6 +100,7 @@ export function StrategyTimeline({
               strokeWidth={2}
               dot={{ r: 3, fill: colors[i % colors.length], strokeDasharray: "0" }}
               activeDot={{ r: 5 }}
+              isAnimationActive={!printMode}
             />
           ))}
         </LineChart>

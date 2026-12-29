@@ -81,7 +81,7 @@ const BAND_CONFIG: Record<ConfidenceBand, {
     label: "Low confidence",
     color: "text-destructive",
     barColor: "bg-destructive",
-    explanation: "The scenario is ambiguous; consider rephrasing.",
+    explanation: "The situation does not clearly match one type of game.",
   },
 };
 
@@ -381,7 +381,7 @@ function VerificationBadge({ status, scope, printMode }: { status?: Verification
   if (status === "verified") {
     return (
       <motion.span
-        initial={{ opacity: 0, scale: 0.95 }}
+        initial={printMode ? false : { opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.3, delay: 0.2 }}
         className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium", !printMode && "border-success/50 bg-success/10 text-success")}
@@ -400,7 +400,7 @@ function VerificationBadge({ status, scope, printMode }: { status?: Verification
   if (status === "failed") {
     return (
       <motion.span
-        initial={{ opacity: 0, scale: 0.95 }}
+        initial={printMode ? false : { opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
         transition={{ duration: 0.3, delay: 0.2 }}
         className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium", !printMode && "border-warning/50 bg-warning/10 text-warning")}
@@ -418,7 +418,7 @@ function VerificationBadge({ status, scope, printMode }: { status?: Verification
 function AiEstimateBadge({ note, printMode }: { note?: string | null; printMode?: boolean }) {
   return (
     <motion.span
-      initial={{ opacity: 0, scale: 0.95 }}
+      initial={printMode ? false : { opacity: 0, scale: 0.95 }}
       animate={{ opacity: 1, scale: 1 }}
       transition={{ duration: 0.3, delay: 0.2 }}
       className={cn("inline-flex items-center gap-1.5 rounded-md border px-2 py-0.5 text-xs font-medium", !printMode && "border-dashed border-line-strong bg-background-elevated text-foreground")}
@@ -794,7 +794,7 @@ export function RecommendationCard({
               </div>
               <div className={cn("h-1.5 w-full max-w-full sm:max-w-[280px] rounded-full overflow-hidden", !printMode && "bg-background-elevated")} style={printMode ? { backgroundColor: "#e5e7eb" } : undefined}>
                 <motion.div
-                  initial={{ width: 0 }}
+                  initial={printMode ? false : { width: 0 }}
                   animate={{ width: `${confidencePct}%` }}
                   transition={{ duration: 0.8, ease: "easeOut", delay: 0.4 }}
                   className={cn("h-full rounded-full", !printMode && bandCfg.barColor)}

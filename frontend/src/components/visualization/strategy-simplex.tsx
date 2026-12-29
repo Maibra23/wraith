@@ -134,7 +134,7 @@ export function StrategySimplex({
                     );
                   }}
                 />
-                <Bar dataKey="probability" radius={[0, 4, 4, 0]}>
+                <Bar dataKey="probability" radius={[0, 4, 4, 0]} isAnimationActive={!printMode}>
                   {chartData.map((_, i) => (
                     <Cell
                       key={i}

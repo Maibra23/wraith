@@ -5,9 +5,8 @@
 export function normalizeDisplayText(text: string | null | undefined): string {
   if (text == null || typeof text !== "string") return "";
   let s = text;
-  // Remove ">" used as callout/quote prefix (e.g. "> In short")
+  // Remove ">" used as callout/quote prefix (e.g. "> In short"); elsewhere it means "greater than"
   s = s.replace(/^>\s*/gm, "");
-  s = s.replace(/\s*>\s*/g, " ");
   // Bullets first: a dash that starts a line is a list marker, not a pause
   s = s.replace(/^[\s]*[\u2022\u2023\u25E6\u2043\u2219]\s*/gm, "* ");
   s = s.replace(/^[\s]*[\u2014\u2013]\s+/gm, "* ");

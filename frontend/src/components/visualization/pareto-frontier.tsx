@@ -129,6 +129,7 @@ export function ParetoFrontier({
           {/* Feasible set points */}
           <Scatter
             name="Feasible Outcomes"
+            isAnimationActive={!printMode}
             data={feasiblePoints}
             fill={printMode ? "#52525b" : SCREEN_CHART.muted}
             fillOpacity={printMode ? 0.4 : 0.6}
@@ -138,6 +139,7 @@ export function ParetoFrontier({
           {/* Pareto frontier line */}
           <Scatter
             name="Pareto Frontier"
+            isAnimationActive={!printMode}
             data={sortedFrontier}
             fill={printMode ? "#22c55e" : SCREEN_CHART.success}
             fillOpacity={0.8}
@@ -148,6 +150,7 @@ export function ParetoFrontier({
           {/* Disagreement point */}
           <Scatter
             name="Disagreement Point"
+            isAnimationActive={!printMode}
             data={[disagreementPoint]}
             fill={printMode ? "#ef4444" : SCREEN_CHART.danger}
             r={7}
@@ -157,6 +160,7 @@ export function ParetoFrontier({
           {/* Solution point */}
           <Scatter
             name="Solution"
+            isAnimationActive={!printMode}
             data={[displaySolution]}
             fill={printMode ? "#3b82f6" : SCREEN_CHART.text}
             r={8}

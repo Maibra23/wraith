@@ -344,6 +344,17 @@ class Analyzer:
                 )
         else:
             result.classification = previous.classification
+            old = self._classify(previous.game_context)
+            note = (
+                "Your corrected numbers no longer show the usual pattern of this type of game. "
+                "The answer is still calculated from your numbers."
+            )
+            did_fit = old.confidence >= DISAMBIGUATION_THRESHOLD and old.game_type.value == previous_type
+            if not is_auction and (did_fit or previous.classification.reasoning == note):
+                result.classification = previous.classification.model_copy(
+                    update={"confidence": min(cr.confidence, previous.classification.confidence), "reasoning": note}
+                )
+                result.warnings.append(note)
         game_type = GameType(result.classification.primary_classification)
 
         collector = WarningCollector()  # solver notes (e.g. filled cells) reach the user as in analyze()

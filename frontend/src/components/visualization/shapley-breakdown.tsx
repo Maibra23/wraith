@@ -156,7 +156,7 @@ export function ShapleyBreakdown({
                   );
                 }}
               />
-              <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+              <Bar dataKey="value" radius={[4, 4, 0, 0]} isAnimationActive={!printMode}>
                 {barData.map((_, i) => (
                   <Cell key={i} fill={colors[i % colors.length]} />
                 ))}

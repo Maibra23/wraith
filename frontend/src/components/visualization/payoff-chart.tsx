@@ -125,6 +125,8 @@ export function PayoffChart({
               fill={color}
               name={name ?? dataKey}
               radius={[4, 4, 0, 0]}
+              // Printed charts are drawn at once: a PDF made during the animation would have no bars
+              isAnimationActive={!printMode}
             >
               {/* Every bar carries its value, so a payoff of 0 reads as 0 rather than a missing bar */}
               {data.length * barConfig.length <= 24 && (

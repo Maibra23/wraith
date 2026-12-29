@@ -21,6 +21,11 @@ describe("normalizeDisplayText", () => {
     expect(normalizeDisplayText("- second point")).toBe("* second point");
   });
 
+  it("keeps a greater-than sign and removes a quote marker", () => {
+    expect(normalizeDisplayText("T > R and S > P")).toBe("T > R and S > P");
+    expect(normalizeDisplayText("> In short, go")).toBe("In short, go");
+  });
+
   it("handles empty input", () => {
     expect(normalizeDisplayText(null)).toBe("");
     expect(normalizeDisplayText(undefined)).toBe("");

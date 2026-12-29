@@ -116,6 +116,35 @@ function fitChartToContainer(svg: Element, container: HTMLElement): void {
 }
 
 /**
+ * Swap each chart in the copy that html2canvas renders for its high-resolution image.
+ * The copy lives in an iframe, whose elements are not always instances of this window's
+ * HTMLElement, so an instanceof check here would skip charts at random.
+ */
+export function placeChartImages(
+  clonedDoc: Document,
+  clonedElement: HTMLElement,
+  originalContainers: ArrayLike<HTMLElement>,
+  svgCanvasMap: Map<HTMLElement, HTMLCanvasElement>
+): void {
+  clonedElement.querySelectorAll<HTMLElement>("[data-export-viz]").forEach((clonedContainer, index) => {
+    const originalContainer = originalContainers[index];
+    const highResCanvas = originalContainer && svgCanvasMap.get(originalContainer);
+    if (!highResCanvas) return;
+
+    const svg = clonedContainer.querySelectorAll("svg")[findChartSvgIndex(originalContainer)];
+    if (!svg) return;
+
+    fitChartToContainer(svg, clonedContainer);
+    const img = clonedDoc.createElement("img");
+    // Use PNG for charts to preserve quality (no JPEG artifacts on lines/text)
+    img.src = highResCanvas.toDataURL("image/png");
+    img.style.width = "100%";
+    img.style.height = "auto";
+    svg.replaceWith(img);
+  });
+}
+
+/**
  * Process visualization containers: extract SVGs and render to high-quality canvas.
  * Supports all SVG-based visualization types for optimal PDF quality.
  */
@@ -214,14 +243,7 @@ export async function generatePdf(options: GeneratePdfOptions): Promise<Blob> {
 
   onProgress?.("Capturing content...", 30);
 
-  // Build a map of container indices for matching in cloned DOM
-  const containerIndices = new Map<HTMLElement, number>();
-  const originalContainers = rootElement.querySelectorAll("[data-export-viz]");
-  originalContainers.forEach((container, index) => {
-    if (container instanceof HTMLElement) {
-      containerIndices.set(container, index);
-    }
-  });
+  const originalContainers = rootElement.querySelectorAll<HTMLElement>("[data-export-viz]");
 
   // Capture the full document with html2canvas
   const canvas = await html2canvas(rootElement, {
@@ -231,31 +253,7 @@ export async function generatePdf(options: GeneratePdfOptions): Promise<Blob> {
     backgroundColor: "#FFFFFF",
     windowWidth: 800,
     onclone: (clonedDoc, clonedElement) => {
-      // Replace SVG containers with their high-res canvas versions in the clone
-      const clonedVizContainers = clonedElement.querySelectorAll("[data-export-viz]");
-
-      clonedVizContainers.forEach((clonedContainer, index) => {
-        if (!(clonedContainer instanceof HTMLElement)) return;
-
-        // Find matching original container by index
-        const originalContainer = originalContainers[index];
-        if (!(originalContainer instanceof HTMLElement)) return;
-
-        const highResCanvas = svgCanvasMap.get(originalContainer);
-        if (!highResCanvas) return;
-
-        // Replace SVG with img from high-res canvas
-        const svg = clonedContainer.querySelectorAll("svg")[findChartSvgIndex(originalContainer)];
-        if (svg) {
-          fitChartToContainer(svg, clonedContainer);
-          const img = clonedDoc.createElement("img");
-          // Use PNG for charts to preserve quality (no JPEG artifacts on lines/text)
-          img.src = highResCanvas.toDataURL("image/png");
-          img.style.width = "100%";
-          img.style.height = "auto";
-          svg.replaceWith(img);
-        }
-      });
+      placeChartImages(clonedDoc, clonedElement, originalContainers, svgCanvasMap);
     },
   });
   await yieldToMain();
@@ -401,13 +399,7 @@ export async function captureToPdfPayload(options: GeneratePdfOptions): Promise<
 
   onProgress?.("Capturing content...", 30);
 
-  const containerIndices = new Map<HTMLElement, number>();
-  const originalContainers = rootElement.querySelectorAll("[data-export-viz]");
-  originalContainers.forEach((container, index) => {
-    if (container instanceof HTMLElement) {
-      containerIndices.set(container, index);
-    }
-  });
+  const originalContainers = rootElement.querySelectorAll<HTMLElement>("[data-export-viz]");
 
   const canvas = await html2canvas(rootElement, {
     scale: preset.scale,
@@ -416,23 +408,7 @@ export async function captureToPdfPayload(options: GeneratePdfOptions): Promise<
     backgroundColor: "#FFFFFF",
     windowWidth: 800,
     onclone: (clonedDoc, clonedElement) => {
-      const clonedVizContainers = clonedElement.querySelectorAll("[data-export-viz]");
-      clonedVizContainers.forEach((clonedContainer, index) => {
-        if (!(clonedContainer instanceof HTMLElement)) return;
-        const originalContainer = originalContainers[index];
-        if (!(originalContainer instanceof HTMLElement)) return;
-        const highResCanvas = svgCanvasMap.get(originalContainer);
-        if (!highResCanvas) return;
-        const svg = clonedContainer.querySelectorAll("svg")[findChartSvgIndex(originalContainer)];
-        if (svg) {
-          fitChartToContainer(svg, clonedContainer);
-          const img = clonedDoc.createElement("img");
-          img.src = highResCanvas.toDataURL("image/png");
-          img.style.width = "100%";
-          img.style.height = "auto";
-          svg.replaceWith(img);
-        }
-      });
+      placeChartImages(clonedDoc, clonedElement, originalContainers, svgCanvasMap);
     },
   });
   await yieldToMain();
